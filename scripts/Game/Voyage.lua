@@ -43,6 +43,7 @@ local function turn(a,b,v) return a+((b-a+180)%360-180)*v end
 ---@field warp number
 ---@field gust number
 ---@field reply number|nil
+---@field replyHeading number|nil
 ---@field startYaw number
 ---@field startPitch number
 ---@field stroll number
@@ -208,7 +209,7 @@ function J:again(g)
     g.weather:choose("dusk",true)
     g.fx:clear()
     self.seed.enabled,self.lantern.enabled=true,false
-    self.reply=nil
+    self.reply,self.replyHeading=nil,nil
     self.up,self.key,self.coreReady,self.edge=false,false,false,false
     self.breakTime,self.stroll,self.floor,self.survive=0.,0.,0.,0.
     self.elapsed,self.visible,self.bay,self.warp=0.,0.,0.,0.
@@ -217,6 +218,7 @@ function J:again(g)
     g.signals:reset()
     g.duel:reset()
     g.keeps:reset()
+    g.song:reset()
     g.hero.carry:reset()
     g.player.fighting,g.player.dodge,g.player.undertow=false,nil,0.
     self:stage(g,1)
@@ -227,7 +229,11 @@ end
 ---@param g ArkSession
 function J:restored(g)
     g.signals:cancel()
-    if g.duel.active then g.duel:retry() end
+    if g.duel.active then
+        g.duel:retry()
+        for _,v in ipairs(g.pressure.valves) do if v.badge then v.badge.enabled=true end end
+        self.title=Book.quests[12][1]
+    end
     if self.step==5 then g.signals:rearm() end
     g.pressure:cancel()
     self.gust=0.
@@ -245,6 +251,7 @@ end
 function J:recover(g)
     local p=g.player
     g.signals:cancel()
+    g.song:release()
     g.duel:retry()
     g.hero.carry:reset()
     g.hero.carry:tick(0.,self,false,false,false)
@@ -256,7 +263,8 @@ function J:recover(g)
     self.interactive,self.near,self.progress=false,false,nil
     if self.up then
         -- The lift is the last anchor. Recentring here must not erase the journal.
-        self.manual=nil
+        self.manual=self.step==15 and self.timer or nil
+        if g.signals.ignited then g.homeward.steer=true end
         g.orbit.yaw,g.orbit.pitch=165.7,4.4
         return
     end
@@ -276,6 +284,7 @@ function J:recover(g)
         end
     end
     if self.step==10 then self.lantern.enabled=false end
+    if self.step==12 then self.title=Book.quests[12][1] end
     if self.step==4 or self.step==5 then
         local a=assert(g.herd[1],"Mount missing at bridge checkpoint")
         if self.step==4 then
@@ -444,7 +453,7 @@ function J:guide(g,position)
         elseif g.puffers.alongside and q.z<85 then
             key,text="","鱼群跟上了，停一拍可借力"
         end
-        if g.duel.melee then
+        if g.duel.melee and not g.duel.stem then
             key,text="右键","按住举伞迎向逆流"
             if q.z>=83.5 then progress=clamp(g.duel.held/.68) end
         end
@@ -581,8 +590,15 @@ function J:update(g,c,dt,answer)
     if not p.active then return end
     if self.up then
         if self.step==15 and not self.manual and (c.dx~=0 or c.dy~=0 or c.aim) then self.manual=self.timer end
+        if self.step==15 and g.signals.ignited and
+            (math.abs(c.dx)+math.abs(c.dy)>4 or c.x~=0 or c.z~=0 or c.jump) then
+            g.homeward.steer=true
+        end
         if self.step==16 and c.use and self.timer>1.6 and not self.reply then
-            self.reply=self.timer
+            self.reply,self.replyHeading=self.timer,g.orbit.yaw
+            -- The reply rises over the water. Keep its heading even if the
+            -- player was inspecting the flowers at their feet.
+            if g.song.completed>0 then g.orbit.pitch=min(g.orbit.pitch,3.2) end
             self.label="已闪灯回应，留下看星空"
             self.subtitle,self.line="爸，顺着这道光回家吧。",4.4
             g:feedback("resolve",p:point(),"已闪灯回应")
@@ -643,7 +659,7 @@ function J:update(g,c,dt,answer)
             self:notify(answer==1 and "西站来信  ·  西舷先到水" or "东站来信  ·  东舷先到水")
         end
         self.mail=answer
-        self.subtitle=answer==1 and "「你爸说，隔着一整个海湾，他也认得你窗边那盏灯。」" or "「灯是我熄的。再亮下去，船都会撞上断桥。」"
+        self.subtitle=answer==1 and "「小满，巡灯伞放在灯室的值班柜里。用它挡住迎面的水。」" or "「灯是我熄的。再亮下去，船都会撞上断桥。」"
         self.line=5.84
     elseif n==8 and q.z>43 and abs(q.x+26)<15 then self:stage(g,9)
     elseif n==9 and g.signals.chartTime and g.signals.clock-g.signals.chartTime>=.77 and self:within((q+V.UP*.94-self.seed.worldPosition).length,2.48) then

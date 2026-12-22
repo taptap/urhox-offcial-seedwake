@@ -41,6 +41,7 @@ local function decay(a,dt) return max(0.,a-dt) end
 ---@field diveDelay number
 ---@field waterTime number
 ---@field dryBoost boolean
+---@field approachGate boolean|nil
 ---@field bonuses table<string, number>
 ---@field fighting boolean
 ---@field dodge number|nil
@@ -355,12 +356,24 @@ function P:stride(dt,c)
     local speed=ride and (sprint and 16.4 or 9.7) or self.crouched and 1.72 or
         aim and 1.91 or sprint and 7.61*(self.bonuses.sprint or 1.) or c.walk and 1.7 or 4.29
     if self.fighting then speed=c.aim and 2.67 or 4.62 end
+    if ride and self.approachGate then
+        -- The reins take tension over the final stretch, even at full gallop.
+        speed=min(speed,4.6+max(0.,-p.z-51.)*.68)
+    end
     if ride and c.aim then speed=3.24 end
     if not moving or interact then speed=0 end
     if self.dodge then
         heading,moving,speed=self.dodge,true,11.8
     end
     if ride and c.z<0 then speed=3.2 end
+    if ride and self.approachGate and p.z>=-46. then
+        -- Apply the brake along the bridge, never to a particular key.
+        -- Let the mount turn in place, then ride back for a missed bell.
+        local reverse=c.z<0 and 180. or 0.
+        local intoGate=math.cos(math.rad(heading+reverse))>.01
+        local turning=math.cos(math.rad(self.yaw+reverse))>.08
+        if intoGate or turning then speed=0. end
+    end
     if self.slide>0 then
         speed=3.86+self.slide*6.63
         heading=self.heading

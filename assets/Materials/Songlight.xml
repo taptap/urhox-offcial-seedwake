@@ -1,0 +1,5 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/Songlight.shader" />
+    <cull value="none" />
+    <shadowcull value="none" />
+</material>

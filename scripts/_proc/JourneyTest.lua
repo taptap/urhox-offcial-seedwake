@@ -50,6 +50,9 @@ local function focus(g,c,target,dt)
     return mouse(g,c,heading(d),math.deg(math.asin(-d:Normalized().y)),dt,true)
 end
 
+local Tour=require "_proc.TourTest"
+local nav={heading=heading,delta=delta,mouse=mouse,steer=steer,dive=dive}
+
 ---@class JourneyTest
 ---@field report any
 ---@field clock number
@@ -77,7 +80,7 @@ T.__index=T
 
 function T.new(name,report,file,revisit)
     local self=setmetatable({mode=name,report=report,clock=0.,
-        triggered=false,finished=false,story=name=="tour" or name=="bridge",step=0,
+        triggered=false,finished=false,story=name=="tour" or name=="bridge" and not settings.turnback,step=0,
         field=1,leaf=0,changed=0.,sampleTime=0.,readTime=0.,uses=0,floated=false,saves={},cap=file or "",jumped=false,gallop=false,strike=false},T)
     if revisit then self.revisit=require("_proc.Revisit")() end
     if settings.playfilm then
@@ -108,111 +111,6 @@ function T:proof(n)
     error("Black game frame "..n)
 end
 
----@param g ArkSession
----@param c ArkCommand
-function T:collect(g,c,dt)
-    local f=g.flowers
-    local n=g.journey.step
-    local q=g.player:point()
-    ---@type (integer|string|Vector3)[]
-    local goals
-    if n==2 and g.signals.armed then
-        goals={"memory4","light1","memory3",1,V(-33,0,-286),2,V(-41,0,-280),V(-44,0,-268),
-            V(-31,0,-256),V(-31,0,-242)}
-    elseif n==7 and g.dial.received[1] then
-        goals={"sea1",V(-40.5,-9.5,17.3),"memory1",V(-62,-11.419,13.51),3,
-            V(-64,-10.16,13.21),V(-43,-11.5,14.66)}
-    elseif n==8 then
-        goals={"sea2","memory2","sea3","sea4"}
-    elseif n==10 then
-        goals={V(-32,-9.1,61),"memory5",V(-32,-9.1,61),V(-18.34,-9.247,62.71),"sea5",
-            V(-18.61,-9.17,81.47),V(-9.81,-8.53,81.48),4,
-            V(-14.77,-10.41,84.29),V(-15.75,-10.28,98.73)}
-    elseif n==13 then
-        goals={"light8",V(-24,2.1,192.),"light7","memory6",5,V(-35.1,2.04,216.32),V(-26,2.07,216.27)}
-    end
-    if not goals then return false end
-    local i=goals[self.field]
-    if i==nil then return false end
-    if self.objective~=i then
-        self.objective=i
-        self.report("VH/DETOUR step="..n.." goal="..tostring(i))
-    end
-    if type(i)=="string" then
-        local kind,id=i:match("^(%a+)(%d)$")
-        id=tonumber(id)
-        if g.keeps.seen[kind][id] then
-            if kind=="memory" and id<=2 and g.keeps.exposure>3.82 then
-                if g.keeps.exposure<4.23 then self:proof(320+id) end
-                return true
-            end
-            self.field=self.field+1
-        elseif kind=="memory" and id<=2 then
-            self:shoot(g,c,dt,g.signals.byId[i],300+id)
-        else
-            local item
-            for _,a in ipairs(g.keeps.items) do if a.kind==kind and a.index==id then item=a end end
-            local point=item.node.worldPosition
-            if g.player.submerged then dive(g,c,point-V.UP*.94,dt)
-            else
-                local dist=steer(g,c,point,dt,8,.7)
-                if kind=="light" and id>=7 and dist<3.4 then c.aim=true end
-            end
-        end
-    elseif type(i)=="number" then
-        ---@cast i integer
-        local point=f.flower[i].worldPosition
-        local aim=point-q
-        local gap=(aim-V.UP*.94).length
-        if gap<14 and not g.signals.lit["flower"..i] then
-            self:shoot(g,c,dt,g.signals.byId["flower"..i],310+i)
-            return true
-        end
-        if not f.saved[i] and not f.track then c.botany=true end
-        if f.saved[i] then
-            -- Take in the vista as the field journal reveals each new find.
-            self.readTime=self.readTime+dt
-            if self.readTime>.58 then self:proof(30+i) end
-            if (i==3 or i==4) and self.readTime>1.62 then self:proof(110+i) end
-            local u=min(1.,self.readTime/4.75)
-            local way=goals[self.field+1] or g.journey.point
-            local nextPos=way --[[@as Vector3]]
-            if type(way)=="string" then nextPos=g.journey.point end
-            if type(way)=="number" then
-                ---@cast way integer
-                nextPos=f.flower[way].worldPosition
-            end
-            mouse(g,c,heading(aim)+delta(heading(aim),heading(nextPos-q))*u^2,-.7-11.3*sin(u*3.14),dt)
-            if u>=1. then self.field=self.field+1 self.readTime,self.sampleTime=0.,0. end
-        elseif gap>3.04 then
-            if g.player.submerged then
-                if gap<13 then self:proof(120+i) end
-                dive(g,c,point-V.UP*.94,dt)
-            else steer(g,c,point,dt,5.3,1.61) end
-            if not g.player.submerged and gap<8.12 and not f.pollinated[i] and g.weather.pulseTime>2.6 then c.scan=true end
-        else
-            self.sampleTime=self.sampleTime+dt
-            local u=self.sampleTime
-            local near=point-g.orbit.camera.node.worldPosition
-            mouse(g,c,heading(aim)+8.*sin(1.27*u),math.deg(math.asin(-near:Normalized().y))+4.1*sin(u*1.82),dt)
-            if not g.player.submerged and not f.pollinated[i] and g.weather.pulseTime>1.91 then c.scan=true end
-            if u>1.457 then self:proof(30+i) end
-            assert(not f.ready or g.player.locked)
-        end
-    else
-        local dist
-        if g.player.submerged then dist=dive(g,c,i,dt)
-        else dist=steer(g,c,i,dt,5.46) end
-        if n==10 and g.duel.melee and not g.duel.stem and q.z>82 then
-            if q.z>=88.3 then self.backflow=(self.backflow or 0)+dt end
-            c.aim=(self.backflow or 0)>3.8
-            if g.hero.carry.blocking then self:proof(219) end
-        end
-        if dist<1.23 then self.field=self.field+1 end
-    end
-    return true
-end
-
 -- Use the real camera, hold the button, and release only after sighting.
 function T:shoot(g,c,dt,a,shot)
     if not a then return end
@@ -234,23 +132,53 @@ end
 
 function T:duel(g,c,dt)
     local d,kit,q=g.duel,g.hero.carry,g.player:point()
+    if faults and d.active and d.phase==1 and d.link==2 and not self.returned then
+        c.reset=true
+        self.returned=true
+        return
+    end
+    if self.returned and not self.returnSeen then
+        assert(not d.active and d.phase==1 and d.link==2 and g.pressure.count==3 and not d.field.origin)
+        assert(kit.view=="owned" and not kit.blocking and not g.signals.down)
+        self.returnSeen=true
+        self.report("VH/RETRY previous pin retained")
+    end
+    if faults and d.active and d.phase==3 and d.mode=="reflect" and d.link==2 and d.reflections==1 and not self.failedMirror then
+        -- Drop the shield and let a complete return window pass. The first
+        -- mirror must remain tuned until the next defensive exchange.
+        if not self.waiting then self.waiting=true end
+        return
+    end
+    if self.waiting and not self.failedMirror and d.mode=="recoil" then
+        assert(d.reflections==1 and d.phase==3 and d.link==2)
+        self.failedMirror=true
+        self.report("VH/RETRY reflected segment retained")
+    end
     if faults and d.phase==2 and not self.retried then
         if g.hp<=0 then
             self.defeat=true
+            return
         elseif self.defeat and not d.active then
             assert(g.hp==100 and g.pressure.count==3 and g.journey.key and g.player.bonuses.swim)
             assert(g.hero.carry.view=="owned" and not d.cleared)
             self.retried=true
             self.report("VH/RETRY phase=2 valves=3 retained=1 hp=100")
-        else
-            -- Stand inside the heavy attack instead of feeding the dodge.
+        elseif d.mode=="slam" then
+            -- Stay inside the strike. No health writes or forced retries.
             mouse(g,c,heading(g.herd[3].node.worldPosition-q),11,dt)
+            return
         end
-        return
     end
     if not d.active then steer(g,c,d.centre,dt,12,1.) return end
     local at=g.herd[3].node.worldPosition
-    if d.mode=="open" then
+    if d.mode=="cross" then
+        c.aim=true
+        mouse(g,c,heading(at-q),15,dt,true)
+        if d.time>1.1 then self:proof(740+d.phase) end
+    elseif d.mode=="lure" then
+        steer(g,c,d.field.at,dt,16,1.16)
+        if d.field.hold>.15 then self:proof(750+d.link) end
+    elseif d.mode=="open" then
         local dist=steer(g,c,d.shackle.at,dt,7,.96)
         if dist<1.95 and kit.ready then
             c.press=kit.motion.name=="Ready" or kit.motion.name=="Guard"
@@ -259,19 +187,24 @@ function T:duel(g,c,dt)
     elseif d.mode=="slam" then
         local delta=d.mark-q
         mouse(g,c,heading(at-q),21,dt)
-        if d.time>.52 and delta.length<4.34 then
-            c.x=1
+        if d.time>.45 and delta.length<4.38 then
+            local side=Quaternion(g.orbit.yaw,Vector3.UP)*Vector3.RIGHT
+            c.x=side:DotProduct(d.centre-d.mark)>0 and 1 or -1
             c.burst=d.cool<=0
         end
         if d.time>.86 then self:proof(412) end
     elseif d.mode=="reflect" then
         focus(g,c,d.receiver.at,dt)
-        if d.aimTime>.35 then self:proof(413) end
+        if d.aimTime>.35 then
+            self:proof(413)
+            self:proof(760+10*d.link+d.reflections+1)
+        end
     else
         local guard=d.phase~=2
         -- Compare a timed block on the collection route with a held guard on
         -- the direct route. Both must open the first shackle.
-        if self.story and d.phase==1 then guard=d.mode=="strike" and d.duration-d.time<=.28 end
+        if self.story and d.phase==1 and d.link==1 then guard=d.mode=="strike" and d.duration-d.time<=.28 end
+        if d.mode=="charge" and d.time>1.04 then self:proof(743+d.phase) end
         c.aim=guard
         mouse(g,c,heading(at-q),8,dt,guard)
         if d.mode=="strike" and d.time>1.1 and kit.blocking then self:proof(d.phase==3 and 414 or 411) end
@@ -297,6 +230,43 @@ function T:record(g)
         n==12 and g.pressure.count==2 and g.pressure.steps<2 and "tethers" or
         n==12 and g.pressure.count==3 and "keeper" or n==13 and t<1.65 and "clear" or
         n==15 and t>10.7 and "tower" or n==16 and g.homeward.filming and "fleet"
+    -- At full extension, compare the previous completed pose with the
+    -- actual sword grip. A free left hand is deliberately not constrained.
+    if settings.fit then
+        local kit=g.hero.carry
+        if kit.lift==1. and kit.view=="owned" and kit.motion.supportError then
+            local rig=require "Game.ParasolRig"
+            local palm=g.hero.bones.GripR.worldPosition
+            local error=(palm-kit.weapon.handle:LocalToWorld(rig.handle)).length
+            self.poses=(self.poses or 0)+1
+            self.palm=max(self.palm or 0.,error)
+            if kit.motion.supporting then
+                self.braced=(self.braced or 0)+1
+                self.support=max(self.support or 0.,kit.motion.supportError)
+            end
+        elseif (n>=15 or settings.route=="brakes" and n==13) and not self.fitReported then
+            assert(self.poses and self.braced,"No two-handed poses recorded")
+            self.fitReported=true
+            self.report(("VH/FIT samples=%d braced=%d grip_mm=%.5f support_mm=%.5f"):format(
+                self.poses,self.braced,self.palm*1000.,self.support*1000.))
+        end
+    end
+    -- On a musical tour retain actual inputs, not a second staging
+    -- of the encounter. Leave out the stretches between demonstrations.
+    if settings.melody or settings.route=="brakes" then
+        local song,d=g.song,g.duel
+        if settings.route=="brakes" and n==12 and not d.active then return end
+        if g.suspended or g.orbit.free then return end
+        if n==1 and g.homeward.filming then clip="sail"
+        elseif song.current then
+            clip=song.next>=2 and song.next<=7 and "melody"..song.current or nil
+        elseif n==12 and d.active then
+            clip=(d.phase==1 and d.link==1 or d.phase==2 and d.link==2 or d.phase==3 and d.link==3)
+                and "lock"..d.phase or nil
+        elseif n==13 and t>1.64 then clip=nil
+        elseif n==14 and g.player.hold>0 then clip="spindle"
+        elseif n==16 and g.journey.reply then clip="response" end
+    end
     if not clip or self.clock+.0001<self.nextRead then return end
     self.recorded=self.recorded+1
     assert(graphics:TakeScreenShot(self.reader))
@@ -322,6 +292,37 @@ function T:read(g,dt)
     local n,t=j.step,j.timer
     self.clock=self.clock+dt
     if self.reader then self:record(g) end
+    if self.restartAt then
+        -- Reset after a fully populated book. A single click must preserve
+        -- everything, and only the confirmed second press starts from zero.
+        local click=require("_proc.SurveyTest").press
+        local age=self.clock-self.restartAt
+        if age>=.6 and not self.askAgain then
+            assert(g.visor.menu and g.song.completed==3)
+            click("newrun")
+            self.askAgain=true
+        elseif age>=1.1 and not self.confirmed then
+            assert(g.visor.menu and n==16 and g.song.completed==3 and g.keeps.count.light==8)
+            assert(j.reply and g.signals.optional==12 and p.bonuses.gather>1.)
+            click("newrun")
+            self.confirmed=true
+        elseif age>=1.7 then
+            assert(not g.visor.menu and n==1 and not j.reply and not j.key and not j.up)
+            assert(not next(p.bonuses) and #j.awards==0 and g.signals.required+g.signals.optional==0)
+            assert(g.song.completed==0 and g.song:replyLength()==0 and not g.song.pin and not g.song.current)
+            for z,row in ipairs(g.song.ribbons) do
+                assert(g.song.progress[z]==0 and g.song.best[z]==0)
+                for _,node in ipairs(row) do assert(not node.enabled) end
+            end
+            local k=g.keeps.count
+            assert(k.light+k.sea+k.memory+g.flowers.count+g.focus.count==0)
+            assert(g.duel.phase==1 and g.duel.link==1 and g.duel.waves==0 and not g.duel.cleared)
+            assert(g.hero.carry.view=="hidden" and not g.homeward.start and not g.network.order)
+            self.report("VH/REPLAY confirmed new journey cleared all earned progress")
+            g.exiting=true
+        end
+        return c
+    end
     if j.interactive and not j.detour then assert(j.near and j.button=="E" and not j.progress) end
     if j.gust>0 then assert(not j.interactive and j.progress==j.gust) end
     if n~=self.step then
@@ -332,6 +333,24 @@ function T:read(g,dt)
     end
     if self.revisit and self.revisit(g,c,dt) then return c end
     local m=self.story
+    if faults and n==2 and g.signals.armed and not self.handback then
+        -- Release while the book is open and while F9 owns the camera.
+        -- Both should cancel a draw, not dispatch it on the first live frame.
+        local age=self.pauseProbe or 0.
+        self.pauseProbe=age+dt
+        local function pass(t) return age<t and self.pauseProbe>=t end
+        if age<.41 or age>=1.41 and age<1.82 then c.aim,c.fire=true,true end
+        if pass(.41) or pass(.93) then c.menu=true end
+        if pass(1.82) or pass(2.35) then c.free=true end
+        if pass(.66) then assert(g.suspended and not g.signals.down and not p.physics.updateEnabled) end
+        if pass(2.1) then assert(g.orbit.free and not g.signals.down and not p.physics.updateEnabled) end
+        if self.pauseProbe>2.93 then
+            assert(not g.orbit.free and not g.suspended and p.physics.updateEnabled and g.signals.flight.shots==0)
+            self.handback=true
+            self.report("VH/PAUSE no-shot=true book=true camera=true")
+        end
+        return c
+    end
     if faults and n==2 and g.signals.armed and not self.missed then
         -- Aim well clear of the winch. Wait for the missed shot to resolve.
         local b=g.signals
@@ -370,7 +389,80 @@ function T:read(g,dt)
     local board=g.dial
     if p.riding and p.speed>12.4 then self.gallop=true end
     if p.slid then self.strike=true end
-    if m and t>wait and self:collect(g,c,dt) then
+    if settings.explore and n==3 and t<2.12 then
+        focus(g,c,g.herd[1].bone.Hull.worldPosition,dt)
+        return c
+    end
+    if settings.explore and n==7 and board.received[1] and not g.keeps.seen.memory[1] then
+        self:shoot(g,c,dt,g.signals.byId.memory1,904)
+        return c
+    end
+    if settings.explore and n==5 and not self.wrongSail then
+        if q.z< -49 then steer(g,c,V(-26,12,-47.),dt,4.,.5)
+        elseif not g.signals.lit.gate2 then self:shoot(g,c,dt,g.signals.byId.gate2,905)
+        else
+            self.gateSince=self.gateSince or self.clock
+            if self.clock-self.gateSince>.73 then
+                assert(not g.signals.lit.gate1 and g.herd[1].starboardSheet>.94 and g.herd[1].portSheet<.06)
+                assert(not g.damage.opened)
+                self:proof(906)
+                self.report("VH/TRIAL starboard before port")
+                self.wrongSail=true
+            end
+        end
+        return c
+    end
+    -- Return through the lower arch after delivering both letters. Go
+    -- against the normal 1,2,3 order without replacing the upper seal.
+    if settings.explore and n==8 and not self.backtrack then
+        assert(board.passage=="灯鳐印" and board.first==1 and t<47.)
+        if not self.visitArch then
+            assert(#board.corals==0)
+            self.visitArch=true
+        end
+        local id=3-#board.corals
+        if id>0 then
+            dive(g,c,board.fans[id]+V.UP*3.11,dt)
+            return c
+        end
+        assert(table.concat(board.corals)=="321" and p.bonuses.swim>1.)
+        self.backtrack=true
+        self.report("VH/TRIAL upper seal retained after lower arch 321")
+    end
+    if settings.explore and n==12 and g.pressure.count==3 and not g.duel.active and
+        not g.duel.cleared and not self.furnaceVisited then
+        local f=g.flowers
+        if not self.furnaceTrip then
+            self.sluiceDone=self.sluiceDone or self.clock
+            assert(self.clock-self.sluiceDone<3.,"Keeper stayed in recoil after the last sluice")
+            if g.watchers[3].retreat>0. or not f:available(5,12) then return c end
+            self.furnaceTrip=self.clock
+            c.botany=true
+            return c
+        end
+        assert(self.clock-self.furnaceTrip<53.,"Lost the west furnace detour")
+        if f.saved[5] then
+            assert(not g.duel.active and g.pressure.count==3)
+            if not self.furnaceClaim then
+                self.furnaceClaim=self.clock
+                self.report("VH/TRIAL furnace before keeper")
+                self:proof(910)
+            end
+            if (p:point()-V(-37,2.05,199.1)).length<1.91 then self.furnaceVisited=true
+            else steer(g,c,V(-37,2.05,199.1),dt,8,.85) end
+            return c
+        end
+        local at=f.flower[5].worldPosition
+        local gap=steer(g,c,at,dt,8.,1.9)
+        if gap<14 and not f.pollinated[5] and p.resonating<=0 and not g.duel.melee then
+            self.touchedFlower=true
+            c.scan=true
+        end
+        if gap<7 then self:proof(909) end
+        return c
+    end
+    if settings.melody and t>wait and Tour.music(self,g,c,dt,nav) then return c end
+    if m and t>wait and Tour.collect(self,g,c,dt,nav) then
         assert(t<145.,"Collect route stuck at "..n.."/"..self.field)
         return c
     end
@@ -404,6 +496,7 @@ function T:read(g,dt)
         steer(g,c,V(x,0,z),dt,5.1)
         if t<wait then c.z=0. mouse(g,c,29.1*sin(t*.88),4.2-11.3*sin(t*.82),dt) end
         c.boost=not self.revisit and t>=wait and (not m or q.z> -163 or q.z< -204)
+        if settings.turnback and q.z> -156 then c.boost=false end
         if faults and q.z> -135 and not g.homeward.lit[1] then
             c.z,c.boost=0.,false
             self:shoot(g,c,dt,g.signals.byId.bell1,401)
@@ -419,6 +512,31 @@ function T:read(g,dt)
         if q.z> -113 then self:proof(84) end
         if q.z> -77 then self:proof(85) end
         if q.z> -107 then self:proof(n) end
+    elseif n==5 and settings.turnback and not self.rescued then
+        assert(p.riding and t<33. and not g.damage.opened and not g.signals.lit.gate1)
+        if not self.braked then
+            assert(g.homeward.count==1 and q.z< -43. and g.signals:countPair("bell")==0)
+            mouse(g,c,0.,4.2,dt)
+            c.z,c.boost=1.,true
+            if q.z>=-46. and p.speed<.26 then
+                self.braked=self.clock
+                self:proof(921)
+            end
+        elseif q.z> -83.5 then
+            assert(self.clock-self.braked<10.,"Gate brake blocked departure")
+            local error=mouse(g,c,180.,4.2,dt)
+            if error<6. then c.z,c.boost=1.,true end
+        elseif not g.homeward.lit[1] then
+            assert(g.homeward.lit[2] and g.homeward.count==2,"Gallop did not reawaken the bell")
+            self:shoot(g,c,dt,g.signals.byId.bell1,922)
+        else
+            assert(g.homeward.count==3 and g.signals:countPair("bell")==2)
+            assert(g.keeps.seen.light[2] and g.keeps.seen.light[3] and g.player.bonuses.sprint>1.)
+            if math.abs(delta(g.orbit.yaw,0.))<6. then
+                self.rescued=true
+                self.report("VH/TURNBACK braked=true gallop=2 arrow=1 tenders=2")
+            else mouse(g,c,0.,3.,dt) end
+        end
     elseif n==5 then
         assert(g.homeward.count==(self.revisit and 1 or 3))
         if p.riding then
@@ -470,7 +588,7 @@ function T:read(g,dt)
             assert(t<23.,"Leaning over the arch failed to reveal the ray")
         elseif east then
             if board.first==1 and q.x< -18.4 then
-                dive(g,c,V(-17.2,-12.7,23),dt)
+                dive(g,c,V(-17.2,settings.explore and -7.14 or -12.7,23),dt)
                 if q.x> -29 then self:proof(24) end
             elseif self.revisit and board.lit>0 and (j.point-q).length<5.5 then
                 -- Keep looking straight ahead and use just the indicated key.
@@ -503,8 +621,8 @@ function T:read(g,dt)
         end
     elseif n==8 then
         assert(board.lit==3 and board.received[1] and board.received[2])
-        assert(board.passage==(self.revisit and "灯鳐印" or "气泡印"))
-        assert(table.concat(board.corals)==(self.revisit and "" or "123"))
+        assert(board.passage==((self.revisit or settings.explore) and "灯鳐印" or "气泡印"))
+        assert(table.concat(board.corals)==(self.revisit and "" or settings.explore and "321" or "123"))
         if t>.39 then self:proof(71) end
         if t>wait then
             if q.z<38.3 then dive(g,c,V(-26,-9.56,38.9),dt)
@@ -688,9 +806,26 @@ function T:read(g,dt)
     elseif n==15 then
         assert(not j.seed.enabled and j.lantern.enabled and (j.lantern.worldPosition-j.core-V.UP*1.04).length<.01)
         local camera=g.orbit.camera
-        local chest=camera:WorldToScreenPoint(q+V.UP)
-        assert(chest.x>.16 and chest.x<.84 and chest.y>.12 and chest.y<.87,"Passenger out of frame")
-        assert(camera.node.position.y>q.y,"Camera under the lift")
+        if settings.explore and g.homeward.overChannel and g.network.network>=2.3 and not self.cutAway then
+            c.dx=-22
+            self.cutAway=true
+        elseif settings.explore and self.cutAway and g.network.network>2.58 then
+            assert(not g.homeward.overChannel and g.homeward.steer)
+        end
+        if g.homeward.overChannel then
+            assert(g.signals.ignited and g.network.count>0 and camera.node.position.y>8.,"Lost the channel on arrival")
+            local boat=camera:WorldToScreenPoint(g.homeward.boats[1].worldPosition+V.UP*4.)
+            if g.network.network<1.7 then
+                assert(boat.x>.02 and boat.x<.98 and boat.y>.02 and boat.y<.98,"Ship out of frame")
+            end
+            if g.network.network>1. then self:proof(810) end
+            if g.network.network>2.74 then self:proof(811) end
+            if g.network.network>4.63 then self:proof(812) end
+        else
+            local chest=camera:WorldToScreenPoint(q+V.UP)
+            assert(chest.x>.16 and chest.x<.84 and chest.y>.12 and chest.y<.87,"Passenger out of frame")
+            assert(camera.node.position.y>q.y,"Camera under the lift")
+        end
         if t>11.5 and t<13. and not self.revisit then assert(g.orbit.distance>9.) end
         if t>9.77 then self:proof(n) end
         if t>13.5 and not g.signals.ignited then self:shoot(g,c,dt,g.signals.byId.home,215) end
@@ -698,6 +833,12 @@ function T:read(g,dt)
     elseif n==16 and t>wait+.4 then
         assert(self.uses==2 and self.floated and (m or not j.reply))
         assert(g.signals.required==8 and g.duel.cleared and g.duel.phase==4 and g.duel.stem)
+        assert(g.duel.waves==8 and g.network.order[1]==g.signals.beacon)
+        local world={}
+        for _,i in ipairs(g.network.order) do
+            assert(not world[i] and g.network.light[i].enabled and g.network.shafts[i].enabled)
+            world[i]=true
+        end
         assert(g.network.count==100 and g.signals.ignited and g.dial.received[3])
         local h=g.homeward
         if t>2.5 then self:proof(n) end
@@ -712,6 +853,24 @@ function T:read(g,dt)
         if t<18. then return c end
         assert(not h.filming and h.called and h.boats[1].position.x<20.)
         assert((g.orbit.camera.node.position-q).length<10.)
+        if settings.explore and not self.explored then
+            assert(self.backtrack and self.cutAway and self.wrongSail and self.furnaceVisited and self.touchedFlower and g.flowers.saved[5])
+            assert(g.keeps.seen.memory[1] and g.focus.studied[1])
+            self.explored=true
+            self.report("VH/TRIAL mixed exploration verified")
+        end
+        if settings.melody then
+            assert(g.song.completed==3 and self.pinTested and self.interrupted)
+            if j.reply and t-j.reply>2.86 then
+                self:proof(899)
+                if t-j.reply<3.26 then
+                    assert(not h.filming and g.song.tick==3)
+                    for _,row in ipairs(g.song.ribbons) do
+                        for _,node in ipairs(row) do assert(node.enabled) end
+                    end
+                end
+            end
+        end
         if m then
             if not j.reply then c.use=true return c end
             if t-j.reply<4.8 then
@@ -725,8 +884,11 @@ function T:read(g,dt)
             end
         end
         self:proof(89)
-        if self.leaf==0 then self.report("VH/CONTROLS main="..self.uses.." autoLift=true") end
-        if self.cap~="" and self.story and self.leaf<16 then
+        if self.leaf==0 then
+            self.report("VH/CONTROLS main="..self.uses.." autoLift=true")
+            self.report("VH/SONG score="..g.song.completed)
+        end
+        if self.cap~="" and self.story and self.leaf<17 then
             -- The trace branch reopens all recovered entries at the final anchor
             -- with ordinary key edges. Do not charge photo review to timed runs.
             local s=assert(g.visor)
@@ -735,11 +897,11 @@ function T:read(g,dt)
                 self.leaf,self.changed=1,self.clock
             elseif self.clock-self.changed>.57 then
                 local page=self.leaf
-                if page<=14 then
+                if page<=15 then
                     assert(s.menu and g.suspended and not p.physics.updateEnabled)
                     self:proof(600+page)
-                    if page==3 or page==8 or page==12 then c.z=1.
-                    elseif page==14 then c.reset=true
+                    if page==3 or page==8 or page==13 then c.z=1.
+                    elseif page==15 then c.reset=true
                     else c.x=-1. end
                 else
                     assert(not s.menu and p.physics.updateEnabled and j.up and g.flowers.count==5)
@@ -760,6 +922,7 @@ function T:read(g,dt)
         end
         for i,gift in ipairs(g.flowers.gift) do assert(gift.enabled==not not g.flowers.saved[i]) end
         if faults then
+            assert(self.handback and self.returnSeen and self.failedMirror)
             assert(self.missed and self.wrong and self.retried and self.desk and g.signals.optional==2)
             self.report("VH/FAULTS missed=true order=true retry=true bells=2")
         end
@@ -776,11 +939,15 @@ function T:read(g,dt)
         self.report("VH/FIELDNOTES flowers="..g.flowers.count.." records="..g.focus.count)
         self.report(string.format("VH/JOURNEY finished=%s gallop=%s jump=%s slide=%s valves=%d seconds=%.3f",
             tostring(self.finished),tostring(self.gallop),tostring(self.jumped),tostring(self.strike),g.pressure.count,self.clock))
-        g.exiting=true
+        if self.finished and settings.melody and settings.replay then
+            assert(self.playedAgain)
+            self.restartAt=self.clock
+            c.menu=true
+        else g.exiting=true end
     end
     if c.use then self.uses=self.uses+1 end
     assert(not c.scan and not (c.use and n==7))
-    if t>(n==12 and 145. or m and 135. or 48.) or self.clock>(m and 549. or 239.) then
+    if t>(n==12 and 480. or m and 135. or 48.) or self.clock>(m and 915. or 630.) then
         self.report("VH/ROUTE_STALLED n="..n.." xyz="..q:ToString().." target="..j.point:ToString())
         g.exiting=true
     end

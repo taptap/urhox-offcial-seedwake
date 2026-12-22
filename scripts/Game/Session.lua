@@ -10,6 +10,7 @@ local Meadow=require "Game.Meadow"
 ---@field signals table
 ---@field duel table
 ---@field keeps table
+---@field song table
 ---@field homeward ChannelCrossing
 ---@field flowers Wildflowers
 ---@field dial SignalDial
@@ -70,6 +71,7 @@ function G.new(scene,hero,weather,animals,opt,report,network)
     self.signals=require("Game.Signals").new(self,works)
     self.duel=require("Game.Interlock").new(self,works)
     self.keeps=require("Game.Keepsakes").new(self,works)
+    self.song=require("Game.Songlines").new(self,works)
     self.sound=require("Game.Sound.Soundscape").new(self)
     self.journey:stage(self,1)
     if opt.route=="tour" or opt.route=="express" or opt.route=="bridge" then
@@ -189,13 +191,13 @@ function G:update(dt)
         c.boost=false
     end
     if p.active then
+        self.song:command(self,c)
+        p.approachGate=p.riding and self.journey.step==5 and self.journey.gust<=0
         self.duel:input(self,c,dt)
         self.signals:update(self,c,dt)
-        if p.riding and self.journey.step==5 and self.journey.gust<=0 and p:point().z> -46 and c.z>0 then
-            c.z=0
-        end
     end
-    if self.pressure.pending~=0 or self.journey.gust>0 or self.signals.drawing then c.scan=false end
+    if self.pressure.pending~=0 or self.journey.gust>0 or self.signals.drawing or self.duel.active then c.scan=false end
+    if self.duel.active then c.botany=false end
     if c.scan and not p.locked then
         self.weather:ping(p:point()+V(0,1,0))
         p.resonating=1.1
@@ -243,9 +245,16 @@ function G:update(dt)
     self.journey:update(self,c,dt,letter)
     self.homeward:update(self)
     self.keeps:update(self,dt)
+    self.song:update(self,dt,c)
     self.journey:achievements(self,dt)
     debris.trails:apply()
-    if self.journey.gust>0 then self.herd[1].listen=math.sin(math.pi*self.journey.gust) end
+    local deer=self.herd[1]
+    local wind=self.journey.gust
+    if wind>0 then deer.listen=math.sin(math.pi*wind) end
+    local line=self.journey.step==5 and (1.-deer.listen) or 0.
+    local rate=1.-math.exp(-dt*7.6)
+    deer.portSheet=deer.portSheet+((self.signals.lit.gate1 and line or 0.)-deer.portSheet)*rate
+    deer.starboardSheet=deer.starboardSheet+((self.signals.lit.gate2 and line or 0.)-deer.starboardSheet)*rate
     if p.event~="" then self:effect(p.event,p:point()+V.UP*.49,V.ZERO,1) end
     self.fx:update(dt,p,self.watchers[3])
     local j,bow=self.journey,self.signals
@@ -280,7 +289,11 @@ function G:after(dt)
     p:position(dt)
     if self.homeward.filming then self.homeward:frame(self)
     elseif j.step==14 and p.hold>0 then cam:insert(j)
-    elseif j.step==15 then cam:crane(j) end
+    elseif j.step==15 then
+        cam:crane(j)
+        self.homeward:followSignal(self)
+    end
+    if self.duel.active then self.duel:frame(self,dt) end
     if j.up then self.keeps:reunion(self) end
     local at=p:point()
     for _,a in ipairs(self.herd) do

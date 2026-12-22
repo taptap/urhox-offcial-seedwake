@@ -136,10 +136,11 @@ function M:panels(open,menu)
     end
     if self.pause then self.pause:SetVisible(menu) end
     if self.survey then self.survey:SetVisible(open) end
+    -- F9 also hands control of the mouse away from the bow. Release
+    -- over a menu or in free camera must not fire on returning.
+    local bow=g.signals
+    bow.down,bow.drawing,bow.charge,bow.chargeTime=false,false,0.,0.
     if open or menu then
-        -- A release over the notebook should not fire an arrow on resume.
-        local bow=g.signals
-        bow.down,bow.drawing,bow.charge,bow.chargeTime=false,false,0.,0.
         local layer=open and self.survey or self.pause
         layer:Animate({keyframes={[0]={opacity=0,translateY=13},[1]={opacity=1,translateY=0}},
             duration=.29,easing="easeOutCubic",fillMode="backwards"})
@@ -147,6 +148,7 @@ function M:panels(open,menu)
     end
     if g.interactive then Command.cursor(g.suspended) end
     self.block=.119
+    self.ignoreHeld=true
 end
 function M:flight()
     local orbit=self.g.orbit
@@ -191,7 +193,16 @@ function M:update(dt,c)
         self.last=stopped
     end
     self.block=max(0.,self.block-dt)
-    if self.g.suspended or self.block>0 then return Command.neutral() end
+    if self.g.suspended then return Command.neutral() end
+    if self.ignoreHeld then
+        if not c.fire and not c.press then self.ignoreHeld=false end
+        c.fire,c.press=false,false
+    end
+    if self.block>0 then
+        local neutral=Command.neutral()
+        neutral.aim=self.g.duel.guard and c.aim or false
+        return neutral
+    end
     return c
 end
 function M:close()

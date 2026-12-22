@@ -43,6 +43,7 @@ function C:reset()
         assert(slot.sim:SetCapsuleLimit(slot.id,slot.limit))
     end
     self.lift,self.ready,self.blocking,self.cut,self.buffer=0.,false,false,false,0.
+    self.handoff=nil
     self.motion:play("Ready")
     self.motion.split=0.
     self.weapon:dock()
@@ -57,6 +58,9 @@ function C:tick(dt,journey,draw,guard,attack)
     local w,m=self.weapon,self.motion
     local view=journey.key and "owned" or journey.step==9 and "case" or "hidden"
     if view~=self.view then
+        if view=="owned" and self.view=="case" then
+            self.handoff={position=w.node.worldPosition,rotation=w.node.worldRotation,time=0.}
+        end
         w.node:SetDeepEnabled(view~="hidden")
         w.mount.enabled=view=="owned"
         w.spray.node.enabled=false
@@ -68,6 +72,10 @@ function C:tick(dt,journey,draw,guard,attack)
             w.node:SetWorldTransform(journey.seed.worldPosition+V(1.05,-.47,.21),Q(-84,0,0))
         end
         return
+    end
+    if self.handoff then
+        self.handoff.time=self.handoff.time+dt
+        if self.handoff.time>=1.04 or draw then self.handoff=nil end
     end
     if not draw then
         self.buffer=0.
@@ -110,7 +118,14 @@ function C:pose()
             assert(slot.sim:SetCapsuleLimit(slot.id,slot.limit))
         end
     end
-    if self.lift==0. then
+    if self.handoff then
+        local arc=self.handoff
+        local u=arc.time/1.04
+        local sweep=math.sin(math.pi*u)
+        u=u*u*(3.-2.*u)
+        local over=self.hero.actor.worldRight*(.44*sweep)+V.UP*(.54*sweep)
+        w.node:SetWorldTransform(arc.position:Lerp(home,u)+over,arc.rotation:Slerp(rot,u))
+    elseif self.lift==0. then
         w.node:SetWorldTransform(home,rot)
     elseif self.lift<1. then
         self.motion:transfer(self.lift,home,rot)
