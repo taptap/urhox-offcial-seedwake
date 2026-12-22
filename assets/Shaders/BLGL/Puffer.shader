@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode shading_model_clearcoat, cull_disabled;
 uniform sampler2D glaze : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D enamel : filter_linear_mipmap_anisotropic, repeat_enable;
+#include "FrameWear.shaderinc"
 varying vec3 rest;
 varying vec4 mood;
 varying float visibility;
@@ -11,7 +12,9 @@ vec2 pivot(vec2 p,float a) {
     return p*cos(a)+vec2(-p.y,p.x)*sin(a);
 }
 
+#include "FrameFinish.shaderinc"
 void vertex() {
+    contact_map=frameLookup(float(VERTEX_ID));
     float rig=floor(UV.x*.5);
     mood=INSTANCE_CUSTOM;
     // Only dissolve inside the fin clearance. A portrait at one body length
@@ -124,8 +127,19 @@ void fragment() {
     vec3 rubber=vec3(.029,.026,.038);
     vec3 led=vec3(1.,.389,.039);
     vec2 st=(rig<.5?p.xy*2.79:UV*vec2(.62,1.49)+p.xy*.69)+seed;
-    vec3 orm=texture(enamel,st).rgb;
-    vec3 patina=texture(glaze,st).rgb;
+    // Keep the original UV cells for hinge and finish IDs. Only vary
+    // paint loss, anchored to each unit's undeformed shell.
+    vec2 a,b,c;
+    vec2 du=dFdx(st),dv=dFdy(st);
+    vec3 weights=frameGrid(st+frameKey(p)*2.1+seed*7.63,a,b,c);
+    vec3 orm=vec3(0.),patina=vec3(0.);
+    for(int i=0;i<3;i++) {
+        vec4 t0=frameTap(i,a,b,c,st,1.);
+        vec2 dx=wearRotate(du,t0.zw),dy=wearRotate(dv,t0.zw);
+        float w=frameWeight(i,weights);
+        orm+=w*textureGrad(enamel,t0.xy,dx,dy).rgb;
+        patina+=w*textureGrad(glaze,t0.xy,dx,dy).rgb;
+    }
     float rim=pow(1.-clamp(abs(dot(VIEW,NORMAL)),0.,1.),3.);
     vec3 col=rubber;
     vec3 glow=vec3(0.);
@@ -211,8 +225,14 @@ void fragment() {
     EMISSION=glow+col*(.055+.095*rim);
     ALPHA=visibility;
     ALPHA_HASH_SCALE=1.;
-    ROUGHNESS=rough;
-    METALLIC=metal;
+    float recess=cavity(contact_map)*(1.-smoothstep(4.3,4.5,finish));
+    float polished=brightRim(contact_map);
+    float enamelZone=step(.5,finish)*(1.-step(2.5,finish));
+    float alloyZone=step(2.5,finish)*(1.-step(4.5,finish));
+    ALBEDO*=1.-.32*recess;
+    ROUGHNESS=clamp(rough+.203*recess+.214*(contact_map.a-.46)*enamelZone-.093*polished*alloyZone,.095,.858);
+    METALLIC=mix(mix(metal,.032,enamelZone),.917,alloyZone)*(1.-.87*recess);
+    AO=1.-recess*.56;
     SPECULAR=.46;
     CLEARCOAT=coat;
     CLEARCOAT_ROUGHNESS=.12+.16*orm.g;

@@ -42,7 +42,7 @@ local function herb(v,g,w,h)
         local p=f.flower[i].worldPosition
         local x,y,inView=project(g.orbit.camera,p+V.UP*(f.close and 1.026 or .634),w,h)
         local label=f.name.."   "..string.format("%d m",max(1,floor(f.dist+.5)))
-        if f.close then label=f.aquatic and "靠近自动写生" or f.ready and "E   采集花粉" or "F   唤醒花朵" end
+        if f.close then label=f.aquatic and "靠近自动写生" or f.ready and "靠近收集" or "F   唤醒花朵" end
         if not inView then return end
         x=clamp(x,78,w-78)
         y=cleared(x,y-22,w,49)
@@ -61,6 +61,8 @@ local function destination(g)
     local j,p=g.journey,g.pressure
     if j.edge then return "落脚点" end
     if j.detour then return g.flowers.name end
+    if j.step==2 and not g.signals.armed then return "巡灯架" end
+    if g.signals.next and (j.point-g.signals.next.at).length<.2 then return g.signals.next.title end
     if j.step==4 or j.step==5 then
         if not g.player.riding then return "帆鹿" end
         if j.gust>0 then return "风闸开启中" end
@@ -71,6 +73,7 @@ local function destination(g)
     elseif j.step==10 and j.point.z>80 then return "海蚀洞"
     elseif j.step==11 and j.point.y>0 then return j.progress and "借流上浮" or "上岸处"
     elseif j.step==12 then
+        if p.count==3 then return "主轴前庭" end
         if p.pending~=0 then return p:outside(g.player:point()) and "安全 · 排汽中" or "退到圈外" end
         if p:nextValve()==2 then return j.progress and "站稳蓄水" or "西舷圆灯" end
         if p:nextValve()==3 then return "东舷踏灯  "..p.steps.."/3" end
@@ -82,7 +85,7 @@ end
 ---@param g ArkSession
 local function beacon(v,g,w,h)
     local j=g.journey
-    if g.player.aiming and not j.edge then return end
+    if g.player.aiming and not g.duel.melee and not j.edge then return end
     local f=g.flowers
     local q=j.detour and f.flower[f.index].worldPosition+V.UP*.75 or j.point
     local touch=j.button=="E" or j.button=="F"
@@ -180,8 +183,9 @@ function R.draw(v,g,w,h)
         nvgGlobalAlpha(v,P.ease((g.arrival.reveal-.51)/.2))
     end
     herb(v,g,w,h)
-    beacon(v,g,w,h)
-    if g.player.aiming then sketch(v,g,w,h) end
+    if not g.duel.active and not g.signals.drawing and not g.signals.focus and
+        (not g.signals.next or (g.journey.point-g.signals.next.at).length>.2) then beacon(v,g,w,h) end
+    if g.player.aiming and not g.duel.melee and not g.signals.drawing then sketch(v,g,w,h) end
     if g.arrival then nvgRestore(v) end
 end
 return R

@@ -1,0 +1,7 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/Laminate.shader" />
+    <surfacetexture name="deposits" texture="Textures/Sky/Starlace.png" />
+    <parameter name="coat" value=".57 .341 .158" />
+    <parameter name="metal" value=".805" />
+    <parameter name="rough" value=".285" />
+</material>

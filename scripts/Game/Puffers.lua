@@ -343,7 +343,16 @@ local function escort(f,diver,g)
         return diver+Q(g.player.yaw,V.UP)*V(side*(aside+.14*k),depth,1.34+.37*k),g.dial.breath>0
     end
     local at=diver+V(side*(1.32+.33*cos(k)),depth,rising and .55*k or -.38-.32*k)
-    if i>=14 then at=V(max(-27.92,min(-24.08,at.x)),at.y,at.z) end
+    if i>=14 then
+        at=V(max(-27.92,min(-24.08,at.x)),at.y,at.z)
+    elseif diver.z>86 and diver.z<108 then
+        -- Before the two aisles join, lead the diver around the rock. A
+        -- trailing fish would cross the lens while the camera rounds it.
+        local bend=ease((diver.z-86)/5.)*ease((108-diver.z)/5.)
+        local inward=max(-1.,min(1.,(-26.-diver.x)/5.))
+        local lane=V(side*(1.41+.14*k)+inward*1.3,-1.23+.55*sin(k*2.1),.24+.39*k)
+        at=at:Lerp(diver+lane,bend)
+    end
     return at,false
 end
 
@@ -372,6 +381,7 @@ function P:update(t,dt,diver,g)
     local fill=self.age/(charge*.77)
     local blend=1.-math.exp(-dt*4.7)
     local eye=diver or (g and g.player:point())
+    local sight=helping and g.journey.step==11 and g.player.aiming and g.orbit.camera.node
     for _,f in ipairs(self.fish) do
         local active=f==self.active
         local previous=f.air
@@ -381,6 +391,19 @@ function P:update(t,dt,diver,g)
         local turn=f.heading
         local spot,inflating
         if helping then spot,inflating=escort(f,diver,g) end
+        if sight and f.nursery>=10 and (f.pos-diver).lengthSquared<36 then
+            -- Keep the pump visible when looking down at its turning core.
+            -- Use the fish's current side, so it needn't cross the reticle.
+            local delta=f.pos-sight.worldPosition
+            local side=delta:DotProduct(sight.worldRight)
+            local ahead=delta:DotProduct(sight.worldDirection)
+            if ahead>0 and ahead<7. and (spot or math.abs(side)<1.4) then
+                local lane=side<0 and -1 or 1
+                local goal=spot or f.pos
+                local gap=1.18+.15*f.rank-lane*(goal-sight.worldPosition):DotProduct(sight.worldRight)
+                if gap>0 then spot=goal+sight.worldRight*(lane*gap) end
+            end
+        end
         if spot and f.nursery>=10 and f.nursery<=13 and (diver-f.pos).lengthSquared<5^2 then
             self.alongside=true
         end

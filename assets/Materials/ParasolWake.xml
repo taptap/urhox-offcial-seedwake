@@ -1,0 +1,4 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/ParasolWake.shader" />
+    <surfacetexture name="ripples" texture="Textures/Sky/Starlace.png" />
+</material>

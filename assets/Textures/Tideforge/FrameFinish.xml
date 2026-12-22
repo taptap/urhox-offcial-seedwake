@@ -1,0 +1,7 @@
+<texture>
+    <srgb enable="false" />
+    <mipmap enable="false" />
+    <filter mode="nearest" />
+    <address coord="u" mode="clamp" />
+    <address coord="v" mode="clamp" />
+</texture>

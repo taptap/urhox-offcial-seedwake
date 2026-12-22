@@ -5,6 +5,7 @@ uniform sampler2D pigment : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D surface_data : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tile_m = 1.0;
+uniform float frame_stock=0.;
 uniform vec3 paint = vec3(1.0);
 uniform vec3 polished = vec3(.51,.55,.57);
 // Lock: centre line, first axis height, pitch and stamp radius (zero on unmarked stock).
@@ -26,11 +27,13 @@ uniform float brightwork = 0.;
 uniform vec3 oxide = vec3(.19,.059,.017);
 varying vec3 stock;
 varying float across;
-varying vec2 turn;
+varying vec3 frameNormal;
 
+#include "FrameFinish.shaderinc"
 void vertex() {
+    contact_map=frameLookup(float(VERTEX_ID));
     stock=VERTEX;
-    turn=MODEL_MATRIX[0].xz;
+    frameNormal=NORMAL;
     // Kit.milled tags opaque stock in alpha. Only the long bevel islands have
     // a pair of vertices at V=0; interpolate from that rim to the opposite one.
     across=(1.-COLOR.a)*(1.-step(.0001,abs(UV.y)));
@@ -44,34 +47,62 @@ float sectionGap(vec2 p,vec2 extent,float bevel) {
 
 #include "MachineWear.shaderinc"
 
-void fragment() {
-    // The extrusions and their bevels have separate UV islands. Project in metres
-    // across them, bending the grid slowly to break up repeats on long girders.
-    vec3 n=NORMAL;
-    vec3 pos=VERTEX;
-    if (dieFace!=0.) {
-        // Indexing about Y: rotate the projection weights with the pattern.
-        pos=stock;
-        n.xz=vec2(dot(turn,n.xz),dot(vec2(-turn.y,turn.x),n.xz));
+#include "FrameWear.shaderinc"
+
+// A single physical projection for each broad face. Compute gradients
+// before discarding back-facing axes, including quads crossing a bevel.
+void sampleCasting(vec2 uv,vec2 du,vec2 dv,vec2 key,
+                   out vec3 colour,out vec4 material,out vec3 reliefHeight) {
+    vec2 a,b,c;
+    vec3 weights=frameGrid(uv+key,a,b,c);
+    colour=vec3(0.);
+    material=vec4(0.);
+    reliefHeight=vec3(0.);
+    for(int i=0;i<3;i++) {
+        vec4 t=frameTap(i,a,b,c,uv,1.);
+        vec2 dx=wearRotate(du,t.zw),dy=wearRotate(dv,t.zw);
+        float w=frameWeight(i,weights);
+        colour+=w*textureGrad(pigment,t.xy,dx,dy).rgb;
+        material+=w*textureGrad(surface_data,t.xy,dx,dy);
+        vec4 bump=textureGrad(relief,t.xy,dx,dy);
+        reliefHeight+=w*vec3(frameSlope(bump.xy,t.zw),bump.a);
     }
+}
+
+void fragment() {
+    // Mechanical wear is registered to the casting, even on the rotating
+    // impellers and lift. Only transform the final normal detail to world.
+    vec3 n=normalize(frameNormal);
     vec3 w=n*n;
     w=w*w;
-    w/=w.x+w.y+w.z;
-    vec3 wave=sin(pos.yzx*1.43+pos.zxy*.71);
-    vec3 p=pos/tile_m+.07*wave+.026*sin(pos.zxy*3.39);
+    w=max(w-vec3(.001),vec3(0.));
+    w/=max(.0001,w.x+w.y+w.z);
+    vec3 p=stock/tile_m;
     vec2 x=p.zy*vec2(1.,-1.);
     vec2 y=p.xz*vec2(1.,-1.);
     vec2 z=p.xy*vec2(1.,-1.);
-    vec3 base=w.x*texture(pigment,x).rgb+w.y*texture(pigment,y).rgb+w.z*texture(pigment,z).rgb;
-    vec4 orm=w.x*texture(surface_data,x)+w.y*texture(surface_data,y)+w.z*texture(surface_data,z);
-    vec4 nx=texture(relief,x);
-    vec4 ny=texture(relief,y);
-    vec4 nz=texture(relief,z);
-    // Map OpenGL +u,+v back onto each projection plane, then remove the component
-    // along the geometric normal. Flat texels leave even diagonal faces unchanged.
-    vec3 slope=w.x*vec3(0.,nx.g-.5,nx.r-.5)+w.y*vec3(ny.r-.5,0.,ny.g-.5)+w.z*vec3(nz.r-.5,nz.g-.5,0.);
-    float height=dot(w,vec3(nx.a,ny.a,nz.a));
-    float grime=.5+.23*wave.x+.17*wave.z+.1*sin(pos.y*.81);
+    vec2 x0=dFdx(x),x1=dFdy(x);
+    vec2 y0=dFdx(y),y1=dFdy(y);
+    vec2 z0=dFdx(z),z1=dFdy(z);
+    vec3 base=vec3(0.),colour;
+    vec4 orm=vec4(0.),surface;
+    vec3 nx=vec3(0.,0.,.5),ny=nx,nz=nx;
+    if(w.x>0.) {
+        sampleCasting(x,x0,x1,vec2(p.x*.371,1.47),colour,surface,nx);
+        base+=w.x*colour; orm+=w.x*surface;
+    }
+    if(w.y>0.) {
+        sampleCasting(y,y0,y1,vec2(4.71,p.y*.317),colour,surface,ny);
+        base+=w.y*colour; orm+=w.y*surface;
+    }
+    if(w.z>0.) {
+        sampleCasting(z,z0,z1,vec2(p.z*.49,9.53),colour,surface,nz);
+        base+=w.z*colour; orm+=w.z*surface;
+    }
+    vec3 slope=w.x*vec3(0.,nx.y,nx.x)+w.y*vec3(ny.x,0.,ny.y)+w.z*vec3(nz.x,nz.y,0.);
+    vec3 grain=vec3(nx.z,ny.z,nz.z);
+    float height=dot(w,grain);
+    float grime=frameExposure(stock*.74);
     float edge=smoothstep(.06,.28,1.-max(abs(n.x),max(abs(n.y),abs(n.z))));
     // Leave the broad tool face satin. Only the narrow shoulders burnish;
     // fade the pair together before they become subpixel at riding distance.
@@ -83,7 +114,6 @@ void fragment() {
     float closeUp=1.-smoothstep(.009,.041,length(fwidth(stock)));
     bool machine=pressZ.x>0. || dieFace!=0. || pumpBank.z>0. || conveyor.z>0.;
     if (machine || washer.z>0. || clampSeat.z>0.) {
-        vec3 grain=vec3(nx.a,ny.a,nz.a);
         vec3 flake=smoothstep(.363,.403,grain)*(1.-smoothstep(.595,.621,grain));
         grit=mix(grit,dot(w,flake),.76*closeUp);
     }
@@ -154,7 +184,7 @@ void fragment() {
         float gap=min(length(max(d,vec2(0.))),length(vec2(max(plate-.52,0.),sill)));
         float front=smoothstep(.81,.99,-n.z)*(1.-smoothstep(.04,.17,abs(stock.z+1.41)));
         seat=(1.-smoothstep(.005,.054+.051*grime,gap))*front;
-        float streak=texture(pigment,stock.xy*vec2(2.67,.156)).g;
+        float streak=wearNoise(stock.xy*vec2(17.8,.91)+grime*.69);
         float wash=smoothstep(.21,.72,1.-streak+.23*grime)*front;
         verdigris=wash*(1.-smoothstep(.012,.11,abs(plate-.329)))*step(0.,sill)*(1.-smoothstep(.09,.97,sill));
         rust=wash*(1.-smoothstep(.015,.096,abs(q.x-.422)))*smoothstep(-.89,-.15,q.y)*(1.-smoothstep(1.22,1.32,q.y));
@@ -190,7 +220,7 @@ void fragment() {
             float foot=length(vec2(q.x+.27,stock.y-.0635));
             float recess=length(vec2(bolt,q.x+.34));
             float ring=1.-smoothstep(.003,.024+.028*grit,recess);
-            float run=texture(relief,stock.zy*vec2(1.61,.17)).a;
+            float run=wearNoise(stock.zy*vec2(11.25,1.27)+grime);
             float drip=(1.-smoothstep(.012,.071,abs(offset.x)))*(1.-smoothstep(.593,.632,run));
             drip*=smoothstep(.052,.08,-offset.y)*(1.-smoothstep(.15,.223,-offset.y));
             float baseJoint=wall*(1.-smoothstep(.014,.113+.15*grime,foot));
@@ -239,7 +269,7 @@ void fragment() {
         mark*=1.-smoothstep(.23,.29,length(axis));
     }
     vec3 detail=2.*(slope-n*dot(n,slope));
-    if (dieFace!=0.) detail.xz=turn*detail.x+vec2(-turn.y,turn.x)*detail.z;
+    detail=(MODEL_MATRIX*vec4(detail,0.)).xyz;
     float h=toolDepth;
     if (washer.w>0. || shaft.w>0.) {
         float wear=smoothstep(.08,.9,orm.r);
@@ -249,7 +279,7 @@ void fragment() {
         base=mix(base,vec3(.021,.065,.084),recess*.96);
         base=mix(base,brass,inlay);
         rough=mix(mix(rough,.39,recess),.24+.12*grime,inlay);
-        metal=mix(mix(metal,.34,recess),.65,inlay);
+        metal=mix(mix(metal,.018,recess),.947,inlay);
         h=.0021*inlay-.0012*recess;
     }
     if (machine || washer.w>0. || shaft.w>0. || clampSeat.w<-.5) {
@@ -261,9 +291,36 @@ void fragment() {
         detail-=(u*dFdx(h)+v*dFdy(h))*sign(det)*fade/max(abs(det),1.e-8);
     }
     float low=(1.-smoothstep(11.96,12.8,VERTEX.y))*(1.-abs(n.y));
-    ALBEDO=base*COLOR.rgb*(1.13-.29*grime-.13*low);
-    ROUGHNESS=clamp(rough+.14*(grime-.5)+.08*low,.16,.97);
-    METALLIC=metal;
-    AO=orm.r;
+    float pocket=cavity(contact_map);
+    float rim=brightRim(contact_map);
+    float factory=smoothstep(.21,.76,contact_map.a);
+    float matte=clamp(.71*factory+.29*grime,0.,1.);
+    float coating=step(1.5,frame_stock);
+    float bronze=step(.5,frame_stock)-coating;
+    float dirt=clamp(max(seat,max(rust,verdigris))+.42*pocket,0.,1.);
+    float edgeRub=clamp(max(rub,rim*(.32+.43*high))*(1.-dirt),0.,1.);
+    float raw=mix(.968,.012,coating);
+    float freshMetal=smoothstep(.47,.79,orm.b);
+    raw=mix(raw,.938,coating*edgeRub*exposed);
+    raw*=mix(.041,1.,freshMetal*(1.-coating)+coating);
+    // Cutting through scale at the turned edge reveals base stock.
+    raw=mix(raw,.96,edgeRub*(1.-coating)*high);
+    float machining=texture(surface_data,p.xy*vec2(.62,9.74)+p.zy*.38).g;
+    float stockR=mix(.235,.579,matte)+.26*(rough-.42)+.057*coating;
+    stockR+=.11*(machining-.45)*(1.-coating);
+    float faceR=mix(stockR,.182+.066*grime,edgeRub);
+    float keep=smoothstep(.02,.32,mark);
+    vec3 sheet=mix(vec3(1.09,1.053,.98),vec3(.723,.829,.88),matte);
+    vec3 zone=mix(sheet,mix(vec3(1.167,1.05,.89),vec3(.723,.592,.479),matte),bronze);
+    // Restore brushed steel reflectance on the exposed flanks. Black
+    // oxide stays dark in the seat while the polished barrel is bright.
+    float machined=(1.-bronze)*(1.-coating)*freshMetal*(1.-dirt)*(1.-keep);
+    vec3 plate=mix(vec3(.408,.441,.465),vec3(.178,.225,.252),matte)*stockShade;
+    base=mix(base,plate,machined*(.26+.48*brightwork+.17*edgeRub));
+    base*=mix(zone,vec3(1.),keep);
+    ALBEDO=base*COLOR.rgb*(1.10-.219*grime-.094*low)*(1.-.23*pocket);
+    ROUGHNESS=clamp(mix(mix(faceR,.81,dirt),rough,keep)+.05*low,.155,.94);
+    METALLIC=clamp(mix(raw*(1.-dirt),metal,keep),0.,.98);
+    AO=orm.r*contactAO(contact_map);
     NORMAL=normalize(NORMAL+detail+BINORMAL*(.44*hone*(2.*across-1.)));
 }

@@ -1,6 +1,7 @@
 local UI=require "urhox-libs/UI"
 local P=require "Game.Interface.Pen"
 local R=require "Game.Interface.Reticle"
+local Archery=require "Game.Interface.Archery"
 local watermark=require "Game.Interface.Receiver"
 local Book=require "Game.Journal"
 local min,max,floor=math.min,math.max,math.floor
@@ -19,6 +20,7 @@ local function shade(v,x,y,w,h,alpha)
 end
 
 local function skyline(v,g,x)
+    if g.duel.active then return end
     if g.journey.step==12 then
         local p=g.pressure
         shade(v,x,42,183,67,194)
@@ -179,6 +181,20 @@ end
 local function dialogue(v,g,w,h)
     local j=g.journey
     local x=w*.5
+    local earned=j.awards[1]
+    if earned then
+        local k=P.ease(j.awardTime/.28)*P.ease((Book.awardDuration-j.awardTime)/.52)
+        nvgSave(v)
+        nvgTranslate(v,w-44+16*(1-k),g.visor.perf and 139 or 61)
+        nvgGlobalAlpha(v,k)
+        P.fade(v,-320,-44,175,88,P.ocean,0,206)
+        P.band(v,-145,-44,194,88,P.ocean,206)
+        P.crest(v,-214,0,43,P.gold,k)
+        P.label(v,0,-15,"成就达成   ·   "..earned.name,16,P.gold,P.right,255,.8,true)
+        P.label(v,0,14,earned.reward,21,P.mint,P.right,255,.6,true)
+        P.fade(v,-253,42,253,1,P.gold,0,185)
+        nvgRestore(v)
+    end
     if j.line>0 and j.subtitle~="" then
         local k=min(1.,j.timer*3.48,j.line*2.18)
         if g.arrival then k=k*P.ease((g.arrival.reveal-.43)/.28) end
@@ -285,10 +301,11 @@ function Pane:Render(v)
             P.fade(v,0,h-135,w,135,P.ink,0,133,true)
             local j=g.journey
             if not j.up and g.hp>0 and g.player.active and not (j.step==14 and g.player.hold>0) then
-                objective(v,g,w)
+                if not g.duel.active then objective(v,g,w) end
                 vitality(v,g,w,h)
                 R.draw(v,g,w,h)
             end
+            Archery.draw(v,g,w,h)
             dialogue(v,g,w,h)
         end
     end

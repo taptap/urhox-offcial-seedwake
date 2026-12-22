@@ -1,6 +1,7 @@
 -- The editor stores a formal material per finish. Runtime resolves these slots once to shared
 -- TextureBaker surfaces with world-space weathering, vertex grime and hexagonal detiling.
 local baker=require "urhox-libs/Rendering/TextureBaker"
+local contact=require "Game.FrameFinish"
 local F={count=0}
 local C=Color
 ---@type table<string,Material>
@@ -49,11 +50,15 @@ function F.get(key,moving)
         source=recipe[1]
         opts.color=recipe[2]
         opts.macro={grime=.58,frequency=.36,albedo=.23}
-        opts.detile=key=="Steel" or key=="Gunmetal" or key=="Amber"
+        -- Keep manufactured tread and carbon weave aligned with the part.
+        -- Unpatterned coatings can vary their orientation as well as phase.
+        opts.detile=key~="Grate" and key~="Carbon" and
+            {rotation=(key=="Chrome" or key=="Hose" or key=="Rubber") and 0 or 1} or false
     end
     if moving then
+        -- Macro is world projected. Hex sampling is in rest UVs, so its
+        -- material variation travels with wheels, joints and broken plates.
         opts.macro=false
-        opts.detile=false
         if type(recipe[1])=="string" then opts.roughnessScale=recipe[3] or 1 end
         -- Sand-honed footplate. Keep the wet kiln floor glossy by contrast.
         if key=="Obsidian" then opts.roughnessScale=1.73 end
@@ -63,9 +68,19 @@ function F.get(key,moving)
     F.count=F.count+1
     return m
 end
+-- These assemblies have multiple copies of the exact same mesh. Offset
+-- the wear once at bind time, using the baked ID rather than a moving pivot.
+local repeats={
+    ["Models/FogBell.mdl"]=true, ["Models/FogDavit.mdl"]=true,
+    ["Models/MillRunner.mdl"]=true, ["Models/Caisson.mdl"]=true,
+    ["Models/Escapement.mdl"]=true,
+}
+local seeded={Zest=true,TideSteel=true,TideAmber=true,TideBronze=true,Saltplate=true,Seedlight=true}
 ---@param mesh StaticModel
 function F.apply(mesh,moving)
     local keyName=mesh.node.name
+    local repeated=mesh.model and repeats[mesh.model.name]
+    local id=mesh.node.ID
     moving=moving or keyName=="Lift" or keyName:find("^Rotor") or keyName:find("^Scute")
         or keyName:find("^Impeller") or keyName=="Resonator"
     for i=0,mesh:GetNumGeometries()-1 do
@@ -73,8 +88,18 @@ function F.apply(mesh,moving)
         if m then
             local key=string.match(m.name,"^Materials/([%w_]+)%.xml$")
             if key and finishes[key] then
-                assert(mesh:SetMaterial(i,F.get(key,moving)),key)
+                assert(mesh:SetMaterial(i,contact.hardware(mesh,key,F.get(key,moving))),key)
                 F.slots=F.slots+1
+            else
+                local unique=repeated and key and seeded[key]
+                local surface=contact.surface(mesh,m,unique)
+                if surface then
+                    if unique then
+                        surface:SetShaderParameter("frame_offset",Variant(Vector2(
+                            (id*37%151)*.173,(id*53%167)*.139)))
+                    end
+                    assert(mesh:SetMaterial(i,surface),m.name)
+                end
             end
         end
     end

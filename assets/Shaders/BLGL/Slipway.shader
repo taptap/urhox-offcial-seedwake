@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode shading_model_pbr, cull_back;
 uniform sampler2D lime : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_enable;
+#include "FrameWear.shaderinc"
 varying vec3 stock;
 
 void vertex() {
@@ -19,8 +20,18 @@ void fragment() {
     vec3 n=NORMAL;
     vec2 p=stock.xz;
     vec2 uv=(p-stock.y*n.xz)/2.4;
-    vec4 stone=texture(lime,uv);
-    vec4 data=texture(relief,uv);
+    vec2 tileA,tileB,tileC;
+    vec3 weights=frameGrid(uv,tileA,tileB,tileC);
+    vec2 du=dFdx(uv),dv=dFdy(uv);
+    vec4 stone=vec4(0.),data=vec4(0.);
+    for(int i=0;i<3;i++) {
+        vec4 t=frameTap(i,tileA,tileB,tileC,uv,1.);
+        float w=frameWeight(i,weights);
+        vec2 gx=wearRotate(du,t.zw),gy=wearRotate(dv,t.zw);
+        stone+=w*textureGrad(lime,t.xy,gx,gy);
+        vec4 b=textureGrad(relief,t.xy,gx,gy);
+        data+=w*vec4(.5+frameSlope(b.xy,t.zw),b.zw);
+    }
     float salt=texture(lime,vec2(.084*p.x+.031*p.y,.061*p.y-.038*p.x)).a;
     float wear=.61*stone.a+.39*salt;
     float top=smoothstep(.82,.99,n.y);
@@ -65,8 +76,8 @@ void fragment() {
 
     // Grit stops where a cross joint meets the mitre. A wheel can polish a
     // straight joint, but cannot reach down into the socket or drain recess.
-    float flow=texture(lime,p*vec2(.24,1.57)+vec2(.18,.31)).a;
-    float grit=texture(lime,p*2.28).a;
+    float flow=texture(lime,p*vec2(.24,1.57)+vec2(.18,.31)+salt*.31).a;
+    float grit=texture(lime,p*2.28+vec2(flow,salt)*.41).a;
     float silt=.47*(1.-wear)+.29*flow+.24*grit;
     float corner=1.-smoothstep(.038,.31+.21*flow,length(vec2(wall,z)));
     float drain=1.-smoothstep(.014,.11+.19*wear,abs(across-.177));

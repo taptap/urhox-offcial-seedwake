@@ -1,0 +1,6 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/ShipFinish.shader" />
+    <surfacetexture name="glaze" texture="Textures/Tideforge/TideEnamel_albedo.png" />
+    <surfacetexture name="finish" texture="Textures/Tideforge/TideEnamel_orm.png" />
+    <surfacetexture name="relief" texture="Textures/Tideforge/TideEnamel_normal.png" />
+</material>

@@ -91,6 +91,7 @@ function A:reset()
     a.activity,a.progress,a.weight="",0.,0.
     a.listen,a.brace,a.strike=0.,0.,1.
     a.recoil,a.side=1.,0.
+    a.broadside,a.hammer=0.,0.
     a.lastRoot,a.lastForward,a.feet=nil,nil,{}
     a.rider=false
     self.location=self.nav:FindNearestPoint(a.spawn,range)

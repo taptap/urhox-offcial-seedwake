@@ -183,16 +183,21 @@ function B:operate(g,c,dt)
     local q=p:point()
     local gap=(self.valves[i].center-q).length
     if i==1 then
-        if not c.use or not g.journey:within(gap,3.1) then return end
+        if g.signals:countPair("valve")<2 or gap>4.6 then return end
         g:feedback("engage",self.valves[i].center+V.UP*1.39)
     else
         local plate,dist=self:nextPlate(i,q)
         if not p.walk.onGround or p.jumping or dist>plate.radius then return end
         if i==2 then
-            if c.x~=0 or c.z~=0 or p.speed>.65 then return end
+            if c.x~=0 or c.z~=0 or p.speed>.65 or not g.hero.carry.blocking then return end
             plate.charge=min(1.,plate.charge+dt/.94)
             if plate.charge<1 then return end
         else
+            local cut=false
+            for k,item in ipairs(self.plates[i]) do
+                if item==plate and g.duel.severed[k] then cut=true break end
+            end
+            if not cut then return end
             plate.charge=1.
             self.steps=self.steps+1
         end

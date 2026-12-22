@@ -10,11 +10,12 @@ local switches={
     {"ssgi","SSGI"},{"ssr","SSR"},{"fog","体积雾"},{"wet","雨湿表面"},
     {"iris","光斑投影"},{"lens","景深"},{"pulse","探灯扫描"},{"perf","性能叠层"}
 }
-local habitats={"望船岬   /   引航","海底旧站   /   巡灯","山腹泵站   /   排水"}
+local habitats={"望船岬   /   引航","海底旧站   /   巡灯","山腹泵站   /   排水","断桥   /   巡桥"}
 local notes={
-    {"遇见逆风，它会把两面斜帆压低。","红帆上的白横带，是旧港引航员的旗号。","测风后迎上去，靠近按 E 上鞍。"},
+    {"遇见逆风，它会把两面斜帆压低。","红帆上的白横带，是旧港引航员的旗号。","射灯救出帆鹿，靠近按 E 上鞍。"},
     {"它沿着旧航道巡视夜间沉船。","腹灯扫过海床时，前鳍会先于后鳍掠下。","游过东站的银鱼群，给鳐灯让路。"},
-    {"涨潮时，六条腿撑住整座泵站。","飞轮带动两排汽缸，三盏灯各连一道阀。","主阀退圈，西舷停驻，东舷踏灯。"}
+    {"涨潮时，六条腿撑住整座泵站。","飞轮带动两排汽缸，三盏灯各连一道阀。","主阀退圈，西舷架盾，东舷断索。"},
+    {"两只前钳轮流敲击桥梁。","它沿着旧桥巡查松动的铆钉。","放慢帆鹿，在桥边观察它让路。"}
 }
 local function clock(t)
     local mins=floor(t*60+.5)
@@ -92,10 +93,10 @@ function D.journal(s,parent)
         P.kite(v,27,723,3.41,4.31,P.aqua)
         local saved=s.g.focus.studied[b.index]
         P.text(v,w-24,723,saved and "已记录" or "野外待观察",13,saved and P.aqua or P.muted,P.right,235,.52)
-        P.text(v,41,723,"野外写生   "..s.g.focus.count.." / 3",13,P.note,P.left,239,.6)
+        P.text(v,41,723,"野外写生   "..s.g.focus.count.." / 4",13,P.note,P.left,239,.6)
     end)
-    for i=1,3 do
-        key(x,"unit-"..i,24+(i-1)*120,109,116,41,"tab",s.g.herd[i].spec.title,
+    for i=1,4 do
+        key(x,"unit-"..i,24+(i-1)*90,109,86,41,"tab",s.g.herd[i].spec.title,
             function() s.book:load(i) end,function() return s.book and s.book.index==i end,P.amber)
     end
     art(x,24,166,356,282,function(v,w,h)

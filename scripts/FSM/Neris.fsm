@@ -2,199 +2,73 @@
   "name": "Heliograph",
   "defaultBlendTime": 0.16,
   "boneMasks": {
-    "ListeningArm": { "startBone": "ClavicleR" }
+    "ListeningArm": { "startBone": "ClavicleR" },
+    "Torso": { "startBone": "Spine" },
+    "Support": {
+      "bones": [
+        "Pelvis",
+        "ThighL",
+        "ShinL",
+        "AnkleL",
+        "ThighR",
+        "ShinR",
+        "AnkleR"
+      ]
+    }
   },
   "parameters": {
-    "listening": {
-      "type": "bool",
-      "default": false
-    },
-    "moveSpeed": {
-      "type": "float",
-      "min": 0,
-      "max": 44,
-      "default": 0
-    },
-    "stance": {
-      "type": "int",
-      "default": 0
-    }
+    "listening": { "type": "bool", "default": false },
+    "moveSpeed": { "type": "float", "min": 0, "max": 44, "default": 0 },
+    "stance": { "type": "int", "default": 0 },
+    "groundedMove": { "type": "bool", "default": false },
+    "strideEvent": { "type": "int", "default": 0 },
+    "combat": { "type": "int", "default": 0 },
+    "strideChanged": { "type": "bool", "default": false },
+    "combatChanged": { "type": "bool", "default": false }
   },
   "layers": [
     {
       "name": "Base",
       "defaultState": "Ground",
       "states": {
-        "Ground": {
-          "blendSpace": "FSM/Ground.blendspace",
-          "syncGroup": "Stride",
-          "loop": true,
-          "blendTime": 0.115
-        },
-        "Jog": {
-          "animation": "Animations/Neris_Jog.ani",
-          "syncGroup": "Stride",
-          "loop": true,
-          "blendTime": 0.11
-        },
-        "Sprint": {
-          "animation": "Animations/Neris_Sprint.ani",
-          "syncGroup": "Stride",
-          "loop": true,
-          "blendTime": 0.1
-        },
-        "Crouch": {
-          "blendSpace": "FSM/Crouch.blendspace",
-          "loop": true,
-          "blendTime": 0.21
-        },
-        "Leap": {
-          "animation": "Animations/Neris_Leap.ani",
-          "loop": false,
-          "blendTime": 0.115
-        },
-        "Land": {
-          "animation": "Animations/Neris_Land.ani",
-          "loop": false,
-          "blendTime": 0.075
-        },
-        "Slide": {
-          "animation": "Animations/Neris_Slide.ani",
-          "loop": false,
-          "blendTime": 0.11
-        },
-        "Saddle": {
-          "animation": "Animations/Neris_Saddle.ani",
-          "loop": true,
-          "blendTime": 0.0
-        },
-        "Dive": {
-          "blendSpace": "FSM/Dive.blendspace",
-          "loop": true,
-          "blendTime": 0.25
-        },
-        "Resonate": {
-          "animation": "Animations/Neris_Resonate.ani",
-          "loop": true,
-          "blendTime": 0.21
-        },
-        "Draw": {
-          "animation": "Animations/Neris_Draw.ani",
-          "loop": true,
-          "blendTime": 0.153
-        },
-        "Release": {
-          "animation": "Animations/Neris_Release.ani",
-          "loop": false,
-          "blendTime": 0.064
-        },
-        "Inspect": {
-          "animation": "Animations/Neris_Inspect.ani",
-          "loop": true,
-          "blendTime": 0.153
-        },
-        "Splice": {
-          "animation": "Animations/Neris_Splice.ani",
-          "loop": true,
-          "blendTime": 0.153
-        },
-        "Hit": {
-          "animation": "Animations/Neris_Hit.ani",
-          "loop": false,
-          "blendTime": 0.072
-        }
+        "Ground": { "blendSpace": "FSM/Petal/Ground.blendspace", "syncGroup": "Stride", "loop": true, "blendTime": 0.115 },
+        "Jog": { "animation": "Animations/Petal/Neris_Jog.ani", "syncGroup": "Stride", "loop": true, "blendTime": 0.11 },
+        "Sprint": { "animation": "Animations/Petal/Neris_Sprint.ani", "syncGroup": "Stride", "loop": true, "blendTime": 0.1 },
+        "Crouch": { "blendSpace": "FSM/Crouch.blendspace", "loop": true, "blendTime": 0.21 },
+        "Leap": { "animation": "Animations/Petal/Neris_Leap.ani", "loop": false, "blendTime": 0.115 },
+        "Land": { "animation": "Animations/Petal/Neris_Land.ani", "loop": false, "blendTime": 0.075 },
+        "Slide": { "animation": "Animations/Voyage/Neris_Slide.ani", "loop": false, "blendTime": 0.11 },
+        "Saddle": { "animation": "Animations/Voyage/Neris_Saddle.ani", "loop": true, "blendTime": 0 },
+        "Dive": { "blendSpace": "FSM/Dive.blendspace", "loop": true, "blendTime": 0.25 },
+        "Resonate": { "animation": "Animations/Voyage/Neris_Resonate.ani", "loop": true, "blendTime": 0.21 },
+        "Draw": { "animation": "Animations/Voyage/Neris_Draw.ani", "loop": true, "blendTime": 0.153 },
+        "Release": { "animation": "Animations/Voyage/Neris_Release.ani", "loop": false, "blendTime": 0.064 },
+        "Inspect": { "animation": "Animations/Voyage/Neris_Inspect.ani", "loop": true, "blendTime": 0.153 },
+        "Splice": { "animation": "Animations/Voyage/Neris_Splice.ani", "loop": true, "blendTime": 0.153 },
+        "Hit": { "animation": "Animations/Voyage/Neris_Hit.ani", "loop": false, "blendTime": 0.072 }
       },
       "transitions": [
-        {
-          "from": "*",
-          "to": "Ground",
-          "condition": "stance == 0",
-          "blendTime": 0.115
-        },
-        {
-          "from": "*",
-          "to": "Jog",
-          "condition": "stance == 13",
-          "blendTime": 0.11
-        },
-        {
-          "from": "*",
-          "to": "Sprint",
-          "condition": "stance == 14",
-          "blendTime": 0.1
-        },
-        {
-          "from": "*",
-          "to": "Crouch",
-          "condition": "stance == 1",
-          "blendTime": 0.21
-        },
-        {
-          "from": "*",
-          "to": "Leap",
-          "condition": "stance == 2",
-          "blendTime": 0.115
-        },
-        {
-          "from": "*",
-          "to": "Land",
-          "condition": "stance == 3",
-          "blendTime": 0.075
-        },
-        {
-          "from": "*",
-          "to": "Slide",
-          "condition": "stance == 4",
-          "blendTime": 0.11
-        },
-        {
-          "from": "*",
-          "to": "Saddle",
-          "condition": "stance == 5",
-          "blendTime": 0.0
-        },
-        {
-          "from": "*",
-          "to": "Dive",
-          "condition": "stance == 6",
-          "blendTime": 0.25
-        },
-        {
-          "from": "*",
-          "to": "Resonate",
-          "condition": "stance == 7",
-          "blendTime": 0.21
-        },
-        {
-          "from": "*",
-          "to": "Draw",
-          "condition": "stance == 8",
-          "blendTime": 0.153
-        },
-        {
-          "from": "*",
-          "to": "Release",
-          "condition": "stance == 9",
-          "blendTime": 0.064
-        },
-        {
-          "from": "*",
-          "to": "Inspect",
-          "condition": "stance == 10",
-          "blendTime": 0.153
-        },
-        {
-          "from": "*",
-          "to": "Splice",
-          "condition": "stance == 11",
-          "blendTime": 0.153
-        },
-        {
-          "from": "*",
-          "to": "Hit",
-          "condition": "stance == 12",
-          "blendTime": 0.072
-        }
+        { "from": "*", "to": "Crouch", "condition": "stance == 1", "blendTime": 0.21 },
+        { "from": "*", "to": "Leap", "condition": "stance == 2", "blendTime": 0.115 },
+        { "from": "*", "to": "Land", "condition": "stance == 3", "blendTime": 0.075 },
+        { "from": "*", "to": "Slide", "condition": "stance == 4", "blendTime": 0.11 },
+        { "from": "*", "to": "Saddle", "condition": "stance == 5", "blendTime": 0 },
+        { "from": "*", "to": "Dive", "condition": "stance == 6", "blendTime": 0.25 },
+        { "from": "*", "to": "Resonate", "condition": "stance == 7", "blendTime": 0.21 },
+        { "from": "*", "to": "Draw", "condition": "stance == 8", "blendTime": 0.153 },
+        { "from": "*", "to": "Release", "condition": "stance == 9", "blendTime": 0.064 },
+        { "from": "*", "to": "Inspect", "condition": "stance == 10", "blendTime": 0.153 },
+        { "from": "*", "to": "Splice", "condition": "stance == 11", "blendTime": 0.153 },
+        { "from": "*", "to": "Hit", "condition": "stance == 12", "blendTime": 0.072 },
+        { "from": "Ground", "to": "Sprint", "condition": "groundedMove and (moveSpeed > 5.82)", "blendTime": 0.1 },
+        { "from": "Ground", "to": "Jog", "condition": "groundedMove and (moveSpeed > 2.43) and (moveSpeed <= 5.82)", "blendTime": 0.11 },
+        { "from": "Jog", "to": "Sprint", "condition": "groundedMove and (moveSpeed > 5.82)", "blendTime": 0.1 },
+        { "from": "Jog", "to": "Ground", "condition": "groundedMove and (moveSpeed <= 2.05)", "blendTime": 0.115 },
+        { "from": "Sprint", "to": "Jog", "condition": "groundedMove and (moveSpeed > 2.43) and (moveSpeed <= 5.15)", "blendTime": 0.11 },
+        { "from": "Sprint", "to": "Ground", "condition": "groundedMove and (moveSpeed <= 2.43)", "blendTime": 0.115 },
+        { "from": "*", "to": "Ground", "condition": "(stance == 0) and (moveSpeed <= 2.43)", "blendTime": 0.115 },
+        { "from": "*", "to": "Jog", "condition": "(stance == 0) and (moveSpeed > 2.43) and (moveSpeed <= 5.82)", "blendTime": 0.11 },
+        { "from": "*", "to": "Sprint", "condition": "(stance == 0) and (moveSpeed > 5.82)", "blendTime": 0.1 }
       ]
     },
     {
@@ -203,14 +77,95 @@
       "boneMask": "ListeningArm",
       "states": {
         "Off": { "empty": true },
-        "Listen": {
-          "animation": "Animations/Neris_Resonate.ani",
-          "loop": true
-        }
+        "Listen": { "animation": "Animations/Voyage/Neris_Resonate.ani", "loop": true }
       },
       "transitions": [
         { "from": "Off", "to": "Listen", "condition": "listening", "blendTime": 0.21 },
         { "from": "Listen", "to": "Off", "condition": "not listening", "blendTime": 0.16 }
+      ]
+    },
+    {
+      "name": "Transfer",
+      "defaultState": "Off",
+      "boneMask": "Torso",
+      "weight": 0,
+      "states": {
+        "Off": { "empty": true },
+        "Start": { "animation": "Animations/Voyage/Neris_Start.ani", "loop": false },
+        "Stop": { "animation": "Animations/Voyage/Neris_Stop.ani", "loop": false },
+        "Bank": { "animation": "Animations/Voyage/Neris_Bank.ani", "loop": false },
+        "BankMirror": { "animation": "Animations/Petal/Neris_BankMirror.ani", "loop": false },
+        "Pivot": { "animation": "Animations/Voyage/Neris_Pivot.ani", "loop": false },
+        "PivotMirror": { "animation": "Animations/Petal/Neris_PivotMirror.ani", "loop": false }
+      },
+      "transitions": [
+        { "from": "*", "to": "Off", "condition": "strideChanged and (strideEvent == 0)", "blendTime": 0.105 },
+        { "from": "*", "to": "Start", "condition": "strideChanged and (strideEvent == 1)", "blendTime": 0.052 },
+        { "from": "*", "to": "Stop", "condition": "strideChanged and (strideEvent == 2)", "blendTime": 0.058 },
+        { "from": "*", "to": "Bank", "condition": "strideChanged and (strideEvent == 3)", "blendTime": 0.084 },
+        { "from": "*", "to": "BankMirror", "condition": "strideChanged and (strideEvent == 4)", "blendTime": 0.084 },
+        { "from": "*", "to": "Pivot", "condition": "strideChanged and (strideEvent == 5)", "blendTime": 0.073 },
+        { "from": "*", "to": "PivotMirror", "condition": "strideChanged and (strideEvent == 6)", "blendTime": 0.073 }
+      ]
+    },
+    {
+      "name": "Melee",
+      "defaultState": "Off",
+      "boneMask": "Torso",
+      "weight": 0,
+      "states": {
+        "Off": { "empty": true },
+        "Ready": { "animation": "Animations/Petal/Neris_Ready.ani", "loop": true },
+        "Prime": { "animation": "Animations/Petal/Neris_Prime.ani", "loop": false },
+        "Sweep": { "animation": "Animations/Petal/Neris_Sweep.ani", "loop": false },
+        "Lift": { "animation": "Animations/Petal/Neris_Lift.ani", "loop": false },
+        "Burst": { "animation": "Animations/Petal/Neris_Burst.ani", "loop": false },
+        "Raise": { "animation": "Animations/Petal/Neris_Raise.ani", "loop": false },
+        "Guard": { "animation": "Animations/Petal/Neris_Guard.ani", "loop": true },
+        "Block": { "animation": "Animations/Petal/Neris_Block.ani", "loop": false },
+        "Rush": { "animation": "Animations/Petal/Neris_Rush.ani", "loop": false }
+      },
+      "transitions": [
+        { "from": "*", "to": "Off", "condition": "combatChanged and (combat == 0)", "blendTime": 0.105 },
+        { "from": "*", "to": "Ready", "condition": "combatChanged and (combat == 1)", "blendTime": 0.122 },
+        { "from": "*", "to": "Prime", "condition": "combatChanged and (combat == 2)", "blendTime": 0.058 },
+        { "from": "*", "to": "Sweep", "condition": "combatChanged and (combat == 3)", "blendTime": 0.05 },
+        { "from": "*", "to": "Lift", "condition": "combatChanged and (combat == 4)", "blendTime": 0.055 },
+        { "from": "*", "to": "Burst", "condition": "combatChanged and (combat == 5)", "blendTime": 0.064 },
+        { "from": "*", "to": "Raise", "condition": "combatChanged and (combat == 6)", "blendTime": 0.055 },
+        { "from": "*", "to": "Guard", "condition": "combatChanged and (combat == 7)", "blendTime": 0.069 },
+        { "from": "*", "to": "Block", "condition": "combatChanged and (combat == 8)", "blendTime": 0.036 },
+        { "from": "*", "to": "Rush", "condition": "combatChanged and (combat == 9)", "blendTime": 0.05 }
+      ]
+    },
+    {
+      "name": "Drive",
+      "defaultState": "Off",
+      "boneMask": "Support",
+      "weight": 0,
+      "states": {
+        "Off": { "empty": true },
+        "Ready": { "animation": "Animations/Petal/Neris_Ready.ani", "loop": true },
+        "Prime": { "animation": "Animations/Petal/Neris_Prime.ani", "loop": false },
+        "Sweep": { "animation": "Animations/Petal/Neris_Sweep.ani", "loop": false },
+        "Lift": { "animation": "Animations/Petal/Neris_Lift.ani", "loop": false },
+        "Burst": { "animation": "Animations/Petal/Neris_Burst.ani", "loop": false },
+        "Raise": { "animation": "Animations/Petal/Neris_Raise.ani", "loop": false },
+        "Guard": { "animation": "Animations/Petal/Neris_Guard.ani", "loop": true },
+        "Block": { "animation": "Animations/Petal/Neris_Block.ani", "loop": false },
+        "Rush": { "animation": "Animations/Petal/Neris_Rush.ani", "loop": false }
+      },
+      "transitions": [
+        { "from": "*", "to": "Off", "condition": "combatChanged and (combat == 0)", "blendTime": 0.105 },
+        { "from": "*", "to": "Ready", "condition": "combatChanged and (combat == 1)", "blendTime": 0.122 },
+        { "from": "*", "to": "Prime", "condition": "combatChanged and (combat == 2)", "blendTime": 0.058 },
+        { "from": "*", "to": "Sweep", "condition": "combatChanged and (combat == 3)", "blendTime": 0.05 },
+        { "from": "*", "to": "Lift", "condition": "combatChanged and (combat == 4)", "blendTime": 0.055 },
+        { "from": "*", "to": "Burst", "condition": "combatChanged and (combat == 5)", "blendTime": 0.064 },
+        { "from": "*", "to": "Raise", "condition": "combatChanged and (combat == 6)", "blendTime": 0.055 },
+        { "from": "*", "to": "Guard", "condition": "combatChanged and (combat == 7)", "blendTime": 0.069 },
+        { "from": "*", "to": "Block", "condition": "combatChanged and (combat == 8)", "blendTime": 0.036 },
+        { "from": "*", "to": "Rush", "condition": "combatChanged and (combat == 9)", "blendTime": 0.05 }
       ]
     }
   ]

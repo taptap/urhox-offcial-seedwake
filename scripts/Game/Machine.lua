@@ -399,15 +399,16 @@ local function keeper(a,dt,hit)
     local heave,brace=stroke(a,a.strike,.153,.56)
     local settle=pulse(a.strike-.3,.19,.62)
     local roll=hit*a.side
+    local sweep,raise=a.broadside or 0.,a.hammer or 0.
     local check=a.activity=="gauge" and a.weight or 0.
     local vent=a.activity=="vent" and a.weight or 0.
     local port=vent*pulse(a.progress-.04,.29,.51)
     local starboard=vent*pulse(a.progress-.38,.26,.55)
     local drop=.52*a.nod+.64*brace-.29*heave+.19*settle+.12*hit+.36*check-.21*(port+starboard)
-    b.Hull.position=a.spec.root+V(.094*sin(t*2.14)-.23*roll,.071*cos(t*2.31)+beat*moving*.104-drop,-.22*hit)
+    b.Hull.position=a.spec.root+V(.094*sin(t*2.14)-.23*roll+.31*sweep,.071*cos(t*2.31)+beat*moving*.104-drop+.51*raise,-.22*hit)
     b.Hull.rotation=Q(-2.195*cos(t*1.731)+a.nod*19+14*brace-11*heave+5*settle-9*hit+14*check,
-        4.71*sin(t*1.28)-9*roll+check*13*sin(a.progress*7),a.lean*6.4+11*roll+5*(port-starboard))
-    b.Mantle.rotation=Q(-6.53+sin(t)*3.4+7*wake-27*brace+9*heave-74*rest-17*vent,0,3*sin(t*1.76)-7*roll)
+        4.71*sin(t*1.28)-9*roll+check*13*sin(a.progress*7)+24*sweep,a.lean*6.4+11*roll+5*(port-starboard)-8*sweep)
+    b.Mantle.rotation=Q(-6.53+sin(t)*3.4+7*wake-27*brace+9*heave-74*rest-17*vent-22*raise,0,3*sin(t*1.76)-7*roll+12*sweep)
     a.crank=(a.crank+dt*(28+51*wake+228*brace+342*heave+124*vent-22*check)*(1-rest))%360
     b.Skull.rotation=Q(a.crank,V.FORWARD)
     local strokeAngle=sin(math.rad(a.crank))*2.7

@@ -7,9 +7,12 @@ uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D lime : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dial : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float upright=0.;
+#include "FrameWear.shaderinc"
 varying vec3 stock;
 
+#include "FrameFinish.shaderinc"
 void vertex() {
+    contact_map=frameLookup(float(VERTEX_ID));
     stock=VERTEX;
 }
 
@@ -46,10 +49,22 @@ void fragment() {
     vec2 flank=mix(n.zy,n.xy,upright);
     vec2 uv=(p+depth*sign(flank)*step(vec2(.54),abs(flank)))/.91;
     uv+=.035*sin(stock.yz*2.31+stock.zx*.83);
-    vec3 bronze=texture(copper,uv).rgb;
-    vec4 mill=texture(relief,uv);
-    float grain=texture(lime,uv*vec2(.57,.92)).a;
-    float streak=texture(lime,uv*vec2(2.41,.17)).a;
+    // Only the raw bronze and its wear move between samples. The dial,
+    // recessed frame and twin-sail relief remain in casting coordinates.
+    vec2 tileA,tileB,tileC;
+    vec3 weights=frameGrid(uv+frameKey(stock)*.23,tileA,tileB,tileC);
+    vec2 du=dFdx(uv),dv=dFdy(uv);
+    vec3 bronze=vec3(0.);
+    float height=0.,grain=0.;
+    for(int i=0;i<3;i++) {
+        vec4 t=frameTap(i,tileA,tileB,tileC,uv,0.);
+        float w=frameWeight(i,weights);
+        bronze+=w*textureGrad(copper,t.xy,du,dv).rgb;
+        height+=w*textureGrad(relief,t.xy,du,dv).a;
+        vec2 ratio=vec2(.57,.92);
+        grain+=w*textureGrad(lime,t.xy*ratio,du*ratio,dv*ratio).a;
+    }
+    float streak=wearNoise(p*vec2(11.53,.82)+.26*grain);
     float px=max(.0015,max(fwidth(p.x),fwidth(p.y)));
 
     // Each span has a long centre cover and two short covers clear of the
@@ -111,12 +126,12 @@ void fragment() {
     float cap=(1.-smoothstep(.008,.149,abs(bracket-reach)))*step(.5,n.y)*rail*(1.-upright);
     rooted=max(rooted,cap);
     float pool=max(inside,rooted);
-    float grime=clamp(.48*grain+.36*streak+.16*mill.a,0.,1.);
+    float grime=clamp(.48*grain+.36*streak+.16*height,0.,1.);
     float dirt=smoothstep(.51,.98,grime+.44*pool)*pool*(1.-.55*rivet);
     float contact=max(cap,(1.-smoothstep(.004,.043+.028*grain,abs(saddle)))*front*(1.-upright));
     dirt=max(dirt,contact*(.62+.36*streak));
     float trail=runoff*smoothstep(.19,.78,streak+.18*grain)*front;
-    float patina=smoothstep(.44,.72,mill.a+.24*rooted+.16*trail);
+    float patina=smoothstep(.44,.72,height+.24*rooted+.16*trail);
     // The coping rises from .65 to .72 m across the cut. The shoulders wear
     // first; the protected strip under each steel saddle keeps its oxide.
     float lip=min(abs(y-.65),abs(y-.72));
@@ -127,7 +142,7 @@ void fragment() {
     vec3 gold=vec3(.85,.483,.158)*(.68+.46*grain);
     vec3 casting=mix(mix(bronze,vec3(.043,.174,.135),patina),gold,.63*rub);
     vec3 enamel=mix(vec3(.034,.145,.162),vec3(.82,.203,.033),upright)*(.73+.47*grain);
-    float chip=smoothstep(.63,.81,mill.a+.15*inside+.075*grain);
+    float chip=smoothstep(.63,.81,height+.15*inside+.075*grain);
     float paint=field*(1.-chip);
     vec3 base=mix(casting,enamel,paint);
     base=mix(base,vec3(.012,.031,.041),max(face,.89*recess)*front);
@@ -136,10 +151,13 @@ void fragment() {
     base=mix(base,vec3(.95,.88,.663),mark*front*(1.-.36*chip));
     base=mix(base,mix(vec3(.178,.052,.016),vec3(.057,.098,.068),upright),.76*trail);
     base=mix(base,mix(vec3(.041,.025,.018),vec3(.018,.066,.047),streak),.91*dirt);
-    float metal=mix(mix(.85,.11,patina),.065,paint);
-    METALLIC=mix(metal,.82,inlay)*(1.-dirt)*(1.-.55*trail);
+    float trapped=cavity(contact_map);
+    float glint=brightRim(contact_map);
+    float grainClass=smoothstep(.24,.78,contact_map.a);
+    METALLIC=mix(.953*(1.-paint)*(1.-patina),.938,inlay)*(1.-dirt)*(1.-trail)*(1.-.77*trapped);
     ROUGHNESS=clamp(.34+.27*patina+.12*paint-.15*inlay+.28*dirt+.14*trail-.105*rub,.22,.94);
-    AO=1.-.46*pool-.17*recess*front-.24*contact;
+    ROUGHNESS=clamp(ROUGHNESS+.162*trapped-.13*glint+.13*(grainClass-.5),.165,.92);
+    AO=clamp(1.-.46*pool-.17*recess*front-.24*contact,.12,1.)*contactAO(contact_map);
     ALBEDO=base*COLOR.rgb;
 
     // Round the flutes over a physical bevel instead of a one-pixel height
@@ -147,7 +165,7 @@ void fragment() {
     float bevel=max(.012,px);
     float h=front*(-.009*cut(frame+.006,bevel)-.005*cut(flute,bevel)
         +.003*cut(abs(frame+.031)-trim,bevel)+.004*(rivet-washer)+.008*face+.002*mark);
-    h+=.0016*mill.a*(1.-.54*paint);
+    h+=.0016*height*(1.-.54*paint);
     vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
     vec3 u=cross(dy,n),v=cross(n,dx);
     float det=dot(dx,u);

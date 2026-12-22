@@ -1,4 +1,5 @@
 -- Local visual interaction only. No edits to the FFT or WaterWorld queries.
+local contact=require "Game.FrameFinish"
 local V,V4=Vector3,Vector4
 local min,max,abs,exp=math.min,math.max,math.abs,math.exp
 local dx=112./512.
@@ -8,12 +9,19 @@ local function clamp(v,a,b) return min(b,max(a,v)) end
 local function set(m,key,value) m:SetShaderParameter(key,Variant(value)) end
 
 -- Fixed bindings in both directions. Each dispatch sees the preceding complete state.
-local function create()
+local function create(sunset)
+    assert(sunset and not sunset.failed and sunset.tile,"foam tile unavailable")
     assert(graphics:GetComputeShaderSupport(),"compute unavailable")
-    local pair={}
+    local green=ComputeDispatch:new()
+    assert(green:SetShader("Shaders/BLGL/KelvinCS.shader"),green:GetLastError())
+    local field=assert(green:CreateImage2D("influence",512,256),green:GetLastError())
+    assert(green:DispatchThreads(512,256),green:GetLastError())
+    local pair={kernel=green,field=field}
     for i=1,2 do
         local cs=ComputeDispatch:new()
         assert(cs:SetShader("Shaders/BLGL/PacketSeaCS.shader"),cs:GetLastError())
+        assert(cs:SetTexture("kelvin",field),cs:GetLastError())
+        assert(cs:SetTexture("sea_tile",sunset.tile),cs:GetLastError())
         pair[i]={cs=cs,air=assert(cs:CreateImage2D("new_air",512,512),cs:GetLastError()),
             flow=assert(cs:CreateImage2D("new_flow",512,512),cs:GetLastError())}
     end
@@ -30,22 +38,70 @@ P.__index=P
 ---@param scene Scene
 ---@param boats Node[]
 function P.new(scene,boats)
-    local hulls={}
+    local hulls,lamps={},{}
+    -- Only the packet boats use weathered enamel and deck brass. Keep the
+    -- architecture and mounts on their authored materials.
+    local enamel=assert(cache:GetResource("Material","Materials/ShipEnamel.xml"))
+    local bronze=assert(cache:GetResource("Material","Materials/ShipBrass.xml"))
+    local function fitting(kind,id)
+        local material=enamel:Clone()
+        set(material,"hardware",kind)
+        set(material,"vessel",id*1.)
+        return material
+    end
+    local cabin=boats[1]:GetComponent("StaticModel"):GetMaterial(4):Clone()
+    set(cabin,"MatEmissiveColor",V(1.56,.59,.153))
     for i,boat in ipairs(boats) do
         local model=boat:GetComponent("StaticModel")
-        -- Nacre is also used by buildings and mounts. Only the cutter slot gets wet.
-        hulls[i]=model:GetMaterial(0):Clone()
-        model:SetMaterial(0,hulls[i])
+        hulls[i]=enamel:Clone()
+        set(hulls[i],"vessel",i*1.)
+        local trim=bronze:Clone()
+        set(trim,"vessel",i*1.)
+        model:SetMaterial(0,contact.bind(model,hulls[i]))
+        model:SetMaterial(1,contact.bind(model,trim))
+        model:SetMaterial(2,contact.bind(model,fitting(1.,i)))
+        model:SetMaterial(3,contact.bind(model,fitting(2.,i)))
+        for slot=4,6 do
+            lamps[#lamps+1]={model=model,slot=slot,on=slot==4 and cabin or model:GetMaterial(slot),
+                off=model:GetMaterial(slot==4 and 2 or 1)}
+        end
     end
     local rig=boats[1]:GetChild("RedRig"):GetComponent("StaticModel")
-    return setmetatable({hulls=hulls,sail=rig:GetMaterial(3),scene=scene,
+    rig:SetMaterial(0,contact.bind(rig,fitting(1.,1)))
+    rig:SetMaterial(1,contact.bind(rig,bronze:Clone()))
+    rig:SetMaterial(4,contact.bind(rig,fitting(2.,1)))
+    lamps[#lamps+1]={model=rig,slot=2,on=rig:GetMaterial(2),off=rig:GetMaterial(1)}
+    return setmetatable({hulls=hulls,sail=rig:GetMaterial(3),lamps=lamps,boats=boats,scene=scene,
         water=scene:GetChild("Sea"):GetComponent("StaticModel").material,
         mist=cache:GetResource("CascadeParticleSystem","Effects/PacketMist.effect"),
         source={},index=1},P)
 end
+-- Cabin glazing, navigation points and the existing deck lights follow dusk.
+-- The very same boat renders in daylight with no luminous surface slots.
+function P:lighting(weather,count)
+    local lit=weather.hour<7. or weather.hour>=16.75 or weather.storm>.68
+    if self.lit~=lit then
+        for _,lamp in ipairs(self.lamps) do
+            lamp.model:SetMaterial(lamp.slot,lit and lamp.on or lamp.off)
+        end
+    end
+    if self.lit~=lit or self.litCount~=count then
+        for i=1,count do
+            local boat=self.boats[i]
+            boat:GetChild("Port"):GetComponent("Light").enabled=lit
+            boat:GetChild("Starboard"):GetComponent("Light").enabled=lit
+            if i==1 then boat:GetChild("Uplight"):GetComponent("Light").enabled=lit end
+        end
+        self.lit,self.litCount=lit,count
+    end
+end
 function P:reset()
+    self.litCount=nil
     self.last,self.live,self.origin=nil,nil,nil
     self.source={}
+    self.spread=.22
+    set(self.sail,"wing_open",self.spread)
+    for _,suffix in ipairs(names) do set(self.water,"mooring_"..suffix,V4.ZERO) end
     set(self.water,"packet_grid",V4.ZERO)
 end
 
@@ -81,6 +137,7 @@ function P:contact(i,boat,axis,a,b,now,wind)
     local src={center=center,f=f,time=now,valid=valid,gain=gain,
         keel=V4(center.x,center.z,f.x,f.z),drive=V4(scale,gain,turn,draft),nextDrop=nextDrop}
     self.source[i]=src
+    set(self.water,"mooring_"..names[i],V4(center.x,center.z,f.x*scale,f.z*scale))
     -- Surface plane through the same two samples as the pitch controller.
     set(self.hulls[i],"packet_plane",V4(f.x*gradient,f.z*gradient,
         center.y-gradient*(center.x*f.x+center.z*f.z),scale))
@@ -100,8 +157,8 @@ function P:contact(i,boat,axis,a,b,now,wind)
     end
 end
 
-local function step(self,count,now,dt,wind)
-    if not self.pair then self.pair=create() end
+local function step(self,count,now,dt,wind,sunset)
+    if not self.pair then self.pair=create(sunset) end
     local first,last=self.source[1].center,self.source[count].center
     local x,z=snap((first.x+last.x)*.5)-56.,snap((first.z+last.z)*.5)-56.
     -- Move the grid with the formation, never with its heading.
@@ -128,13 +185,24 @@ local function step(self,count,now,dt,wind)
     set(self.water,"packet_grid",V4(x,z,1./112.,clamp((self.live+18.-now)/3.,0.,1.)))
 end
 
-function P:apply(count,trails,wind)
+function P:apply(count,trails,wind,sunset)
     local now=trails.now
     local dt=self.last and now-self.last or 0.
     self.last=now
     if self.wind~=wind then
         set(self.sail,"canvas_wind",wind)
         self.wind=wind
+    end
+    -- Trim the wing under way. The two halves feather in gusts and close
+    -- gradually at anchor. This never feeds back into the route or buoyancy.
+    local drive=self.source[1]
+    local target=clamp(.22+.88*drive.gain-.13*abs(drive.drive.z)-.038*max(0.,wind-8.),.12,1.)
+    local spread=self.spread or .22
+    if dt<0. or dt>.3 then spread=target
+    else spread=spread+(target-spread)*(1.-exp(-2.7*dt)) end
+    if not self.spread or abs(spread-self.spread)>.00001 then
+        self.spread=spread
+        set(self.sail,"wing_open",spread)
     end
     if dt<0. or dt>.3 then
         self.origin,self.live=nil,nil
@@ -150,7 +218,7 @@ function P:apply(count,trails,wind)
         return
     end
     if not self.failed then
-        local ok,reason=pcall(step,self,count,now,dt,wind)
+        local ok,reason=pcall(step,self,count,now,dt,wind,sunset)
         if ok then return end
         self.failed=true
         self.pair=nil

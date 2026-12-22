@@ -51,7 +51,7 @@ end
 ---@param weather ArkWeather
 function F.field(weather)
     return setmetatable({marks={},weather=weather,age=0.,pulse=0.,
-        studied={false,false,false},study={0.,0.,0.},count=0},F)
+        studied={false,false,false,false},study={0.,0.,0.,0.},count=0},F)
 end
 
 -- Raised shells belong to the archived cinematic, never the field journal.
@@ -88,8 +88,8 @@ function F.new(scene,herd,weather)
 end
 
 function F:resetJournal()
-    self.studied={false,false,false}
-    self.study={0.,0.,0.}
+    self.studied={false,false,false,false}
+    self.study={0.,0.,0.,0.}
     self.count=0
 end
 
@@ -98,7 +98,7 @@ end
 function F:observe(g,dt)
     local cam=g.orbit.camera.node
     local eye=cam.worldPosition
-    for i=1,3 do
+    for i=1,4 do
         local watch=g.watchers[i]
         local a=watch.animal
         if not self.studied[i] and not a.rider and not a.defeated then
@@ -107,12 +107,12 @@ function F:observe(g,dt)
             -- Pulling the camera back should not put a nearby subject out of range.
             if g.player.aiming and (at-g.player:point()).lengthSquared<32^2 and d.length>.01
                     and d:Normalized():DotProduct(cam.worldDirection)>.957 and watch:visible(eye,at) then
-                self.study[i]=math.min(1.,self.study[i]+dt*.61)
+                self.study[i]=math.min(1.,self.study[i]+dt*.61*(g.player.bonuses.sketch or 1.))
                 if self.study[i]>=1 then
                     self.studied[i]=true
                     self.count=self.count+1
                     if g.hp>0 then g.hp=math.min(100.,g.hp+12.) end
-                    g.journey:notify("野外图鉴   "..self.count.." / 3     "..a.spec.title.."  ·  已记录",3.16)
+                    g.journey:notify("野外图鉴   "..self.count.." / 4     "..a.spec.title.."  ·  已记录",3.16)
                     g:feedback("resolve",at)
                     g.report("VH/OBSERVED "..a.kind.." total="..self.count)
                 end

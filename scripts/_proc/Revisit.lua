@@ -118,8 +118,12 @@ return function()
                 c.dx=80
                 return true
             end
+            if n==15 and j.timer>12. then
+                if not g.signals.ignited then g.test:shoot(g,c,dt,g.signals.byId.home,215) end
+                return true
+            end
             local moved=(cam.yaw-look+180)%360-180
-            assert(j.manual and moved>9 and moved<12 and cam.pitch==tilt,"Lift camera took back mouse control")
+            if n==15 then assert(j.manual and moved>9 and moved<12 and cam.pitch==tilt,"Lift camera took back mouse control") end
             -- The shoulder pivot sits above the feet, so the player-to-eye
             -- distance changes with pitch even at a fixed boom length.
             if n==16 or j.timer-j.manual>.85 then
@@ -130,6 +134,13 @@ return function()
             if n==15 then return true end
             assert(g.network.count==100 and j.coreReady and j.key and g.herd[3].damage==0 and not g.herd[3].wreck)
             assert(not g.test.gallop and not g.test.jumped and not g.test.strike)
+            if require("Game.Options").bare then
+                local k=g.keeps.count
+                assert(g.signals.required==8 and g.signals.optional==0)
+                assert(not next(p.bonuses) and g.flowers.count+g.focus.count==0)
+                assert(k.sea+k.memory+k.light==0,"unexpected automatic pickup on the no-collection path")
+                g.report("VH/BARE lamps=8 optional=0 awards=0 keepsakes=0")
+            end
             c.reset=true
             return done(g,"recenter")
         elseif step==10 then
@@ -188,6 +199,9 @@ return function()
             assert(not d.received[1] and not d.received[2] and not d.received[3])
             assert(not g.boarded and g.network.count==0 and g.network.height==0.)
             assert(g.focus.count==0 and g.flowers.count==0 and g.pressure.wind==0 and d.first==0)
+            assert(not next(p.bonuses) and #j.awards==0 and g.signals.required==0 and g.signals.optional==0)
+            assert(not g.signals.armed and not g.duel.cleared and g.duel.phase==1 and not g.duel.stem)
+            assert(g.hero.carry.view=="hidden" and g.keeps.count.light+g.keeps.count.sea+g.keeps.count.memory==0)
             assert(#g.pressure.valves==0 and g.pressure.count==0 and g.pressure.pending==0 and not g.scene:GetChild("Capstan"))
             for _,gift in ipairs(g.flowers.gift) do assert(not gift.enabled) end
             assert(g.weather.mode=="dusk" and p.physics.updateEnabled and not p.locked)

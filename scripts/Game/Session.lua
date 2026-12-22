@@ -7,6 +7,9 @@ local Meadow=require "Game.Meadow"
 ---@class ArkSession
 ---@field scene Scene
 ---@field journey IslandVoyage
+---@field signals table
+---@field duel table
+---@field keeps table
 ---@field homeward ChannelCrossing
 ---@field flowers Wildflowers
 ---@field dial SignalDial
@@ -63,6 +66,10 @@ function G.new(scene,hero,weather,animals,opt,report,network)
     self.journey=require("Game.Voyage").new(scene,hero.actor.worldPosition)
     self.homeward=require("Game.Homeward").new(scene)
     self.homeward.intro=self.interactive or opt.hud or false
+    local works=require("Game.Lampworks").new(scene)
+    self.signals=require("Game.Signals").new(self,works)
+    self.duel=require("Game.Interlock").new(self,works)
+    self.keeps=require("Game.Keepsakes").new(self,works)
     self.sound=require("Game.Sound.Soundscape").new(self)
     self.journey:stage(self,1)
     if opt.route=="tour" or opt.route=="express" or opt.route=="bridge" then
@@ -132,7 +139,14 @@ function G:sentry(dt,c)
         end
     end
     for i,watch in ipairs(self.watchers) do
-        watch:update(dt,p,self.journey.step,self.pressure)
+        if i==3 and self.journey.step==12 and self.pressure.count==3 then
+            self.duel:drive(self,watch,dt)
+        elseif i==1 and self.journey.step<=2 then
+            watch.event=""
+            watch.animal.speed=0.
+        else
+            watch:update(dt,p,self.journey.step,self.pressure)
+        end
         if watch.event~="" then
             if watch.event=="strike" then self.pressure:discharge(self) end
             self:effect(watch.event,watch.animal:cuePoint(watch.event),V.UP,watch.id)
@@ -151,7 +165,7 @@ function G:update(dt)
     end
     self.age=self.age+dt
     local c=self:actions(dt)
-    local acting=c.inspect or c.menu or c.free or c.x~=0 or c.z~=0 or c.scan or c.aim or c.jump
+    local acting=c.inspect or c.menu or c.free or c.press or c.fire or c.x~=0 or c.z~=0 or c.scan or c.aim or c.jump
         or c.reset or c.botany or c.crouch or c.use or math.abs(c.dx)+math.abs(c.dy)>3
     if acting then self.homeward.intro=false end
     if self.arrival then
@@ -168,13 +182,20 @@ function G:update(dt)
         self.fx:update(dt,p,self.watchers[3])
         return
     end
-    if c.reset then self.journey:recover(self) end
+    if c.reset then self.journey:recover(self) c=Command.neutral() c.reset=true end
     if self.hp<=0 then c=Command.neutral() end
     if p.dryBoost then
         p.dryBoost=c.boost
         c.boost=false
     end
-    if self.pressure.pending~=0 or self.journey.gust>0 then c.scan=false end
+    if p.active then
+        self.duel:input(self,c,dt)
+        self.signals:update(self,c,dt)
+        if p.riding and self.journey.step==5 and self.journey.gust<=0 and p:point().z> -46 and c.z>0 then
+            c.z=0
+        end
+    end
+    if self.pressure.pending~=0 or self.journey.gust>0 or self.signals.drawing then c.scan=false end
     if c.scan and not p.locked then
         self.weather:ping(p:point()+V(0,1,0))
         p.resonating=1.1
@@ -182,13 +203,20 @@ function G:update(dt)
     end
     self.flowers:attend(self,c,dt)
     local letter=self.dial:swim(self,c,dt)
+    if p.submerged and self.signals.turbo>0 then p.tow=math.max(p.tow,1.97) end
     p:update(dt,c)
     if not p.locked and not self.suspended and not orbit.free then self:sentry(dt,c) end
     local dive=p.active and p.submerged and not p.locked and self.hp>0
     self.puffers:update(self.age,dt,dive and p.root.position or nil,self)
     self.dial:turn(self.age)
     self.focus:update(dt)
-    if self.hp>0 and not p.locked then self.focus:observe(self,dt) end
+    if self.hp>0 and not p.locked and not self.duel.melee and not self.signals.focus and not self.signals.down then
+        self.focus:observe(self,dt)
+    end
+    if p.active and self.hp>0 then
+        self.duel:deck(self)
+        if self.duel.active then self.duel:fight(self,dt) end
+    end
     local debris=self.damage
     debris.trails:begin(self.weather.ocean:GetTime())
     local landing,weight=debris:update(dt,p.submerged and p:point() or nil)
@@ -214,11 +242,30 @@ function G:update(dt)
     end
     self.journey:update(self,c,dt,letter)
     self.homeward:update(self)
+    self.keeps:update(self,dt)
+    self.journey:achievements(self,dt)
     debris.trails:apply()
     if self.journey.gust>0 then self.herd[1].listen=math.sin(math.pi*self.journey.gust) end
     if p.event~="" then self:effect(p.event,p:point()+V.UP*.49,V.ZERO,1) end
     self.fx:update(dt,p,self.watchers[3])
-    self.hero:animate(dt,p.stance,p.speed,self.weather.storm)
+    local j,bow=self.journey,self.signals
+    if self.duel.active and self.duel.warn>0 then
+        self.fx:warnAt(self.duel.mark+V.UP*.075,self.duel.radius,self.duel.warn)
+    end
+    -- Bring the bow back as the lift clears the shaft. The reveal and the
+    -- hand-off to player aiming are separate beats. Only input releases a shot.
+    local ready=j.step==15 and j.timer>8.4 and not bow.ignited
+    local aiming=bow.drawing and self.hp>0
+    local stance=p.stance
+    self.hero.observing=p.aiming and not aiming and not self.duel.melee
+    self.hero.bowFrame=aiming and Quaternion(orbit.pitch,orbit.yaw,0.) or
+        ready and Quaternion(6.,p.yaw,0.) or nil
+    self.hero.charging=aiming and (.25+.75*bow.charge) or ready and .12 or 0.
+    if (aiming or ready) and not p.riding and not p.submerged then
+        stance=bow.loose>0 and "Release" or "Draw"
+        if aiming and j.up then p.yaw=orbit.yaw end
+    end
+    self.hero:animate(dt,stance,p.speed,self.weather.storm)
 end
 
 function G:after(dt)
@@ -228,12 +275,13 @@ function G:after(dt)
     if self.suspended or self.orbit.free then return end
     -- Frame the floor while the wheel winds up without steering movement.
     local j,cam=self.journey,self.orbit
-    local waiting=j.step==12 and j.progress~=nil and not p.aiming
+    local waiting=j.step==12 and j.progress~=nil and not p.aiming and not self.duel.active
     cam.overview=cam.overview+((waiting and 1. or 0.)-cam.overview)*(1.-math.exp(-5.4*dt))
     p:position(dt)
     if self.homeward.filming then self.homeward:frame(self)
     elseif j.step==14 and p.hold>0 then cam:insert(j)
     elseif j.step==15 then cam:crane(j) end
+    if j.up then self.keeps:reunion(self) end
     local at=p:point()
     for _,a in ipairs(self.herd) do
         a:pose(dt)

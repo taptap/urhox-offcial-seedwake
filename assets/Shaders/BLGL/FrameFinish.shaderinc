@@ -1,0 +1,24 @@
+// Channels: occluded hemisphere, close contact, convex lip, connected panel.
+// The atlas is data. Fetch one exact texel in the vertex stage before skinning.
+uniform sampler2D frame_finish : filter_nearest, repeat_disable;
+uniform vec4 frame_range=vec4(0.);
+varying vec4 contact_map;
+
+vec4 frameLookup(float id) {
+    if(id>=frame_range.y) return vec4(0.,0.,0.,.5);
+    float k=frame_range.x+id;
+    vec2 texel=vec2(mod(k,frame_range.z),floor(k/frame_range.z));
+    return textureLod(frame_finish,(texel+.5)/frame_range.zw,0.);
+}
+
+// Cavity dulls specular response as well as cutting ambient fill. Open
+// convex edges can polish, but edges under another plate stay dirty.
+float cavity(vec4 mask) {
+    return smoothstep(.139,.94,mask.r*.61+mask.g*.47);
+}
+float brightRim(vec4 mask) {
+    return smoothstep(.19,.91,mask.b)*(1.-smoothstep(.07,.59,mask.r+.45*mask.g));
+}
+float contactAO(vec4 mask) {
+    return clamp(1.-.43*mask.r-.19*mask.g,.38,1.);
+}
