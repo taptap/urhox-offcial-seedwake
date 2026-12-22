@@ -1,0 +1,7 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/ShipFinish.shader" />
+    <surfacetexture name="glaze" texture="Textures/Tideforge/TideBronze_albedo.png" />
+    <surfacetexture name="finish" texture="Textures/Tideforge/TideBronze_orm.png" />
+    <surfacetexture name="relief" texture="Textures/Tideforge/TideBronze_normal.png" />
+    <parameter name="brass" value="1" />
+</material>

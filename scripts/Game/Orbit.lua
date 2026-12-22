@@ -21,6 +21,9 @@ local obstacles=CollisionLayerStatic|CollisionLayerPlatform
 ---@field herb boolean
 ---@field shoulder number
 ---@field lead number
+---@field swimReach number|nil
+---@field swimArm Vector3|nil
+---@field rounding boolean|nil
 ---@field overview number
 local M={}
 M.__index=M
@@ -35,11 +38,13 @@ function M.new(scene,camera,actor)
         observe={offset=V(.826,1.454,.119),distance=2.83,fov=47.8},
         aquatic={offset=V(.972,1.36,.144),distance=3.267,fov=52.6},
         aiming={offset=V(.691,1.49,.083),distance=2.217,fov=36},
-        overlook={offset=V(.87,2.61,.12),distance=3.38,fov=35},
+        overlook={offset=V(.73,1.94,.12),distance=2.81,fov=46},
         offering={offset=V(.96,2.37,.12),distance=4.11,fov=49},
         jog={offset=V(.54,1.365,0),distance=3.48,fov=57},
         sprint={offset=V(.62,1.245,0),distance=3.21,fov=64},
         slide={offset=V(.79,.694,0),distance=2.64,fov=65},
+        riderAim={offset=V(.93,3.22,.25),distance=4.72,fov=49.},
+        duel={offset=V(.86,1.95,0),distance=4.61,fov=62.},
         ride={offset=V(.52,2.197,0),distance=6.311,fov=60.1},
         gallop={offset=V(.34,2.3,.36),distance=7.109,fov=65},
         dive={offset=V(.62,1.14,.29),distance=3.78,fov=59.4},
@@ -83,6 +88,51 @@ function M:look(dt,c)
         self.lens:FocusOnNode(self.focus)
         self.camera.fov=max(21,min(79,self.camera.fov-c.wheel*3.1))
     end
+end
+
+-- The boom starts at the offset shoulder. Tight bends can put that point
+-- beyond a rock even though the swimmer is clear. Sweep from the centre of
+-- the swim collider as well, including the space occupied by the near plane.
+local function clearArm(self,centre,delta)
+    local length=delta.length
+    if length<.001 then return V.ZERO end
+    local direction=delta:Normalized()
+    local wall=self.physics:SphereCast(Ray(centre,direction),.21,length,obstacles)
+    return wall.body and direction*max(0.,wall.distance-.05) or delta
+end
+
+local function swimEye(self,dt,centre,eye,freeSwim)
+    local arm=clearArm(self,centre,eye-centre)
+    local previous=self.swimArm
+    self.rounding=freeSwim and previous and (arm.length<1.8 or self.rounding and (previous-arm).length>.18)
+    if self.rounding then
+        -- On a tight turn, follow the clear arc behind the swimmer. Test the
+        -- last bearing again because the character moved with the current.
+        local eased=previous:Lerp(arm,1.-math.exp(-9.*dt))
+        local candidate=clearArm(self,centre,eased)
+        if candidate.length<1.8 then
+            local last=clearArm(self,centre,previous)
+            if last.length>candidate.length then candidate=last end
+        end
+        if candidate.length>arm.length or arm.length>=1.8 and candidate.length>=1.8 then arm=candidate end
+    end
+    self.swimArm=arm
+    local reach=arm.length
+    local direction=reach>.001 and arm:Normalized() or V.UP
+    -- Close immediately. Give the player a smooth pullback on leaving the wall.
+    if self.swimReach and self.swimReach<reach then
+        reach=reach-(reach-self.swimReach)*math.exp(-8.5*dt)
+    end
+    self.swimReach=reach
+    local offset=direction*reach
+    if reach<1.65 then
+        -- Look over the swimmer rather than through the braid when the
+        -- shoulder cannot fit. Check the raised position against the ceiling.
+        local u=min(1.,(1.65-reach)/1.2)
+        local high=offset:Lerp(V.UP*1.18,u*u*(3.-2.*u))
+        offset=clearArm(self,centre,high)
+    end
+    return centre+offset
 end
 
 ---@param p Vector3
@@ -133,11 +183,21 @@ function M:follow(dt,p,mode,velocity,impact)
     pitch=pitch+self.overview*max(0.,min(21.,34.-pitch))
     self.boom:Update(dt,self.target,self.yaw-25.4*self.shoulder+amp*math.sin(self.timer*69),pitch+amp*math.sin(self.timer*93))
     local view=self.boom:GetNode()
-    self.camera.node:SetWorldTransform(view.position,view.rotation)
+    local eye=view.position
+    if mode=="dive" or mode=="aquatic" then
+        eye=swimEye(self,dt,p+V.UP*.94,eye,mode=="dive")
+    else self.swimReach,self.swimArm,self.rounding=nil,nil,nil end
+    self.camera.node:SetWorldTransform(eye,view.rotation)
+    if self.rounding then
+        -- Ease the framing back to the swimmer. Aiming still uses the direct ray.
+        local gaze=eye+view.direction*3.25
+        local turn=min(1.,(eye-view.position).length*.85)
+        self.camera.node:LookAt(gaze:Lerp(p+V.UP*.94+view.direction*.94,turn))
+    end
     self.camera.fov=self.boom:GetCamera().fov
     self.distance=self.boom:GetCurrentDistance()
     local d=mode=="aiming" and 23. or self.distance+.425
-    self.focus.position=view.position+view.direction*d
+    self.focus.position=eye+self.camera.node.worldDirection*d
     self.lens.focalRange=mode=="lift" and 244 or (mode=="aiming" and 17 or 44)
     self.lens:FocusOnNode(self.focus)
 end

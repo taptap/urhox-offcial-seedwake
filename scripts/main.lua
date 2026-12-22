@@ -135,7 +135,10 @@ function Start()
         local Director=require "_proc.PVDirector"
         director_=Director.new(scene_,weather_,network_,hero_,animals_,film_,opt,report)
     elseif not opt.camera or opt.play or opt.route then
+        -- Play and controller replays use the same expedition, gear and gates.
+        hero_.carry=require("Game.ParasolCarry").new(scene_,hero_)
         game_=require("Game.Session").new(scene_,hero_,weather_,animals_,opt,report,network_)
+        report("VH/STORY lanterns=8+12 kit=parasol layers="..hero_.fsm:GetNumLayers())
     end
     SubscribeToEvent("PostUpdate","AfterMove")
     if not game_ then shoals_=require("Game.Puffers").new(scene_) end
@@ -157,6 +160,7 @@ end
 
 function ConformRig()
     hero_:ik(weather_)
+    if game_ then hero_.carry:pose() end
     if weather_.prism then hero_:occlusion(weather_.prism) end
     if frames==105 or frames==143 or (opt.pose and frames>0 and frames%120==0) then report(hero_:check()) end
 end

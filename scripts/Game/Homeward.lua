@@ -54,23 +54,26 @@ function H:reset()
 end
 
 ---@param g ArkSession
+function H:chime(g,i)
+    if self.lit[i] then return end
+    self.lit[i]=true
+    self.count=self.count+1
+    self.boats[self.count]:SetDeepEnabled(true)
+    for _,arm in ipairs(self.markers[i]:GetChildren()) do
+        local lamp=arm:GetChild("Answer")
+        lamp.enabled=true
+        g.fx:burst("Splice",lamp.worldPosition,.43)
+    end
+    g.journey:notify(self.count==2 and "桥灯亮了！一条小艇转过来了。" or "两条小艇都跟上了红帆。",2.12)
+    g.report("VH/BRIDGELIGHT pair="..i.." vessels="..self.count)
+end
+
 function H:light(g)
-    local p,j=g.player,g.journey
+    local p=g.player
     local q=p:point()
+    if p.mode~="gallop" or not deck(q) then return end
     for i,pair in ipairs(self.markers) do
-        local dz=pair.position.z-q.z
-        if not self.lit[i] and p.mode=="gallop" and deck(q) and abs(dz)<2.6 then
-            self.lit[i]=true
-            self.count=self.count+1
-            self.boats[self.count]:SetDeepEnabled(true)
-            for _,arm in ipairs(pair:GetChildren()) do
-                local lamp=arm:GetChild("Answer")
-                lamp.enabled=true
-                g.fx:burst("Splice",lamp.worldPosition,.43)
-            end
-            j:notify(self.count==2 and "桥灯亮了！一条小艇转过来了。" or "两条小艇都跟上了红帆。",2.12)
-            g.report("VH/BRIDGELIGHT pair="..i.." vessels="..self.count)
-        end
+        if abs(pair.position.z-q.z)<2.6 then self:chime(g,i) end
     end
 end
 
@@ -81,12 +84,22 @@ function H:sail(g)
     local clock=trails.now
     -- Ease to a stop before the shoal, then get under way as the beacons light.
     local approach=10.*(1.-max(0.,1.-j.elapsed/9.)^2)
-    local crossing=j.up and ramp((g.network.network+5.)/28.) or 0.
+    local crossing=0.
+    if j.up then
+        -- The voyage starts the fleet at the arrow's impact. Start at zero
+        -- travel, so the boats don't jump five metres when the signal lands.
+        -- The director and ship photography drive their own lead-in clock.
+        if g.signals and g.signals.armed then
+            if g.signals.ignited then crossing=ramp(g.network.network/23.) end
+        else crossing=ramp((g.network.network+5.)/28.) end
+    end
     local points={}
     for i=1,self.count do
         -- Pass between the lights at x=58 and x=23, then turn west again.
         -- The smaller tenders fall back a little as the cutter makes sail.
-        local distance=approach+(54.-2.8*(i-1))*crossing
+        -- Extra clearance for the flared bow and wing tips. Keep
+        -- the same channel curve, marker times and relative tender spacing.
+        local distance=approach+(54.-2.8*(i-1))*crossing-(i==1 and 0. or 6.)
         local x=self.moorings[i].x-distance
         local u=min(1.,max(0.,(55.-x)/26.))
         local center=V(x,0.,self.moorings[i].z+.14*distance+21.*ramp(u))
@@ -107,7 +120,8 @@ function H:sail(g)
         boat.rotation=Q(pitch,math.deg(math.atan(axis.x,axis.z)),1.68*sin(clock*1.31+2.9*i))
         self.sea:contact(i,boat,axis,a,b,clock,g.weather.wind)
     end
-    self.sea:apply(self.count,trails,g.weather.wind)
+    self.sea:lighting(g.weather,self.count)
+    self.sea:apply(self.count,trails,g.weather.wind,g.weather.sunset)
 end
 
 ---@param g ArkSession
@@ -160,8 +174,9 @@ function H:frame(g)
     else
         local u=j.timer/opening
         camera.node.position=V(x+16.-12.*u,2.96+3.12*u,z-31.3-3.*u)
-        aim=V(x-7.2+u*2.,7.1,z)
-        camera.fov=38.8
+        -- Retain the port-side dolly and leave room for the raised topsail.
+        aim=V(x-7.2+u*2.,8.38,z)
+        camera.fov=40.8
     end
     camera.node:LookAt(aim)
     o.focus.position=center+V.UP*5.

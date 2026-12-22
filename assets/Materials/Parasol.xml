@@ -1,0 +1,8 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/Parasol.shader" />
+    <surfacetexture name="linen" texture="Textures/Tideforge/TideEnamel_orm.png" />
+    <surfacetexture name="salt" texture="Textures/Tideforge/Slipway_albedo.png" />
+    <parameter name="transmission" value="1" />
+    <cull value="none" />
+    <shadowcull value="none" />
+</material>

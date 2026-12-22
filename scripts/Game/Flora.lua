@@ -200,7 +200,8 @@ function H:attend(g,c,dt)
             self.gift[i].scale=V.ONE*(.009+.398*rise((j.timer-9.26-.614*i)*.817))
         end
     end
-    local radius=pick==self.index and self.close and 3.82 or 3.42
+    local radius=3.42*(p.bonuses.gather or 1.)
+    if pick==self.index and self.close then radius=radius+.4 end
     self.index,self.dist=pick,best
     self.name=pick~=0 and journal[pick][1] or ""
     self.aquatic=pick==3 or pick==4
@@ -216,8 +217,7 @@ function H:attend(g,c,dt)
         hold=d:DotProduct(ahead)>.708*math.sqrt(d.x*d.x+d.z*d.z)
     end
     g.orbit.herb=hold
-    if self.ready and (self.aquatic or c.use) and g.hp>0 and not p.locked then
-        if not self.aquatic then c.use=false end
+    if self.ready and g.hp>0 and not p.locked and not g.duel.active then
         self.saved[pick]=true
         if self.aquatic then
             self.bloom,self.bearing=g.age,Q(g.orbit.yaw,V.UP)

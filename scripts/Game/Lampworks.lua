@@ -1,0 +1,181 @@
+-- Shared brass signal fittings. One merged model per finish, instanced by all
+-- the beacons. These are mechanical targets in world space, not HUD hit boxes.
+local Prop=require "urhox-libs/Geometry/PropBuilder"
+local V,Q=Vector3,Quaternion
+local sin,rad=math.sin,math.rad
+local L={}
+L.__index=L
+
+local function add(b,finish,shape,pos,rot)
+    b:Push(pos or V.ZERO,rot or Q.IDENTITY):Add(finish,shape,{castShadows=false}):Pop()
+end
+local function hoop(b,finish,r,thick,depth,angle,start)
+    add(b,finish,TorusGeometry(r,thick,7,48,rad(angle or 360)),V(0,0,depth),Q(start or 0,V.FORWARD))
+end
+local function rim()
+    local b=Prop.new()
+    for i=0,2 do
+        local a=120*i
+        hoop(b,"Alloy",.643,.069,0,101,a+9.5)
+        hoop(b,"Amber",.644,.031,-.053,100,a+10)
+        hoop(b,"Chrome",.518,.017,-.017,91,a+14.5)
+        for _,t in ipairs({a+11,a+109}) do
+            local q=Q(t,V.FORWARD)
+            add(b,"Chrome",CylinderGeometry(.05,.05,.16,9),q*V(.64,0,-.015),q*Q(90,V.RIGHT))
+            add(b,"Ivory",ChamferBoxGeometry(.17,.073,.072,.018),q*V(.643,0,.048),q)
+        end
+    end
+    for i=1,12 do
+        local a=Q(i*30,V.FORWARD)
+        local long=i%3==0
+        add(b,"Nacre",ChamferBoxGeometry(long and .19 or .061,.032,.035,.01),
+            a*V(long and .741 or .544,0,-.047),a)
+    end
+    return b:Build()
+end
+local function spark()
+    local b=Prop.new()
+    add(b,"Lit",OctahedronGeometry(.296,0):Scale(.79,1.38,.79))
+    for side=-1,1,2 do
+        add(b,"Lit",TorusGeometry(.432,.018,6,28,rad(137)),V.ZERO,Q(side*90-68.5,V.FORWARD))
+    end
+    for i=1,3 do
+        local q=Q(i*120,V.FORWARD)
+        add(b,"Lit",OctahedronGeometry(.065,0),q*V(.66,0,-.02))
+    end
+    return b:Build()
+end
+local function reliquary()
+    local b=Prop.new()
+    for side=-1,1,2 do
+        add(b,"Alloy",ChamferBoxGeometry(.095,1.52,.15,.028),V(side*.43,.78,.095))
+        add(b,"Amber",ChamferBoxGeometry(.037,1.20,.043,.01),V(side*.43,.84,.015))
+        add(b,"Chrome",CylinderGeometry(.075,.084,.238,12),V(side*.43,.21,.092))
+    end
+    for _,y in ipairs({.07,.59,1.46}) do
+        add(b,"Alloy",ChamferBoxGeometry(1.11,.099,.22,.027),V(0,y,.085))
+        add(b,"Amber",ChamferBoxGeometry(.95,.029,.028,.01),V(0,y,-.024))
+    end
+    for x=-1,1 do
+        add(b,"Gold",OctahedronGeometry(.041,0),V(.14*x,1.46,-.051))
+    end
+    return b:Build()
+end
+local function jewel()
+    local b=Prop.new()
+    add(b,"Lit",OctahedronGeometry(.113,1):Scale(.96,1.35,.96))
+    hoop(b,"Amber",.176,.014,0)
+    add(b,"Alloy",CylinderGeometry(.121,.056,.082,10),V(0,-.165,0))
+    add(b,"Chrome",CylinderGeometry(.071,.115,.073,10),V(0,.154,0))
+    for side=-1,1,2 do
+        add(b,"Nacre",ChamferBoxGeometry(.047,.22,.043,.017),V(side*.139,.097,0),Q(side*32,V.FORWARD))
+    end
+    return b:Build()
+end
+
+local function attach(self,host,prop,lit,range)
+    self.mats.Lit=self.mats[lit or "Gold"]
+    for _,m in ipairs(Prop.Attach(host,prop,self.mats)) do
+        m.drawDistance=range or 95
+        m.viewMask=1
+    end
+end
+function L.new(scene)
+    local self=setmetatable({scene=scene,mats={},rim=rim(),spark=spark(),jewel=jewel(),rack=reliquary(),
+        strand=CylinderGeometry(1,1,1,9):ToModel()},L)
+    for _,key in ipairs({"Gold","Nacre","Chrome","Amber","Alloy","Cerulean","Carbon","Ivory","Zest"}) do
+        self.mats[key]=assert(cache:GetResource("Material","Materials/"..key..".xml"))
+    end
+    return self
+end
+
+function L:threshold(name,position,radius)
+    local b=Prop.new()
+    for i=0,7 do
+        hoop(b,"Gold",radius,.021,0,36,i*45+4.5)
+        local q=Q(i*45,V.FORWARD)
+        add(b,"Cerulean",OctahedronGeometry(.099,0):Scale(1.8,1.,.65),q*V(radius,0,0),q)
+    end
+    local n=self.scene:CreateChild(name,LOCAL)
+    attach(self,n,b:Build())
+    n:SetWorldTransform(position,Q(90,V.RIGHT))
+    n.enabled=false
+    return n
+end
+
+function L:stand(name,at,rot)
+    local n=self.scene:CreateChild(name,LOCAL)
+    attach(self,n,self.rack)
+    n:SetWorldTransform(at,rot or Q.IDENTITY)
+    return n
+end
+
+function L:charm(name,colour)
+    local n=self.scene:CreateChild(name,LOCAL)
+    attach(self,n,self.jewel,colour,55)
+    n.enabled=false
+    return n
+end
+
+function L:lamp(name,at,size)
+    local n=self.scene:CreateChild(name,LOCAL)
+    local bearing=n:CreateChild("Gimbal",LOCAL)
+    local heart=n:CreateChild("Signal",LOCAL)
+    local lit=n:CreateChild("Answer",LOCAL)
+    local range=size>3 and 950 or 96
+    attach(self,bearing,self.rim,nil,range)
+    attach(self,heart,self.spark,"Gold",range)
+    attach(self,lit,self.spark,"Cerulean",range)
+    local l
+    if size<=3 then
+        l=n:CreateComponent("Light",LOCAL)
+        l.lightType=LIGHT_POINT
+        l.range=2.88*size
+        l.castShadows=false
+        l.volumetricFogIntensity=.12
+    end
+    n:SetWorldTransform(at,Q.IDENTITY,size)
+    n:SetDeepEnabled(false)
+    return {node=n,bearing=bearing,core=heart,answer=lit,bulb=l,at=at,size=size,id=name}
+end
+
+local gold,jade=Color(1,.404,.087),Color(.085,.88,1.)
+function L.show(a,visible,eye,t,lit,aimed)
+    if a.visible~=visible then
+        a.node:SetDeepEnabled(visible)
+        a.lit=nil
+        a.visible=visible
+    end
+    if not visible then return end
+    local d=eye-a.at
+    if d.lengthSquared>.001 then a.node:SetWorldTransform(a.at,Q(V.FORWARD,d:Normalized())) end
+    local wave=.5+.5*sin(t*4.28)
+    lit=lit==true
+    if a.lit~=lit then
+        a.lit=lit
+        a.core.enabled=not lit
+        a.answer.enabled=lit
+        if a.bulb then a.bulb.color=lit and jade or gold end
+    end
+    a.bearing.rotation=Q(lit and 0 or 14*t,V.FORWARD)
+    a.core.scale=V.ONE*(aimed and .77 or (.92+.17*wave))
+    a.core.rotation=Q(0,t*67,0)
+    if a.bulb then a.bulb.brightness=lit and 3.7 or (aimed and 12. or 5.+3.*wave) end
+end
+
+-- A finite span is hidden by passing nil. Reuse the node when the cable moves.
+function L:line(name,key)
+    local n=self.scene:CreateChild(name,LOCAL)
+    local m=n:CreateComponent("StaticModel",LOCAL)
+    m.model,m.material=self.strand,self.mats[key or "Cerulean"]
+    m.castShadows,m.viewMask,m.drawDistance=false,1,128
+    n.enabled=false
+    return n
+end
+function L.span(n,a,b,r)
+    if not a or not b then n.enabled=false return end
+    local axis=b-a
+    n.enabled=axis.length>.002
+    if n.enabled then n:SetWorldTransform((a+b)*.5,Q(V.UP,axis:Normalized()),V(r,axis.length,r)) end
+end
+return L

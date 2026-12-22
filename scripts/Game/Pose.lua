@@ -1,5 +1,6 @@
 -- Locomotion mixer, inertial dress and two-link IK for the surveyor.
 local V,Q=Vector3,Quaternion
+local petal=require "Game.Petal"
 local links=require "Game.Links"
 local solve=links.solve
 local sin,min,max,abs=math.sin,math.min,math.max,math.abs
@@ -38,7 +39,11 @@ local states={Ground=0,Crouch=1,Leap=2,Land=3,Slide=4,Saddle=5,Dive=6,Resonate=7
 ---@field push number
 ---@field turn number
 ---@field impact number
----@field anchors table<number,Vector3>
+---@field anchors table<number,Vector3|table>
+---@field carry table|nil
+---@field bowFrame Quaternion|nil
+---@field observing boolean
+---@field contactFeet table<number,Vector3>|nil
 local M={}
 M.__index=M
 
@@ -61,7 +66,9 @@ function M.new(scene,terrain)
     local sims=node:GetComponents("KawaiiPhysics")
     assert(#sims==3,"garment binding")
     local fsm=node:GetOrCreateComponent("AnimationStateMachine")
-    assert(fsm:LoadFromJSONFile(assert(cache:GetResource("JSONFile","FSM/Neris.fsm"))),"expedition FSM")
+    local definition=assert(cache:GetResource("JSONFile","FSM/Neris.fsm"))
+    assert(fsm:LoadFromJSONFile(definition),"expedition FSM")
+    assert(fsm:GetNumLayers()==5,"Petal layer contract")
     fsm:Start()
     local self=setmetatable({
         pads={actor:GetChild("TreadL"):GetComponent("StaticModel"),actor:GetChild("TreadR"):GetComponent("StaticModel")},
@@ -69,6 +76,7 @@ function M.new(scene,terrain)
         striding=false,push=0.,turn=0.,impact=0.,anchors={},
         elapsed=0.,speed=0.,lift=0.,leadArm=0,pitch=0.,yaw=0.,draw=0.,touching=true,replant=1.,range=0.,wind=0.,wake=0.,ripple=0.
     },M)
+    self.layered=true
     return self
 end
 
@@ -123,6 +131,8 @@ function M:animate(dt,stance,speed,storm)
     assert(states[stance],stance)
     -- While travelling, only the listening gesture overrides the gait.
     local listening=self.striding and stance=="Resonate"
+    if stance=="Ground" and self.observing and speed<.39 then stance="Inspect" end
+    if stance=="Ground" and (self.offer or 0)>0 then listening=true end
     self.fsm:SetBool("listening",listening)
     if listening then stance="Ground" end
     self.elapsed=self.elapsed+dt
@@ -143,18 +153,18 @@ function M:animate(dt,stance,speed,storm)
         for _,sim in ipairs(self.sims) do sim:ResetDynamics() end
     end
     self.state,self.speed=stance,speed
-    -- Keep gameplay in Ground. Separate synced clips inherit the supporting
-    -- leg, unlike independently advancing samples in one blend space.
-    local clip=stance
-    if stance=="Ground" then
-        clip=speed>5.6 and "Sprint" or speed>2.35 and "Jog" or "Ground"
+    if stance~="Ground" then
+        self.anchors[1],self.anchors[2]=nil,nil
+        self.fsm:SetInt("stance",self.fsm:GetCurrentState(0)==stance and -1 or states[stance])
     end
-    -- A wildcard includes the current state. Clear the request once the transition has been consumed.
-    self.fsm:SetInt("stance",self.fsm:GetCurrentState(0)==clip and -1 or states[clip])
-    self.fsm:SetFloat("moveSpeed",stance=="Ground" and min(1.7,speed) or speed)
+    self.fsm:SetFloat("moveSpeed",speed)
+    petal.drive(self,dt,listening)
     local underwater=stance=="Dive"
     local weight=1-math.exp(-17*dt)
-    self.draw=self.draw+(((stance=="Draw" or stance=="Release") and 1. or 0.)-self.draw)*weight
+    -- Keep the lower body in the saddle or swimming clip when aiming.
+    local drawing=self.bowFrame or stance=="Draw" or stance=="Release"
+    self.draw=self.draw+((drawing and 1. or 0.)-self.draw)*weight
+    if not drawing and (stance=="Saddle" or self.carry and self.carry.lift>0.) then self.draw=0. end
     -- Blend the walking wake into crosswind. Under water the fabric is nearly neutrally buoyant.
     local drift=.063+storm*.174
     local x=drift*(.358+sin(self.elapsed*2.61)*.547+.193*sin(self.elapsed*5.24))
@@ -238,6 +248,18 @@ local curled={
     Digit3L1=Q(0.8557676,-0.0117498,0.1717502,0.4878787),
     Digit3L2=Q(0.9466739,-0.0078286,0.1015600,0.3056677),
 }
+
+-- Mirror the fitted left glove for props with a two-handed grip.
+local grips={L=curled,R={}}
+for name,q in pairs(curled) do
+    grips.R[name:gsub("L","R")]=Q(q.w,q.x,-q.y,-q.z)
+end
+function M:grip(side,closure)
+    for name,goal in pairs(grips[side]) do
+        local joint=self.bones[name]
+        joint.rotation=joint.rotation:Slerp(goal,closure)
+    end
+end
 
 -- The rear tread is 11.5 mm higher in the scan. With the authored -5.32
 -- degree ankle correction both heel and ball touch the same tangent plane.
@@ -325,32 +347,72 @@ local function footprint(self,index,rotation,root)
     local ankle=self.bones[leg[3]]
     local ball=self.bones[index==1 and "ToeL" or "ToeR"]
     local pos=ankle.worldPosition
-    if self.striding and self.state=="Ground" then pos=plant(self,index,pos) end
+    if (self.striding and self.state=="Ground") or (self.state=="Crouch" and self.speed>.08) then
+        pos=self.state=="Ground" and petal.plant(self,index,pos) or plant(self,index,pos)
+    end
     local y,n=self:support(pos)
     local a=rotation:Inverse()*ankle.worldRotation
     local q=a*ball.rotation
     local plane=min((a*heelEnd).y,(a*heelFace).y,
         (a*ball.position).y+min((q*toePad).y,(q*toeTip).y,(q*toeLip).y))
+    -- Support hull sampled from the live B-Petal boots in ankle coordinates.
+    do
+        local s=index==1 and -1 or 1
+        local vertical=a:Inverse()*V.UP
+        local x,y,z=vertical.x*s,vertical.y,vertical.z
+        plane=min(.016*x-.106*y+.125*z,.002*x-.100*y-.051*z,
+            -.015*x-.101*y-.045*z,.019*x-.103*y-.039*z,-.024*x-.103*y-.032*z,
+            .022*x-.105*y+.160*z,.018*x-.102*y+.174*z,.054*x-.103*y+.126*z,
+            -.011*x-.104*y+.156*z,.033*x-.103*y+.168*z)
+    end
+    if (self.state=="Ground" or self.state=="Land") then
+        plane=petal.sole(a,q,ball,index==1 and -1 or 1)
+    end
     local clearance=max(.031,-plane)
     local lift=0.
-    if (self.state=="Ground" or self.state=="Crouch") and (self.speed>.05 or abs(self.turn)>.01) then
-        lift=max(0.,pos.y-root.y-clearance-.017)
+    local sliding=self.state=="Slide" and self.fsm:GetCurrentState(0)~="Slide"
+    if sliding or (self.state=="Ground" or self.state=="Crouch") and (self.speed>.05 or abs(self.turn)>.01) then
+        lift=max(0.,pos.y-root.y-clearance-.001)
         -- A trace of the airborne pose can lift the first planted heel.
         if self.anchors[index] then lift=lift*(1.-self.impact) end
     end
     -- A recovering foot should not drag the hips down a slope. Release
     -- the boot from the terrain normal as it clears the ground, while
     -- retaining clearance over an uphill step.
+    local swivel
+    if self.state=="Ground" and self.replant>=1. then
+        lift=petal.clearance(self,index,lift)
+        local anchor,release
+        anchor,release,swivel=petal.contact(self,index,pos,lift,ankle.worldRotation,ankle.worldRotation*ball.rotation,ball)
+        if anchor~=pos then
+            pos=anchor
+            y,n=self:support(pos)
+        end
+        lift=release or lift
+    end
     local swing=min(1.,lift/.095)
     swing=swing*swing*(3.-2.*swing)
-    local floor=y+(clearance-.0025)/max(.72,n.y)
+    local floor=y+(clearance+.0024)/max(.72,n.y)
     local point=V(pos.x,max(floor,floor+lift+(pos.y-floor-lift)*swing),pos.z)
-    local pose=Q(V.UP,n)*ankle.worldRotation
+    if self.state=="Ground" then
+        -- Use the same ground reference on both sides of toe-off.
+        point=V(pos.x,floor+lift,pos.z)
+    end
+    if self.state=="Slide" and self.fsm:IsTransitioning(0) then
+        point=V(pos.x,max(floor,pos.y),pos.z)
+    end
+    local pose=Q(V.UP,n)*(swivel and swivel*ankle.worldRotation or ankle.worldRotation)
     local f=self.replant*self.replant*(3.-2.*self.replant)
-    if self.replant<1. then point=pos:Lerp(point,f) end
+    if self.replant<1. then
+        point=pos:Lerp(point,f)
+        if point.y<floor then point=V(point.x,floor,point.z) end
+    end
     if swing>0. or self.replant<1. then pose=ankle.worldRotation:Slerp(pose,f*(1.-swing)) end
+    if self.replant<1. and (self.state=="Land" or self.state=="Ground") and index==1 then
+        point=V(point.x,floor+(point.y-floor)*f,point.z)
+    end
     local v=point-self.bones[leg[1]].worldPosition
-    local reserve=.001+.008*swing
+    local reserve=.0008
     local reach=self.bones[leg[2]].position.length+ankle.position.length-reserve
     local down=math.sqrt(max(.001,reach*reach-v.x*v.x-v.z*v.z))+v.y
     return point,pose,min(down,(y-root.y)*self.replant*(1.-swing),0.)
@@ -374,16 +436,21 @@ function M:ik(w)
             local push,turn,impact=self.push,self.turn,self.impact
             local bank=turn*min(1.,self.speed/3.5)
             local load=max(.72*abs(push),abs(turn),impact)
-            drop=drop-.046*load-.10*impact
+            drop=drop-.023*load-.10*impact
             local b=self.bones
             -- Brake with the knees rather than tipping the mantle onto the rear heel.
             local lean=(push<0. and push*.36 or push)+impact
-            b.Spine.rotation=Q(8.*lean,9.*turn,-6.*bank)*b.Spine.rotation
-            b.Chest.rotation=Q(3.*lean,6.*turn,-3.*bank)*b.Chest.rotation
-            b.Neck.rotation=Q(-8.*lean,13.*turn,6.*bank)*b.Neck.rotation
+            do
+                -- Preserve authored transfer and melee tracks. Only the
+                -- impact remaining after a moving landing needs a recoil.
+                if impact>.001 and self.fsm:GetLayerWeight(3)<.01 then
+                    b.Spine.rotation=Q(impact*8.,V.RIGHT)*b.Spine.rotation
+                    b.Neck.rotation=Q(-impact*6.,V.RIGHT)*b.Neck.rotation
+                end
+            end
             -- Open the elbows for balance; make room for the bent lead
             -- knee under the panel before the secondary motion settles.
-            local spread=12.*max(abs(turn),impact)
+            local spread=12.*max(abs(turn),impact)*(1.-self.fsm:GetLayerWeight(3))
             b.ArmL.rotation=Q(-spread,V.FORWARD)*b.ArmL.rotation
             if self.fsm:GetCurrentState(1)~="Listen" then
                 b.ArmR.rotation=Q(spread,V.FORWARD)*b.ArmR.rotation
@@ -408,14 +475,38 @@ function M:ik(w)
         local width=state=="Ground" and .085 or state=="Crouch" and .012 or state=="Draw" and .381 or .19
         for i,keys in ipairs(legs) do
             local pole=rotation*V(i==1 and -width or width,0,1)
+            if petal and state=="Ground" then
+                local a,b,c=self.bones[keys[1]],self.bones[keys[2]],self.bones[keys[3]]
+                local axis=(c.worldPosition-a.worldPosition):Normalized()
+                local u=b.worldPosition-a.worldPosition
+                local bend=u-axis*u:DotProduct(axis)
+                pole=bend+pole*.018
+            end
             if state=="Slide" then pole=rotation*V(i==1 and -1.4 or 1.4,.8,1.) end
             twobone(self,keys,i==1 and left or right,pole,i==1 and q1 or q2,rotation)
         end
     end
+    if state=="Saddle" and self.draw<.05 then
+        -- The live saddle origin is (0,.444,-.144) in the hull, while the
+        -- actor origin hangs .873 m below it. Solve the *palm*, not the wrist.
+        for i,keys in ipairs(arms) do
+            local s=i==1 and -1 or 1
+            local side=i==1 and "L" or "R"
+            local mount=V(.215*s,1.237,.592)
+            local axis=V(.061*s,.75,.658):Normalized()
+            local glove=V(.60*s,-.798,.058)
+            local along=V(.014*s,-.48,.85)
+            local orient=palm(along,axis)*palm(glove,gloveAxis):Inverse()
+            local wrist=mount-orient*self.bones["Grip"..side].position
+            twobone(self,keys,root+rotation*wrist,rotation*V(.68*s,-.63,-.48),rotation*orient,rotation)
+            self:grip(side,.93)
+        end
+    end
+    petal.release(self)
     -- Raise the signalling hand without interrupting the stride.
     if self.offer and self.offer>0 and state=="Ground" then
         local u=1.-self.offer/1.1
-        local blend=min(1.,u*4.,(1.-u)*3.4)
+        local blend=min(1.,u*4.,(1.-u)*3.4)*.34
         local wrist=self.bones.HandR
         local goal=self.bones.ArmR.worldPosition+rotation*V(.28+.14*u,-.18+.28*u,.31+.10*u)
         local reach=wrist.worldPosition:Lerp(goal,blend)
@@ -423,15 +514,50 @@ function M:ik(w)
         local open=palm(up,rotation*V.DOWN)*palm(wrist.position,gloveAxis):Inverse()
         twobone(self,arms[2],reach,rotation*V(.67,-.74,-.61),wrist.worldRotation:Slerp(open,blend),rotation)
     end
+    -- B-Petal carries a brass light in front of the left hip. Guide the
+    -- relaxed glove around its outer seam in pelvis space, including blends.
+    -- Retain the authored wrist rotation and do not disturb locked grips.
+    if state~="Saddle" and self.draw<.48 and not (self.carry and self.carry.lift>0.) then
+        local b=self.bones
+        local function clearance(key)
+            local p=b.Pelvis:WorldToLocal(b[key].worldPosition)
+            local reach=min(1.,max(0.,(.308-p.z)/.066),max(0.,(p.z+.024)/.105))
+            local waist=min(1.,max(0.,(.222-p.y)/.098),max(0.,(p.y+.153)/.089))
+            local side=min(1.,max(0.,(-p.x-.068)/.104))
+            local k=reach*waist*side
+            return max(0.,p.x+.304)*k*k*(3.-2.*k)
+        end
+        local shift=max(clearance("HandL"),clearance("GripL"),clearance("Digit0L2"),clearance("Digit3L2"))
+        if shift>.0001 then
+            local wrist=b.HandL
+            local target=wrist.worldPosition-b.Pelvis.worldRight*shift
+            local pole=b.ForeL.worldPosition-b.ArmL.worldPosition+rotation*V(-.08,0.,-.09)
+            twobone(self,arms[1],target,pole,wrist.worldRotation,rotation)
+        end
+        -- The cuff crosses the lamp strap on the forward swing. Guide
+        -- the elbow around it and let the wrist fall inward again.
+        if petal and state=="Ground" and self.speed>.1 and self.speed<2.5
+            and (not self.carry or self.carry.lift==0.) then
+            local elbow=b.Pelvis:WorldToLocal(b.ForeL.worldPosition)
+            local reach=min(1.,max(0.,(elbow.z+.015)/.09),max(0.,(.22-elbow.z)/.08))
+            local height=min(1.,max(0.,(.292-elbow.y)/.082))
+            local pace=min(1.,self.speed/1.5,(2.5-self.speed)/.8)
+            local gate=reach*height*pace
+            local angle=6.8*gate*gate*(3.-2.*gate)
+            local axis=b.Pelvis.worldDirection
+            b.ArmL.worldRotation=Q(-angle,axis)*b.ArmL.worldRotation
+            b.ForeL.worldRotation=Q(angle*.69,axis)*b.ForeL.worldRotation
+        end
+    end
     local active=self.draw>.124
-    if active~=self.showing then
-        self.lens:SetDeepEnabled(active)
-        if not active then self.mesh:ClearInstanceShaderParameter("thread_glow") end
-        self.showing=active
+    if self.showing and not active then
+        self.lens:SetDeepEnabled(false)
+        self.mesh:ClearInstanceShaderParameter("thread_glow")
+        self.showing=false
     end
     if self.draw>.018 then
         local strength=self.draw
-        local frame=rotation*Q(self.pitch*strength,self.yaw*strength,0)
+        local frame=self.bowFrame or rotation*Q(self.pitch*strength,self.yaw*strength,0)
         local look=self.bones.Head.worldRotation:Slerp(frame,strength*.62)
         local neck=self.bones.Neck
         neck.worldRotation=neck.worldRotation:Slerp(frame,strength*.236)
@@ -459,10 +585,7 @@ function M:ik(w)
             if i==1 then self.range=gap end
         end
         local closure=min(1.,strength*1.18)
-        for name,goal in pairs(curled) do
-            local joint=self.bones[name]
-            joint.rotation=joint.rotation:Slerp(goal,closure)
-        end
+        self:grip("L",closure)
         if active then
             local a=self.mesh.skeleton:GetBone("GripL"):GetFinalWorldTransform().translation
             local b=self.mesh.skeleton:GetBone("GripR"):GetFinalWorldTransform().translation
@@ -472,6 +595,12 @@ function M:ik(w)
             filament(self.lens:GetChild("North"),V(0,.596,-.204),light)
             filament(self.lens:GetChild("South"),V(0,-.596,-.204),light)
             filament(self.lens:GetChild("Ray"),light,V(.042,.056,.31))
+            -- Attach the limbs and string at this frame's grips before
+            -- exposing the bow to the scene after a long holstered interval.
+            if not self.showing then
+                self.lens:SetDeepEnabled(true)
+                self.showing=true
+            end
             local centre=a:Lerp(b,.5)
             self.mesh:SetInstanceShaderParameter("thread_glow",Vector4(centre.x,centre.y,centre.z,scale*scale))
         end

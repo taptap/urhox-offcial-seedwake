@@ -5,12 +5,12 @@
   "points": [
     {
       "value": 0,
-      "animation": "Animations/Neris_Stalk.ani",
+      "animation": "Animations/Voyage/Neris_Stalk.ani",
       "speed": 1
     },
     {
       "value": 1.72,
-      "animation": "Animations/Neris_Sneak.ani",
+      "animation": "Animations/Voyage/Neris_Sneak.ani",
       "speed": 1
     }
   ]

@@ -41,6 +41,10 @@ local function decay(a,dt) return max(0.,a-dt) end
 ---@field diveDelay number
 ---@field waterTime number
 ---@field dryBoost boolean
+---@field bonuses table<string, number>
+---@field fighting boolean
+---@field dodge number|nil
+---@field undertow number
 ---@field tow number
 ---@field updraft boolean
 ---@field swimPitch number
@@ -73,7 +77,7 @@ function P.new(scene,hero,orbit)
         platesPending=false,active=false,riding=false,submerged=false,locked=false,crouched=false,
         aiming=false,jumping=false,slid=false,didJump=false,falling=false,slideTap=0.,
         yaw=hero.actor.rotation.yawAngle,age=0.,speed=0.,slide=0.,heading=0.,stop=0.,air=0.,landing=0.,lock=0.,
-        surface=0.,wet=0.,fall=0.,depth=0.,stagger=0.,resonating=0.,hold=0.,
+        surface=0.,wet=0.,fall=0.,depth=0.,stagger=0.,resonating=0.,hold=0.,bonuses={},
         diveDelay=0.,waterTime=0.,dryBoost=false,tow=1.,updraft=false,swimPitch=0.,wade=0.,shoreOffset=V.ZERO,knock=V.ZERO,inertia=V.ZERO,stance="Ground",event="",mode="normal"
     },P)
     return self
@@ -204,6 +208,7 @@ function P:reset(p)
     self.stagger,self.resonating,self.hold=0.,0.,0.
     self.diveDelay,self.waterTime=0.,0.
     self.dryBoost,self.tow,self.updraft=false,1.,false
+    self.undertow,self.fighting,self.dodge=0.,false,nil
     self.stop,self.orbit.jiggle=0.,0.
     local loc=p or self.checkpoint
     self:ground(loc)
@@ -230,8 +235,8 @@ function P:swim(dt,c)
     local forward=angle(self.orbit.yaw)
     local planar=forward*V(c.x,0,c.z)
     if planar.length>1 then planar=planar:Normalized() end
-    local speed=self.depth>1.46 and 4.488 or 3.622
-    local wish=planar*(speed*self.tow)
+    local speed=self.depth>1.46 and 4.488*(self.bonuses.swim or 1.) or 3.622
+    local wish=planar*(speed*self.tow)-V.FORWARD*(self.undertow or 0.)
     if planar.lengthSquared>.01 then
         local desired=math.deg(math.atan(planar.x,planar.z))
         self.yaw=self.yaw+damp(0,delta(self.yaw,desired),6.,dt)
@@ -269,6 +274,7 @@ function P:swim(dt,c)
     if c.boost then breath=0. end
     local trim=clamp(slope*.91,-42.,54.)*dive-31.6*breath
     self.swimPitch=damp(self.swimPitch,trim*stroke,9.76,dt)
+    if self.aiming then self.yaw=self.yaw+damp(0,delta(self.yaw,self.orbit.yaw),18.,dt) end
     self.mode=self.aiming and "aquatic" or (self.depth<1.28 and not c.boost) and "surf" or "dive"
     self.stance="Dive"
     if self.waterTime>.54 and p.y> -1.41 and not c.boost then
@@ -308,12 +314,12 @@ function P:stride(dt,c)
     -- A render frame may see several physics steps or the same step twice.
     self.didJump=char.jumpStarted or (char.jumping and not self.jumping)
     local interact=self.hold>0 or self.stagger>.282
-    local aim=not ride and c.aim and not interact
-    self.aiming=aim
+    local aim=not ride and (c.aim or self.fighting) and not interact
+    self.aiming=aim or (ride and c.aim)
     local spin=self.orbit.yaw
     local heading=spin+math.deg(math.atan(c.x,c.z))
     if ride and c.z<0 then heading=spin-math.deg(math.atan(c.x,-c.z)) end
-    local sprint=c.boost and moving and not aim and not interact
+    local sprint=c.boost and moving and not aim and not interact and not (ride and c.aim)
     -- Start accelerating on press. Only a quick release commits to a slide.
     local onFoot=not ride and ground and not interact
     if not onFoot or not moving or aim or c.jump or c.crouch or self.slide>0 then
@@ -347,8 +353,13 @@ function P:stride(dt,c)
         self.jumping=self.air>.112 or char.jumping
     end
     local speed=ride and (sprint and 16.4 or 9.7) or self.crouched and 1.72 or
-        aim and 1.91 or sprint and 7.61 or c.walk and 1.7 or 4.29
+        aim and 1.91 or sprint and 7.61*(self.bonuses.sprint or 1.) or c.walk and 1.7 or 4.29
+    if self.fighting then speed=c.aim and 2.67 or 4.62 end
+    if ride and c.aim then speed=3.24 end
     if not moving or interact then speed=0 end
+    if self.dodge then
+        heading,moving,speed=self.dodge,true,11.8
+    end
     if ride and c.z<0 then speed=3.2 end
     if self.slide>0 then
         speed=3.86+self.slide*6.63
@@ -368,7 +379,8 @@ function P:stride(dt,c)
         self.yaw=self.yaw+clamp(damp(0,turn,ride and 6. or 19.,dt),-dt*rate,dt*rate)
         if ride then self.mount.lean=damp(self.mount.lean,clamp(turn/39,-1.,1.),7.5,dt) end
     end
-    if stride then
+    if self.dodge then self.speed=11.8
+    elseif stride then
         -- Brake along the incoming track until the hips cross the turn.
         -- A new input can redirect the very next step, even during a pivot.
         local errorAngle=moving and delta(self.yaw,heading) or 0.
@@ -396,6 +408,7 @@ function P:stride(dt,c)
         or self.slide>0 and "slide" or self.crouched and "crouch"
         or self.speed>5.6 and "sprint" or self.speed>2.35 and "jog"
         or self.resonating>0 and p.z< -167 and not self.orbit.herb and "offering" or "normal"
+    if self.fighting then self.mode="duel" elseif ride and c.aim then self.mode="riderAim" end
     self.stance=ride and "Saddle" or self.stagger>0 and "Hit" or self.slide>0 and "Slide"
         or self.jumping and "Leap"
         or planted and "Land" or self.hold>0 and "Splice"
@@ -455,7 +468,7 @@ function P:position(dt)
         deer.node:SetWorldTransform(p,facing)
         deer.speed=math.min(18,self.inertia.length)
     elseif self.submerged then
-        self.pose:stroke(p,facing,self.swimPitch)
+        self.pose:stroke(p,facing,self.aiming and 0. or self.swimPitch)
     elseif self.wade>0. then
         local k=self.wade/.18
         k=k*k*(3.-2.*k)

@@ -2,6 +2,7 @@
 local V=Vector3
 local C=Color
 local seabirds=require "Game.Gliders"
+local SunsetSea=require "Game.SunsetSea"
 local sin,cos,rad=math.sin,math.cos,math.rad
 local function sat(x) return math.min(1,math.max(0,x)) end
 local function smooth(a,b,x) local q=sat((x-a)/(b-a)) return q*q*(3-2*q) end
@@ -24,6 +25,7 @@ local seasons={dusk={17.12,0,0},storm={16.58,1,0},dive={15.2,.67,1},night={22.3,
 ---@field clouds Material
 ---@field iris Material
 ---@field water Material
+---@field sunset table
 ---@field rill Material
 ---@field pools Vector3[]
 ---@field lens Material
@@ -136,6 +138,7 @@ function W.new(scene,camera,opts)
     set(self.water,"wind_direction",Vector2(.951,-.309))
     self:choose(opts.mode or "dusk",true)
     self:exposure(self.fixed)
+    self.sunset=SunsetSea.new(self.water)
     self:update(0)
     capture:RequestCapture()
     return self
@@ -323,6 +326,7 @@ function W:update(dt)
         self.wind=speed
     end
     local tide=self.ocean:GetTime()
+    self.sunset:update(tide)
     set(self.rill,"inflow",tide)
     set(self.rill,"radiance",(.84+.067*sun.brightness)*(1.-.643*night))
     set(sea,"scroll_time",tide)

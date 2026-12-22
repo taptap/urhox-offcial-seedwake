@@ -137,6 +137,9 @@ function M:panels(open,menu)
     if self.pause then self.pause:SetVisible(menu) end
     if self.survey then self.survey:SetVisible(open) end
     if open or menu then
+        -- A release over the notebook should not fire an arrow on resume.
+        local bow=g.signals
+        bow.down,bow.drawing,bow.charge,bow.chargeTime=false,false,0.,0.
         local layer=open and self.survey or self.pause
         layer:Animate({keyframes={[0]={opacity=0,translateY=13},[1]={opacity=1,translateY=0}},
             duration=.29,easing="easeOutCubic",fillMode="backwards"})

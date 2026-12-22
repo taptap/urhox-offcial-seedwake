@@ -110,6 +110,7 @@ function D:gallery(g,q)
         local side=i==1 and -1 or 1
         local row=self.paths[i]
         local active=near and (n~=7 or not self.received[i]) and (n~=10 or (q.x+26)*side> -4.)
+        if n==9 and g.signals then active=active and g.signals.lit["lens"..i] end
         if active then
             if not row then
                 row={}

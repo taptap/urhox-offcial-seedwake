@@ -1,0 +1,17 @@
+{
+  "type": "BlendSpace1D",
+  "name": "Ground",
+  "parameter": "moveSpeed",
+  "points": [
+    {
+      "value": 0,
+      "animation": "Animations/Petal/Neris_Breathe.ani",
+      "speed": 1
+    },
+    {
+      "value": 1.7,
+      "animation": "Animations/Petal/Neris_Walk.ani",
+      "speed": 1
+    }
+  ]
+}

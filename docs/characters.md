@@ -36,9 +36,15 @@
 
 前六槽使用 [Petal.shader](../assets/Shaders/BLGL/Petal.shader)，后两槽使用 [PetalSilk.shader](../assets/Shaders/BLGL/PetalSilk.shader)。两者共用 [PetalHair.shaderinc](../assets/Shaders/BLGL/PetalHair.shaderinc)。单独的近景飞发用 [Filament.shader](../assets/Shaders/BLGL/Filament.shader)。[Pose.lua](../scripts/Game/Pose.lua) 只向角色传入眨眼、风摆、天气和手持光源等动态参数。
 
+## 伞盾剑与动作
+
+取芯时获得母亲的整套[伞盾剑](../assets/Prefabs/ParasolField.prefab)。剑身既是伞轴也是出鞘后的主武器。12 组伞骨和撑杆由同一滑套驱动。弓、伞和剑共用角色手部握点。
+
+[动作状态机](../scripts/FSM/Neris.fsm)的五层负责移动、交互、重心转移、上身攻防和支撑腿，共引用 33 段动作。披风、长辫和灯饰沿用原有物理设置，收起的伞另有背部碰撞约束。[看铁蟹战的反射动作](captures/M16/Keeper.jpg)。
+
 ## 四只机器兽与泡泡鱼
 
-[主场景](../assets/Scenes/Main.xml) 的 `Menagerie` 里有四只机器兽。四只模型及泡泡鱼与本地定稿逐字节一致，模型在此 Git 基线上的最近一次变更均为 `5a83a7f`。游戏通过 [Species.lua](../scripts/Game/Species.lua) 对应名称与机构，通过 [Machine.lua](../scripts/Game/Machine.lua) 驱动运动与灯色。图鉴由 [Specimen.lua](../scripts/Game/Interface/Specimen.lua) 从实机对象取模型与材质，沿用三只可写生对象。响钳在断桥上出现，不占写生名额。
+[主场景](../assets/Scenes/Main.xml) 的 `Menagerie` 里有四只机器兽。四只模型及泡泡鱼与本地定稿逐字节一致，模型在此 Git 基线上的最近一次变更均为 `5a83a7f`。游戏通过 [Species.lua](../scripts/Game/Species.lua) 对应名称与机构，通过 [Machine.lua](../scripts/Game/Machine.lua) 驱动运动与灯色。图鉴由 [Specimen.lua](../scripts/Game/Interface/Specimen.lua) 从实机对象取模型与材质，四种机械兽都能写生。断桥附近放慢帆鹿，按住右键观察响钳。铁蟹开战前也可以写生。
 
 | 实景位置 | 角色与内部模型 | 骨骼 / 槽数 | 最容易认的材质与部件 | 模型版本 |
 |---|---|---|---|---|
@@ -46,29 +52,33 @@
 | 右上 · 断桥 | 响钳 R04 · [Pursuer](../scripts/_proc/Pursuer.lua) | 23 / 11 | [Trawl](../assets/Materials/Trawl.xml) 红色耳帆与白纹，Zest 铜钳 | `7d66aba086e4` |
 | 左下 · 海底旧站 | 灯鳐 N09 · [Caiman](../scripts/_proc/Caiman.lua) | 22 / 11 | Trawl 张紧翼膜和尾舵，腹灯配独立探照光束 | `4672fb8d53d8` |
 | 右下 · 山腹泵站 | 铁蟹 K01 · [Keeper](../scripts/_proc/Keeper.lua) | 29 / 11 | [Ember](../assets/Materials/Ember.xml) 炉心、阀灯与六条支撑腿 | `bddf4b239eba` |
-| 水下鱼群 | 泡泡鱼 · [Puffer](../scripts/_proc/Puffer.lua) | 静态模型 / 1 | 83 个实例共用 [Puffer.xml](../assets/Materials/Puffer.xml)。[Puffers.lua](../scripts/Game/Puffers.lua) 传入状态，着色器驱动鼓胀与收鳍。材质版本 `92c2720bc526` | `6182014ef10c` |
+| 水下鱼群 | 泡泡鱼 · [Puffer](../scripts/_proc/Puffer.lua) | 静态模型 / 1 | 83 个实例共用 [Puffer.xml](../assets/Materials/Puffer.xml)。[Puffers.lua](../scripts/Game/Puffers.lua) 传入状态，着色器驱动鼓胀与收鳍。材质版本 `ae67b5184854` | `6182014ef10c` |
 
 - **釉面与铜件**　Nacre 象牙白、Jet 深蓝、Zest 铜色共用 [Ceramic.shader](../assets/Shaders/BLGL/Ceramic.shader)。前两者取 TideEnamel，铜件取 TideBronze。磨损跟随部件 UV。[Tideforge 贴图](../assets/Textures/Tideforge/)也供断桥等物体使用。
 - **骨架与灯光**　Carbon、Alloy、Hose、Chrome 使用 Laminate。Cerulean、Oculus、Strontium 使用 Diode。每只机器兽克隆自己的 Oculus 控制警戒色。[Markings.lua](../scripts/Game/Markings.lua) 另给甲片加编号贴花。
-- **布料**　Windcloth（`9d4a8f1f82da`）和 Trawl（`8bd6aac42b59`）同读 Sailcloth.png，前者有风摆，后者固定在肋条上。鞍具 Saddlery（`cc06489002c2`）另用皮革磨损。铁蟹的 Ember（`b85e9e8d63e8`）走 Flux。
+- **布料**　Windcloth（`9d4a8f1f82da`）和 Trawl（`8bd6aac42b59`）同读 Sailcloth.png，前者有风摆，后者固定在肋条上。鞍具 Saddlery（`25aa82e448bc`）另用皮革磨损。铁蟹的 Ember（`b85e9e8d63e8`）走 Flux。
 
 <details>
 <summary>机器兽共用材质的版本号</summary>
 
 | 材质 | 着色器 | 材质版本 |
 |---|---|---|
-| [Carbon](../assets/Materials/Carbon.xml) | Laminate | `6e59780b75a2` |
-| [Alloy](../assets/Materials/Alloy.xml) | Laminate | `940fa48c8639` |
-| [Hose](../assets/Materials/Hose.xml) | Laminate | `5125653510b6` |
-| [Chrome](../assets/Materials/Chrome.xml) | Laminate | `c701fda83aaa` |
-| [Nacre](../assets/Materials/Nacre.xml) | Ceramic | `810511632490` |
-| [Jet](../assets/Materials/Jet.xml) | Ceramic | `341da6314651` |
-| [Zest](../assets/Materials/Zest.xml) | Ceramic | `041f1f5249f9` |
+| [Carbon](../assets/Materials/Carbon.xml) | Laminate | `968ca46946b8` |
+| [Alloy](../assets/Materials/Alloy.xml) | Laminate | `fce9ec936e01` |
+| [Hose](../assets/Materials/Hose.xml) | Laminate | `cf963c301a33` |
+| [Chrome](../assets/Materials/Chrome.xml) | Laminate | `a950ac4f1747` |
+| [Nacre](../assets/Materials/Nacre.xml) | Ceramic | `555e2fd761a9` |
+| [Jet](../assets/Materials/Jet.xml) | Ceramic | `3fa4f1372ef5` |
+| [Zest](../assets/Materials/Zest.xml) | Ceramic | `87b16ccdfe8f` |
 | [Cerulean](../assets/Materials/Cerulean.xml) | Diode | `2cc88231c4dc` |
 | [Oculus](../assets/Materials/Oculus.xml) | Diode | `13750c0381c1` |
 | [Strontium](../assets/Materials/Strontium.xml) | Diode | `8f7225f34b45` |
 
 </details>
+
+## 结构磨损和裸露金属
+
+上表记录烘焙材质。运行时由 [FrameFinish.lua](../scripts/Game/FrameFinish.lua) 把边缘磨损、接缝遮蔽和部件编号绑定到实景模型。机甲、帆船和泵站共 29 个模型使用同一幅 2048 × 1024 图集，按模型顶点顺序读取，不改原有 UV 或骨骼。改动参与烘焙的网格后，运行 `python -B tools/frame_finish.py` 同步更新图集与索引。只调灯光、动作和参数无需重新烘焙。
 
 ## 换版与核对
 
@@ -77,7 +87,7 @@
 3. 需要重新换装时，在 [Diver.lua](../scripts/_proc/Diver.lua) 选择 `Petal`、`Yulan` 或 `Neris`，备好相应的 `.skin` 缓存和项目构建工具。前两版还需要同名 Veil 缓存。运行 `python -B tools/neris.py outfit` 同步主场景角色子树与预制体。只改预制体不会更新主游戏。
 4. 用 `.\Play.cmd --check-assets` 检查资源，`python -B tools/check_sampling.py` 核对实际贴图加载。复拍可用 `python -B tools/neris.py light --tag Review01 --only Front_Quarter_Sunward_Visage` 和 `python -B tools/neris.py ride --tag Ride01`。每次另取新标签，输出在 `.cache/verdant/`。
 
-## 本次实测
+## B-Petal 初次接入时的实测
 
 - Windows Release 以 Vulkan 运行，Runtime SHA-256 前缀为 `2af13f5a4c53`。原整装模型与材质加载通过，主场景和预制体 8 个身体材质槽一致。
 - `python -B tools/neris.py roster` 通过，主场景与预制体一致；`python -B tools/check_sampling.py` 检查 245 个绑定通过。

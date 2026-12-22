@@ -3,6 +3,8 @@
 local P=require "Game.Interface.Pen"
 local watermark=require "Game.Interface.Receiver"
 local C=require "Game.Interface.Controls"
+local Book=require "Game.Journal"
+local Chronicle=require "Game.Interface.Chronicle"
 local cos,sin,pi=math.cos,math.sin,math.pi
 local species={"Spring Orchid","Windseeker","Tidal Lantern","Coral Star","Ember Lotus"}
 local pigments={{252,173,167},{255,205,128},{152,215,237},{206,183,240},{255,164,127}}
@@ -17,14 +19,35 @@ local places={
 local hints={
     {"西观测站","游到西边金色铜壳旁的泡泡鱼身边。","松开方向键，等它们吐出气泡。"},
     {"东观测站","横游穿过东边铜壳前的银鱼群。","游到哪，鳐灯就照到哪。"},
-    {"泵站值班簿","开主阀后退到圈外。西舷停一拍，","东舷踩三盏灯。最后去主轴嵌灯。"}
+    {"泵站值班簿","射亮两盏压力灯，退圈排汽。西舷架盾，","东舷斩缆踏灯。过铁蟹再嵌芯。"}
 }
 local controls={
     {"W A S D","移动，鼠标转向"},{"V","按住慢走"},{"C","蹲下或起身"},{"Shift","按住冲刺，跑动中点按滑铲"},
     {"空格","跳跃，水中按住上浮"},{"Shift","水中按住下潜"},
-    {"E","靠近金色路标，按提示互动"},{"F","用探灯唤醒陆地野花"},{"Q","追踪野花或返回主线"},
-    {"右键","按住观察机械兽，完成写生"},{"松手","借泡、借力或在出口上浮"},{"R","返回最近的落脚点"}
+    {"E","上鞍、嵌芯，终章可回应"},{"F / Q","探灯唤花 / 追踪野花"},{"左键","射箭、挥剑或反击"},
+    {"右键","瞄准、写生或举盾"},{"Shift","战斗中配合方向键闪避"},{"R","返回最近的落脚点"}
 }
+local function achievements(v,g)
+    local left,right=824,1194
+    local total=0
+    P.band(v,left-22,212,right-left+44,364,P.ocean,179,7)
+    P.label(v,left,242,"本轮成就",19,P.gold,P.left,255,2.4,true)
+    for i,a in ipairs(Book.achievements) do
+        local y=292+(i-1)*75
+        local earned=g.player.bonuses[a.key]~=nil
+        local ink=earned and P.mint or P.mist
+        if earned then total=total+1 end
+        P.fade(v,left,y-28,right-left,1,P.gold,i==1 and 170 or 74,0)
+        P.kite(v,left+8,y,6,9,ink,241,1.3)
+        if earned then P.gleam(v,left+8,y,2.5,ink,1.6) end
+        P.label(v,left+28,y,a.name,18,P.foam,P.left,255,1.1,true)
+        P.label(v,right,y,a.task.."   "..math.min(a.goal,a.count(g)).." / "..a.goal,16,ink,P.right)
+        P.label(v,left+28,y+26,a.reward,16,ink,P.left,255,.4)
+        if earned then P.label(v,right,y+26,"已生效",15,P.mint,P.right,255,1) end
+    end
+    P.label(v,right,242,total.." / "..#Book.achievements,18,P.gold,P.right,255,1,true)
+end
+
 local function instructions(v,g)
     P.title(v,22,161,"操作指南",54,P.foam,P.left,5)
     P.title(v,282,172,"Field guide",36,P.gold,P.left,1,245,"caption")
@@ -42,7 +65,8 @@ local function instructions(v,g)
     P.fade(v,26,597,702,1,P.gold,143,0)
     P.envelope(v,39,636,25,P.gold,false)
     P.label(v,74,636,"海底的信会自动收好。开主阀后，退到圈外。"..tip,18,P.paper)
-    P.label(v,74,669,"西舷站稳一拍，东舷走过三盏灯。",18,P.gold)
+    P.label(v,74,669,"西舷举盾站稳，东舷断索踏灯。潜泳时松手停一拍，让鱼群送你一程。",18,P.gold)
+    achievements(v,g)
 end
 
 local drift={{-308,-237,52,.8},{-359,-175,27,2.1},{271,-419,38,-.6},{319,-387,18,2.2},{-296,-87,22,-1.3}}
@@ -103,11 +127,12 @@ local M={}
 function M.open(s,panel)
     local g=s.g
     ---@type integer[]
-    local memory={1,1,1}
+    local memory={1,1,1,1}
     local tab,turned=1,0.
     local direction=1
     ---@type Widget[]
     local pages={}
+    local strips={}
     ---@type Widget
     local bookmark
     local function letters()
@@ -132,14 +157,15 @@ function M.open(s,panel)
     end
     ---@param idx integer
     local function selectPage(idx,entering)
-        local wrap=(idx-1)%(tab==1 and 5 or 3)+1
+        local wrap=(idx-1)%(tab==1 and 5 or tab==4 and 4 or 3)+1
         if wrap==current() and not entering then return end
         turned=s.clock
         direction=idx<current() and -1 or 1
         if not entering and g.sound then g.sound:emit("ripple",nil,.092,1.1+.06*wrap) end
         memory[tab]=wrap
         bookmark:SetVisible(canPin())
-        for _,page in ipairs(pages) do page:SetVisible(tab~=3) end
+        for _,page in ipairs(pages) do page:SetVisible(tab<3) end
+        for _,button in ipairs(strips) do button:SetVisible(tab==4) end
     end
     local function flip(index)
         tab=index
@@ -159,7 +185,7 @@ function M.open(s,panel)
     end
     local function background(v,w,h)
         local i=current()
-        local file=tab==3 and "Gale" or (tab==1 and "Study" or g.dial.received[i] and "Memory" or "Watch")..i
+        local file=tab==4 and "Estuary" or tab==3 and "Gale" or (tab==1 and "Study" or g.dial.received[i] and "Memory" or "Watch")..i
         local k=P.ease((s.clock-turned)/.58)
         -- Preserve the diver at the edge of the plate on narrower displays.
         local frame=tab==1 and 1504 or math.min(1504,w)
@@ -179,6 +205,7 @@ function M.open(s,panel)
             return
         end
         local i=current()
+        if tab==4 then Chronicle.page(v,g,i) return end
         local tag,title,body,saved=contents(g,tab,i)
         local age=s.clock-turned
         local k=P.ease(age/.42)
@@ -217,8 +244,11 @@ function M.open(s,panel)
             P.label(v,x+46,y,note,17,saved and ink or P.mist,P.left,255*k,1.1)
         end
     end)
-    for i=1,3 do
-        C.key(panel,"index-"..i,273+(i-1)*211,4,184,72,"section",function()
+    for i=1,4 do
+        strips[i]=C.key(panel,"collection-"..i,57+(i-1)*287,621,263,54,"tab",Chronicle.name(i),
+            function() selectPage(i) end,function() return current()==i end)
+        C.key(panel,"index-"..i,222+(i-1)*163,4,142,72,"section",function()
+            if i==4 then return "拾光册" end
             if i==3 then return "操作指南" end
             return i==1 and ("野花册    "..g.flowers.count.." / 5") or ("海底来信    "..letters().." / 3")
         end,function() if tab~=i then flip(i) end end,function() return tab==i end)
@@ -265,7 +295,7 @@ function M.open(s,panel)
         if c.botany then track() return end
         local dir=c.z~=0 and c.z*2. or c.x
         if dir~=0 and dir~=s.pageKey then
-            if math.abs(dir)>1 then flip((tab-1+(dir>0 and -1 or 1))%3+1)
+            if math.abs(dir)>1 then flip((tab-1+(dir>0 and -1 or 1))%4+1)
             elseif tab~=3 then selectPage(current()+(dir<0 and -1 or 1)) end
         end
         s.pageKey=dir

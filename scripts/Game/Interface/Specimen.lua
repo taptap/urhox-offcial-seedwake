@@ -92,7 +92,7 @@ function B:load(slot)
     if self.index>0 then self.a.node:Remove() end
     self.index=slot
     self.frames=0
-    self.yaw=({102.,97.,138.})[slot]
+    self.yaw=({102.,97.,138.,116.})[slot]
     self.tilt=slot==2 and 16.5 or 7.
     self.hold=0.
     local source=self.g.herd[slot] --[[@as WildMachine]]
@@ -117,8 +117,8 @@ function B:part(key)
     a:signal(key==1 and 0 or -1)
     a.strike=1.
     if key~=1 then
-        self.yaw=({112.,177.,161.})[self.index]
-        self.tilt=({14.,51.,11.})[self.index]
+        self.yaw=({112.,177.,161.,150.})[self.index]
+        self.tilt=({14.,51.,11.,13.})[self.index]
         self.hold=1.46
     end
 end
@@ -140,8 +140,8 @@ function B:update(dt)
     end
     if self.mode==2 and self.index~=1 and phase>=2.3 and phase-dt<2.3 then a.strike=0. end
     a:pose(dt)
-    local offset=({1.86,.046,3.39})[self.index]
-    local radius=({7.82,13.64,15.98})[self.index]
+    local offset=({1.86,.046,3.39,1.24})[self.index]
+    local radius=({7.82,13.64,15.98,7.63})[self.index]
     local z=self.zoom
     if self.mode==2 then z=z*(self.index==3 and .935 or .867) end
     local aim=V(0,offset,0)

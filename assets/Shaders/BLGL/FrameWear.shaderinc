@@ -1,0 +1,54 @@
+// Stable variation on machinery. Anchor to unskinned positions, never to
+// an animated node's world position or the order of an instanced draw.
+#include "SeaWear.shaderinc"
+uniform vec2 frame_offset=vec2(0.);
+
+vec2 frameKey(vec3 p) {
+    return vec2(p.x+.438*p.y-.743*p.z,p.y+.627*p.z-.319*p.x);
+}
+
+// The original gradient belongs to the continuous projection. An explicit
+// rotated gradient avoids coarse mip seams where a different cell takes over.
+vec3 frameGrid(vec2 key,out vec2 a,out vec2 b,out vec2 c) {
+    return wearLattice(key*2.18+frame_offset,a,b,c);
+}
+vec4 frameTap(int i,vec2 a,vec2 b,vec2 c,vec2 uv,float amount) {
+    vec2 hash=wearHash(i==0 ? a : (i==1 ? b : c));
+    float angle=(hash.y-.5)*6.2831853*amount;
+    vec2 cs=vec2(cos(angle),sin(angle));
+    return vec4(wearRotate(uv,cs)+hash*5.73,cs);
+}
+float frameWeight(int i,vec3 weights) {
+    return i==0 ? weights.x : (i==1 ? weights.y : weights.z);
+}
+// Texture V increases downwards. Flip the normal into UV space before
+// the inverse rotation, then restore the authored positive green channel.
+vec2 frameSlope(vec2 normalXY,vec2 cs) {
+    return wearRotate(normalXY-.5,cs);
+}
+float frameExposure(vec3 p) {
+    vec2 k=frameKey(p)+frame_offset;
+    return .51*wearNoise(k*.79+vec2(3.1,7.5))+
+           .32*wearNoise(p.zy*2.71+p.xy*.91+frame_offset.yx)+.17*wearNoise(k*9.82);
+}
+
+// Same finish pack on the flooded casings and the viaduct's marker housings.
+#ifdef FRAME_COATING
+void frameCoating(vec2 uv,vec3 point,out vec3 colour,out vec3 surface,out vec3 normalMap) {
+    vec2 a,b,c;
+    vec2 dx=dFdx(uv),dy=dFdy(uv);
+    vec3 weights=frameGrid(uv+frameKey(point)*.59,a,b,c);
+    colour=vec3(0.);
+    surface=vec3(0.);
+    vec2 slope=vec2(0.);
+    for(int i=0;i<3;i++) {
+        vec4 t=frameTap(i,a,b,c,uv,1.);
+        vec2 gx=wearRotate(dx,t.zw),gy=wearRotate(dy,t.zw);
+        float w=frameWeight(i,weights);
+        colour+=w*textureGrad(paint,t.xy,gx,gy).rgb;
+        surface+=w*textureGrad(wear,t.xy,gx,gy).rgb;
+        slope+=w*frameSlope(textureGrad(relief,t.xy,gx,gy).rg,t.zw);
+    }
+    normalMap=vec3(.5+slope,1.);
+}
+#endif

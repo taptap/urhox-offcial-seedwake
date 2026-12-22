@@ -167,8 +167,19 @@ function M:answer(t,passage)
     end
 end
 
+-- Ignite the actual marker hit by the player's last arrow first.
+function M:lead(index)
+    local old=self.firstLight or 1
+    if old==index then return end
+    for _,set in ipairs({self.light,self.shafts,self.scale}) do
+        set[old],set[1]=set[1],set[old]
+        set[1],set[index]=set[index],set[1]
+    end
+    self.firstLight=index
+end
 function M:reset()
     self:illuminate(-1,V(.085,.257,1.))
+    self:lead(1)
     self.signed=false
     self:elevate(0)
     self:turn(0.,0.)
