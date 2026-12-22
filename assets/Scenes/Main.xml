@@ -8602,7 +8602,7 @@
 				<attribute name="Instance Draw Distance" value="103" />
 				<attribute name="Thinning Distance" value="39" />
 				<attribute name="Thinning Stride" value="3" />
-				<attribute name="Shadow Min LOD Level" value="1" />
+				<attribute name="Shadow Min LOD Level" value="2" />
 				<attribute name="Cast Shadows" value="true" />
 				<attribute name="Shadow Mask" value="19" />
 			</component>
@@ -8624,7 +8624,7 @@
 				<attribute name="Instance Draw Distance" value="83" />
 				<attribute name="Thinning Distance" value="33" />
 				<attribute name="Thinning Stride" value="3" />
-				<attribute name="Shadow Min LOD Level" value="1" />
+				<attribute name="Shadow Min LOD Level" value="2" />
 				<attribute name="Cast Shadows" value="true" />
 				<attribute name="Shadow Mask" value="19" />
 			</component>
