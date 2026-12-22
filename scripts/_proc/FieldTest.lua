@@ -9,6 +9,8 @@ local Command=require "Game.Command"
 ---@field guard HoneyPuffer|nil
 ---@field station integer|nil
 ---@field report any
+---@field archer JourneyTest|nil
+---@field recalledAt number|nil
 local F={}
 F.__index=F
 
@@ -26,6 +28,27 @@ local function turn(g,c,target,dt)
     local delta=(angle-g.orbit.yaw+180)%360-180
     c.dx=math.min(1.,dt*7.61)*delta/.134
     if math.abs(delta)<53 then c.z=1. end
+end
+
+-- Restore only the inventory from the previous chapters. The local
+-- objective, including arrow flight and lamp order, stays in the game.
+local function enter(g,step)
+    local bow,j=g.signals,g.journey
+    bow.armed=true
+    bow.bow:SetDeepEnabled(false)
+    if step>=12 then
+        j.key=true
+        j.seed.enabled=false
+        g.duel.stem=true
+    end
+    j:stage(g,step)
+end
+
+function F:shoot(g,c,dt)
+    local target=g.signals:target(g)
+    if not target then return end
+    self.archer=self.archer or require("_proc.JourneyTest").new("express",self.report)
+    self.archer:shoot(g,c,dt,target,0)
 end
 
 ---@param g ArkSession
@@ -60,16 +83,20 @@ function F:read(g,dt)
         if g.journey.step==1 then
             turn(g,c,Vector3(-32,0,-233),dt)
         elseif g.journey.step==2 then
-            turn(g,c,ferry,dt)
+            if not g.signals.armed then turn(g,c,g.signals.rack,dt)
+            else self:shoot(g,c,dt) end
         elseif not p.riding and g.journey.step==3 then
             turn(g,c,ferry,dt)
             c.use=g.adjacent<3.1
+        elseif g.journey.step==5 and name=="pacer" then
+            if q.z< -49 then turn(g,c,Vector3(-26,12,-46),dt)
+            else self:shoot(g,c,dt) end
         elseif q.z< -47 then
             local z=math.min(-44,q.z+17.5)
             local x=-26-(z< -150 and 5.1*math.sin((z+124)*.046) or 0)
             turn(g,c,Vector3(x,0,z),dt)
             c.boost=true
-        else c.use=p.riding and name=="pacer" end
+        elseif name=="pacer" and g.journey.step==6 and p.riding then c.use=true end
         if self:cross(math.floor(t)) then
             self.report(string.format("VH/MOOR ride=%s wind=%.2f near=%.2f xyz=%s",tostring(p.riding),
                 g.pressure.wind,g.adjacent,ferry:ToString()))
@@ -79,55 +106,77 @@ function F:read(g,dt)
             -- The bridge checkpoint follows the first ride. Without ownership
             -- the coastal patrol takes the mount back to the meadow on reset.
             g.watchers[1].owned=true
-            g.journey:stage(g,5)
+            enter(g,5)
             c.reset=true
         elseif g.journey.step==5 then
+            assert(t<18,"Gate lights not reached")
             if p.riding then
-                turn(g,c,g.journey.point,dt)
-                if g.journey.interactive then c.z=0. c.use=t>1.36 end
+                if q.z< -49 then turn(g,c,Vector3(-26,12,-46),dt)
+                else self:shoot(g,c,dt) end
             elseif g.adjacent<3.1 then c.use=true
             else turn(g,c,g.herd[1].node.worldPosition,dt) end
         elseif g.journey.step==6 and g.journey.timer>2.24 then
+            assert(g.signals:countPair("gate")==2)
             assert(g.damage.opened and p.riding and not g.pressure.wakes[1].enabled)
             self.report("VH/BRIDGE finished=true")
             g.exiting=true
         end
     elseif name=="clash" or name=="echoreset" then
-        if self:cross(0.) then g.journey:stage(g,12) c.reset=true
-        elseif g.pressure.pending>0 then
-            if name=="echoreset" then self.recalled,c.reset=true,true
-            elseif (g.pressure.valves[1].center-q).length<7 then c.z=-1. end
-        elseif self.recalled and t>5.5 then
-            assert(g.hp==100 and g.pressure.count==0 and g.watchers[3].winding==0 and q.z<179)
-            assert(g.pressure.valves[1].lift<.01 and not g.pressure.wakes[1].enabled)
-            self.report("VH/SURVIVAL returned floor="..tostring(g.player.walk.onGround))
-            g.exiting=true
-        elseif not self.recalled and g.pressure.count==0 and t<4 then
-            if (g.pressure.valves[1].center-q).length>2.4 then
-                turn(g,c,g.pressure.valves[1].center,dt)
-            else c.use=true end
-        elseif name=="echoreset" and t>6 then
-            error("No tide was in progress at recall")
-        elseif name=="clash" and t>6 then
-            assert(g.pressure.count==1 and g.herd[3].damage==0 and g.pressure.valves[1].indicator.enabled)
-            if self:cross(6.5) then
-                self.report("VH/PRESSURE intact=true")
+        local pump=g.pressure
+        assert(t<18,"Pressure test stalled: "..name)
+        if self:cross(0.) then
+            enter(g,12)
+            c.reset=true
+        elseif self.recalledAt then
+            if t-self.recalledAt>1.7 then
+                assert(g.hp==100 and pump.count==0 and pump.pending==0 and g.watchers[3].winding==0 and q.z<179)
+                assert(pump.valves[1].lift<.01 and not pump.wakes[1].enabled)
+                assert(g.signals:countPair("valve")==2 and p.walk.onGround)
+                self.report("VH/SURVIVAL returned floor=true")
                 g.exiting=true
             end
+        elseif pump.pending>0 then
+            assert(pump.pending==1 and g.signals:countPair("valve")==2)
+            if name=="echoreset" then
+                self.recalledAt,c.reset=t,true
+            elseif not pump:outside(q) then
+                turn(g,c,pump.valves[1].center,dt)
+                c.z=-1.
+            end
+        elseif pump.count==0 then
+            local center=pump.valves[1].center
+            if (center-q).length>3.38 then turn(g,c,center,dt)
+            else self:shoot(g,c,dt) end
+        else
+            assert(name=="clash" and pump.count==1 and g.herd[3].damage==0 and pump.valves[1].indicator.enabled)
+            self.report("VH/PRESSURE intact=true")
+            g.exiting=true
         end
-    elseif name=="echo" then
+    elseif name=="echo" or name=="uplink" then
+        local j=g.journey
         if self:cross(.175) then
-            g.journey.key=true
-            g.journey:stage(g,13)
+            j.coreReady=name=="uplink"
+            enter(g,j.coreReady and 14 or 13)
+            c.reset=true
+        elseif j.step==13 then
+            if j.interactive then c.use=true else turn(g,c,j.core,dt) end
+        elseif j.step==14 and j.timer>1.79 then
+            turn(g,c,j.lift,dt)
+        elseif j.step==15 and j.timer>13.5 then
+            self:shoot(g,c,dt)
+        elseif j.step==16 and j.timer>3.4 then
+            assert(g.signals.lit.home and j.coreReady and g.network.count==100)
+            self.report("VH/TOWER "..name.." beacons=100")
+            g.exiting=true
         end
-        if g.journey.step==13 then
-            if g.journey.interactive then c.use=t>.38
-            else turn(g,c,g.journey.core,dt) end
-        elseif g.journey.step==14 and g.journey.timer>1.79 then
-            turn(g,c,g.journey.lift,dt)
-        end
-        if g.journey.step==16 and g.journey.timer>3.4 then g.exiting=true end
+        assert(t<55,"Lift test stalled: "..name)
     elseif name=="pasture" then
+        -- The mount cannot graze while tethered. Stage four is the free
+        -- meadow after release, before ownership, with no mounted input.
+        if self:cross(0.) then
+            g.journey:stage(g,4,true)
+            p.checkpoint=g.journey.initial
+        end
         -- Crossing the hill must not strand the grazer at the third patch.
         local w=g.watchers[1]
         local a=w.animal
