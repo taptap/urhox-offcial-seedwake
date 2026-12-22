@@ -92,6 +92,7 @@ function A:reset()
     a.listen,a.brace,a.strike=0.,0.,1.
     a.recoil,a.side=1.,0.
     a.broadside,a.hammer=0.,0.
+    a.portSheet,a.starboardSheet=0.,0.
     a.lastRoot,a.lastForward,a.feet=nil,nil,{}
     a.rider=false
     self.location=self.nav:FindNearestPoint(a.spawn,range)
@@ -184,7 +185,8 @@ end
 ---@param player ArkPilot
 ---@param nextPoint Vector3
 ---@param look Vector3
-function A:move(dt,nextPoint,look,speed,player)
+---@param clearance number|nil
+function A:move(dt,nextPoint,look,speed,player,clearance)
     local a,id=self.animal,self.id
     local n=a.node
     local q=n.worldPosition
@@ -205,7 +207,9 @@ function A:move(dt,nextPoint,look,speed,player)
     local last=self.location
     if a.speed>.009 or id==4 then
         local endpoint=last+course*min(a.speed*dt,target)
-        if id==4 then
+        if clearance then
+            endpoint=separate(endpoint,player:point(),clearance,7.8*dt)
+        elseif id==4 then
             if not player.riding and player.mount then
                 endpoint=separate(endpoint,player.mount.node.worldPosition,2.15,16.9*dt)
             end

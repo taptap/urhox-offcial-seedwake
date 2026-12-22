@@ -5,7 +5,7 @@ local min,max,abs,sin=math.min,math.max,math.abs,math.sin
 local letters={
     {"01    /    西观测站","春分，窗边的小凳子","小时候，你踩着凳子等船。","你爸说，隔着一整个海湾，","他也认得你窗边那盏灯。"},
     {"02    /    东观测站","大潮，最后一班岗","小满，灯是我亲手熄的。","桥塌了。顺着旧灯进港，","你爸的船会撞上桥墩。"},
-    {"03    /    泵站值班簿","守灯人交接","航图上那道弯，是新航道。","把灯芯送上山，替我值夜。","窗边的凳子，我给你留着。"}
+    {"03    /    泵站值班簿","守灯人交接","顺着航图上的弯道引船。","柜里的伞盾剑交给你了。","窗边的凳子，我给你留着。"}
 }
 -- The sixth ribbon in Habitat.silversides, stretched along its long axis.
 local bank=V(-14,-5.15,32)
@@ -40,6 +40,7 @@ end
 ---@field fast boolean
 local D={}
 D.__index=D
+D.fans=fans
 D.channels={"西站借泡","东站借光"}
 
 ---@param scene Scene
@@ -110,7 +111,7 @@ function D:gallery(g,q)
         local side=i==1 and -1 or 1
         local row=self.paths[i]
         local active=near and (n~=7 or not self.received[i]) and (n~=10 or (q.x+26)*side> -4.)
-        if n==9 and g.signals then active=active and g.signals.lit["lens"..i] end
+        if (n==8 or n==9) and g.signals then active=active and g.signals.lit["lens"..i] end
         if active then
             if not row then
                 row={}
@@ -336,7 +337,9 @@ function D:swim(g,c,dt)
     local stroke=c.x~=0 or c.z~=0
     local still=not stroke and not c.up and not c.boost
     if n>=7 and n<=9 and #self.corals>0 then self:carry(g,q,dt) end
-    if n==7 then
+    -- Divers can revisit the lower arch until they take the lens. It is
+    -- the first crossing that leaves the seal, not the last one.
+    if n>=7 and n<=9 then
         if self.first~=0 and q.x> -38 and q.x< -14.8 and q.z>12 and q.z<34 and q.y< -3. then
             p.tow=self:crossing(g,q)
             self.fast=p.tow>1.
@@ -344,7 +347,7 @@ function D:swim(g,c,dt)
         if self.first~=0 and g.journey.line<=0 and #self.corals==3 and self.chime>.8 then
             g.journey.subtitle,g.journey.line="珊瑚的光跟过来了。把它带回灯塔吧。",3.
         end
-        return self:listen(g,q,still,stroke,dt)
+        if n==7 then return self:listen(g,q,still,stroke,dt) end
     elseif n==10 then
         self:relay(g,q,still,stroke,dt)
     elseif n==11 then

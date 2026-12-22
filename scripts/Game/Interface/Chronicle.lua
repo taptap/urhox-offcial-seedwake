@@ -3,8 +3,9 @@
 local P=require "Game.Interface.Pen"
 local K=require "Game.Keepsakes"
 local C={}
-local sections={"归航小灯","家庭回忆","海洋珍藏","沿途灯靶"}
-local names={"Lanterns","Memories","Sea treasures","Signal lights"}
+local Trail=require "Game.Interface.BeaconTrail"
+local sections={"归航小灯","家庭回忆","海洋珍藏","沿途灯靶","巡灯曲"}
+local names={"Lanterns","Memories","Sea treasures","Signal lights","Songs of the tide"}
 local function line(v,x,y,w,ink)
     P.fade(v,x,y,w,1,ink,116,0)
 end
@@ -15,14 +16,16 @@ end
 
 function C.page(v,g,page)
     local k,s=g.keeps,g.signals
-    local sizes={8,6,6,12}
-    local counts={k.count.light,k.count.memory,k.count.sea,s.optional}
+    local sizes={8,6,6,12,3}
+    local counts={k.count.light,k.count.memory,k.count.sea,s.optional,g.song.completed}
     P.fade(v,-50,95,1360,605,P.ocean,221,146)
     P.label(v,28,160,sections[page],38,P.foam,P.left,255,3,true)
     P.title(v,259,165,names[page],32,P.gold,P.left,1,239,"caption")
     P.label(v,1202,163,counts[page].."  /  "..sizes[page],26,P.gold,P.right,255,1.2,true)
     line(v,27,208,1181,P.gold)
-    if page==1 then
+    if page==5 then
+        Trail.sheet(v,g)
+    elseif page==1 then
         for i,name in ipairs(K.lanterns) do
             local x,y=89+(i-1)%4*302,306+math.floor((i-1)/4)*172
             local have=k.seen.light[i]

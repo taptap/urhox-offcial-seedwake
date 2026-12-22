@@ -2,7 +2,7 @@
 -- a missed hammer blow and a reflected beam each expose a different restraint.
 local V,Q=Vector3,Quaternion
 local L=require "Game.Lampworks"
-local min,max,abs,sin=math.min,math.max,math.abs,math.sin
+local min,max,abs,sin,pi=math.min,math.max,math.abs,math.sin,math.pi
 local door=V(-26,2.07,197.8)
 local function planar(v) return V(v.x,0,v.z) end
 local function unit(v)
@@ -19,6 +19,7 @@ B.centre=door
 B.names={"守 · 迎击","避 · 重砸","引 · 回光"}
 function B.new(g,w)
     local self=setmetatable({cords={},arms={},clock=0},B)
+    self.field=require("Game.Breakwater").new(w)
     self.ring=w:threshold("LastWatch",door+V.UP*.073,3.63)
     self.west=w:line("PressureJet","Cerulean")
     self.tether=w:line("SpindleDrive","Cerulean")
@@ -39,6 +40,10 @@ end
 function B:retry()
     self.active,self.melee,self.guard,self.flash=false,false,false,0.
     self.guarding,self.parry=0.,false
+    self.field:clear()
+    self.reflections,self.noticeTime,self.outside=0,0.,0.
+    self.obstruction=0.
+    self.strikes,self.guardCount=0,0
     self.cool,self.dodge,self.bubbleTime,self.warn,self.aimTime=0.,0.,0.,0.,0.
     self.mode,self.time,self.duration="wait",0.,1.
     self.openVector,self.mark,self.held=nil,nil,0.
@@ -51,45 +56,128 @@ function B:retry()
 end
 function B:reset()
     self.phase,self.cleared,self.severed,self.stem,self.held=1,false,{},false,0.
+    self.clock,self.waves,self.link,self.misses=0.,0,1,0
     self:retry()
+end
+
+local function planarGap(a,b) return planar(a-b).length end
+local function clampDeck(point)
+    return V(max(-38.6,min(-13.4,point.x)),2.,max(187,min(212,point.z)))
+end
+
+-- Each curtain has three different mechanical catches. A restart after
+-- death restores the current catch, never an already released one.
+function B:begin(g)
+    self.active=true
+    self.field:progress(g,self)
+    self.reflections=0
+    self:startRound(g,true)
+end
+
+function B:startRound(g,entering)
+    self.strikes=0
+    self.guardCount=self.phase==1 and (self.link==3 and 2 or 1)
+        or self.phase==3 and (self.link==3 and 3 or 2) or 0
+    self.field.hold=0.
+    if entering then
+        self:state(g,self.phase==2 and "lure" or "close",2.33)
+    else
+        self.retreat=self.field:retreat(g,self)
+        self:state(g,"cross",2.7)
+    end
 end
 
 function B:state(g,name,duration)
     self.mode,self.time,self.duration=name,0.,duration
     local a=g.herd[3]
     self.warn=0.
-    if name~="open" then self.openVector=nil end
-    if name=="strike" or name=="slam" or name=="follow" then
+    if name~="open" then
+        self.openVector=nil
+        L.show(self.shackle,false)
+        self.chain.enabled=false
+    end
+    if name~="reflect" then
+        self.source.enabled,self.beam.enabled=false,false
+        L.show(self.receiver,false)
+    end
+    if name=="strike" or name=="slam" or name=="follow" or name=="charge" then
         self.mark=g.player:point()
-        self.radius=name=="slam" and 3.42 or 2.72
+        local mode=self.phase==2
+        self.radius=mode and (3.26+.16*self.link) or name=="charge" and 3.32 or 2.78
+        if name=="charge" then
+            self.rush=clampDeck(self.mark-unit(self.mark-a.node.worldPosition)*3.94)
+        end
         g:effect("windup",a.node.worldPosition,V.UP,3)
     elseif name=="reflect" then
-        self.aimTime=0.
-        -- Set the catch across the incoming beam, so it cannot sit behind
-        -- the hull. Choose the side with room to turn on the apron.
-        local q=g.player:point()
-        local f=unit(a.node.worldPosition-q)
-        local r=V(f.z,0,-f.x)
-        local side=r:DotProduct(door-q)>0 and 1 or -1
-        local at=q+f*4.7+r*(side*8.7)
-        self.receiver.at=V(max(-40,min(-12,at.x)),5.08,max(187,min(215,at.z)))
-        g:effect("engage",self.receiver.at)
+        self.field:mirror(g,self)
     elseif name=="open" then
         local root=a.node.worldPosition
-        self.openVector=unit(g.player:point()-root)
-        if self.phase==2 then
-            -- The hammer stays planted on the original mark. Expose the
-            -- brake on the flank the player dodged towards, not at their feet.
-            local axis=unit(self.mark-root)
-            local side=V(axis.z,0,-axis.x)
-            if side:DotProduct(self.openVector)<0 then side=-side end
-            self.openVector=unit(side+axis*.26)
+        local toward=unit(g.player:point()-root)
+        self.openVector=self.phase==2 and self.field:flank(g,self,root) or toward
+        if self.phase==1 and self.link>1 then
+            local side=self.field.side==1 and -1 or 1
+            self.openVector=Q(side*(self.link==2 and 48 or 61),V.UP)*toward
         end
-        g:feedback("engage",a.node.worldPosition+V.UP*1.42)
+        self.shackle.at=root+self.openVector*3.26+V.UP*1.12
+        self:reveal(g)
+    elseif name=="cross" then
+        self.field:surge(g,a.node.worldPosition)
+    elseif name=="lure" then
+        self.field.hold=0.
+        self.field.cool=5.6
     elseif name=="recoil" then
         a.strike=0.
+        self.misses=min(3,self.misses+1)
     end
-    g.report(("VH/DUEL phase=%d state=%s t=%.2f"):format(self.phase,name,g.age))
+    g.report(("VH/DUEL phase=%d state=%s t=%.2f catch=%d"):format(self.phase,name,g.age,self.link))
+end
+
+function B:reveal(g)
+    local latch=self.shackle.at
+    g:feedback("engage",latch)
+    g.fx:burst("Splice",latch,.36)
+    if g.sound then g.sound:emit("ratchet",latch,.48,.86) end
+end
+
+function B:unlock(g,near)
+    local j,a=g.journey,g.herd[3]
+    local at=self.shackle.at
+    g:effect("plate",at,V.UP,1.18)
+    g:feedback("resolve",at)
+    self.field:pin(g,self,at)
+    self.chain.enabled=false
+    L.show(self.shackle,false)
+    self.reflections,self.misses,self.flash=0,0,0.
+    g.report(("VH/LATCH phase=%d catch=%d hp=%.0f at=%.2f"):format(self.phase,self.link,g.hp,self.clock))
+    if self.link==3 then
+        g.report(("VH/UNLOCK clasp=%d hp=%.0f range=%.2f"):format(self.phase,g.hp,near))
+        local lamp=g.pressure.valves[self.phase].badge
+        if lamp then lamp.enabled=true end
+        self.phase,self.link=self.phase+1,1
+        if self.phase>3 then
+            self.active,self.cleared,self.melee,self.guard=false,true,false,false
+            self.dodge,self.cool=0.,0.
+            self.field:clear()
+            for _,l in ipairs(self.arms) do l.enabled=false end
+            a:signal(-1)
+            if g.sound then g.sound:emit("ratchet",j.core,.84,.82,.46) end
+            g:effect("splice",a.node.worldPosition+V.UP*2.6,V.UP,1.)
+            g.report("VH/KEEPER released alive")
+            g.report(("VH/DUEL END seconds=%.2f catches=9 waves=%d"):format(self.clock,self.waves))
+            return
+        end
+        self.notice=self.phase==2 and "首锁落下  ·  引它砸开地闸" or "制动已解  ·  把光带回主轴"
+        j.subtitle,j.line=self.phase==2 and "它的锤子能打穿地闸。站在圈里，让它来砸我！" or
+            "妈把伞内侧磨得这么亮……原来是为了把光送回去。",4.6
+        g.hp=min(100,g.hp+19.)
+    else
+        self.notice=({"护甲松开","地闸已通","回光已接通"})[self.phase].."    "..self.link.." / 3"
+        self.link=self.link+1
+    end
+    self.noticeTime=1.95
+    self.field:progress(g,self)
+    self.waves=self.waves+1
+    self:startRound(g,false)
 end
 
 function B:hurt(g,damage)
@@ -111,15 +199,16 @@ function B:input(g,c,dt)
     local q=p:point()
     local atLock=j.step==12 and v.count==3 and not self.cleared
     local apron=atLock and not p.submerged and planar(q-door).length<3.64 and p.walk.onGround
-    if apron and not self.active and g.hp>0 and not c.reset then
-        self.active=true
+    -- Do not ambush someone following the forge flower through the court.
+    local exploring=g.flowers.track or g.song.pin or c.botany
+    if apron and not exploring and not self.active and g.hp>0 and not c.reset and not g.signals.down then
+        self:begin(g)
         g.flowers.track,g.flowers.pin=false,0
         p.checkpoint=V(-26,2.22,190)
         j.title="守灯铁蟹"
         j.subtitle,j.line="它还在替妈守着旧航道。得把锁解开，别伤到它。",4.7
-        self:state(g,"close",2.3)
     end
-    self.ring.enabled=atLock and not self.active
+    self.ring.enabled=atLock and not self.active and not exploring
     local catch=false
     if j.step>=12 and j.step<=14 then
         for _,i in ipairs({7,8}) do
@@ -129,9 +218,9 @@ function B:input(g,c,dt)
         end
     end
     local river=j.step==10 and q.z>81 and not self.stem and (abs(q.x+26)<14. or q.z>86)
-    local useKit=river or self.active or catch or j.step==12 and v.count>0 and v.count<3
+    local useKit=river or self.active or catch or g.song.current==3 or j.step==12 and v.count>0 and v.count<3
     local finishGuard=self.guard and c.aim and not p.locked and not c.reset and g.hp>0
-    self.melee=j.key and (finishGuard or useKit and not g.signals.down)
+    self.melee=j.key and (finishGuard or self.dodge>0 or useKit and not g.signals.down)
     self.cool=max(0.,self.cool-dt)
     self.dodge=max(0.,self.dodge-dt)
     self.flash=max(0.,self.flash-dt)
@@ -163,8 +252,8 @@ function B:input(g,c,dt)
                 j:notify("伞面稳住了水流  ·  继续借力",2.7)
                 g.report("VH/SHIELD current steadied")
             end
-        elseif q.z>=87 then
-            p.undertow=min(12.,(q.z-87.)*3.2)
+        else
+            if q.z>=87 then p.undertow=min(12.,(q.z-87.)*3.2) end
             self.held=0.
         end
         local from=V(q.x,q.y+1,96)
@@ -177,7 +266,7 @@ function B:input(g,c,dt)
         end
     else
         self.undertow.enabled=false
-        self.bubbleTime=0.
+        self.bubbleTime,self.held=0.,0.
     end
     if gear.cut then
         g.sound:emit("ratchet",q,.51,1.32)
@@ -225,40 +314,119 @@ function B:deck(g)
     end
 end
 
--- Move the same skinned Keeper on the baked navigation mesh. Its original
--- winding/stroke events are reserved for pressure valves.
+-- The Keeper repositions using the same navigation surface as the patrol.
+-- When a charge starts, its last bearing is fixed until the impact.
 function B:drive(g,w,dt)
-    local a=w.animal
-    local root=a.node.worldPosition
-    local p=g.player
-    local q=p:point()
+    local a,p=w.animal,g.player
+    local root,q=a.node.worldPosition,p:point()
     local direction=unit(q-root)
     local goal,speed=root,0.
-    w.event,w.winding="",0.
+    local n=self.mode
+    -- The third sluice hands movement to the duel before Sentry:update
+    -- gets another turn. Finish the pressure recoil even on a long detour.
+    w.event,w.winding,w.retreat="",0.,max(0.,w.retreat-dt)
     a.weight,a.activity,a.brace,a.nod=0.,"",0.,0.
     a.broadside,a.hammer=0.,0.
     if not self.active then
         goal,speed=door+V(0,0,7.7),4.
-    elseif self.mode=="close" then
+    elseif n=="cross" then
+        goal,speed=self.retreat,6.13
+        a.brace=.64
+    elseif n=="lure" then
+        goal=clampDeck(self.field.dock)
+        speed=5.69
+        a.hammer=.2+.08*sin(self.clock*3.83)
+    elseif n=="close" then
         a:signal(2)
-        goal=q-direction*5.36
-        goal=V(max(-39,min(-13,goal.x)),2.,max(188,min(212,goal.z)))
-        speed=5.3
-    elseif self.mode=="open" then
-        a.nod=1.25
+        local charging=self.link==2
+        goal=clampDeck(q-direction*(charging and 9.78 or 5.86))
+        speed=5.68
+    elseif n=="open" then
+        a.nod=1.21
         a.brace=.83
-    elseif self.mode=="strike" or self.mode=="follow" or self.mode=="slam" then
+    elseif n=="strike" or n=="follow" or n=="slam" or n=="charge" then
         local t=min(1.,self.time/self.duration)
         a.brace=min(1.,t*1.47)
-        if self.mode=="slam" then
+        if n=="slam" then
             a.hammer=sin(math.pi*min(1.,t*.61))*(1.-max(0.,(t-.81)/.19))
+        elseif n=="charge" then
+            a.nod=.53+.26*sin(3.14*t)
+            if t>.5 then goal,speed=self.rush,12.64 end
         else
-            a.broadside=(self.mode=="follow" and -1. or 1.)*sin(math.pi*t)*sin(math.pi*t*1.82)
+            a.broadside=(n=="follow" and -1. or 1.)*sin(math.pi*t)*sin(math.pi*t*1.82)
         end
-    elseif self.mode=="reflect" then a.brace=.46 end
-    local planted=self.mode=="slam" or self.mode=="open" and self.phase==2
-    local look=(planted or self.mode=="strike" or self.mode=="follow") and self.mark or q
-    w:move(dt,goal,look,speed,p)
+    elseif n=="reflect" then a.brace=.46 end
+    local planted=n=="slam" or n=="open" and self.phase==2
+    local look=(planted or n=="strike" or n=="follow" or n=="charge") and self.mark or q
+    local transfer=speed>0 and (n=="cross" or n=="lure")
+    if transfer then goal=clampDeck(self.field:around(root,goal,q)) end
+    w:move(dt,goal,look,speed,p,transfer and 4.08 or nil)
+end
+
+function B:attack(g,grip,root,distance)
+    local gear=g.hero.carry
+    local slam=self.mode=="slam"
+    local heavy=self.mode=="charge"
+    g.herd[3].strike=0.
+    g:effect("impact",self.mark+V.UP*.08,V.UP,self.radius)
+    if slam then
+        if distance>self.radius or self.dodge>.075 then
+            g:effect("vent",self.field.at,V.UP,1.)
+            g.report("VH/BRAKE open side="..self.field.side)
+            self:state(g,"open",8.6+self.misses)
+        else
+            self:hurt(g,31)
+            self:state(g,"recoil",1.26)
+        end
+    elseif gear.blocking and facing(g,root)>.27 and distance<self.radius+.95 then
+        self.parry=self.guarding<=.36
+        gear.motion:play("Block",self.parry)
+        self.flash=.61
+        g:effect("plate",grip,V.UP,.84)
+        g.orbit.jiggle=self.parry and .46 or .66
+        if self.parry then
+            if g.sound then g.sound:emit("spring",nil,.41,1.43) end
+            g.report("VH/PARRY quick counter")
+        end
+        self.strikes=self.strikes+1
+        if self.strikes<self.guardCount then
+            local delay=self.strikes==2 and 1.58 or heavy and 1.27 or 1.08
+            self:state(g,"follow",delay)
+        elseif self.phase==3 then
+            self:state(g,"reflect",7.4+self.misses)
+        else self:state(g,"open",6.36+self.misses) end
+    else
+        if distance<self.radius and self.dodge==0 then self:hurt(g,heavy and 27 or 23) end
+        self:state(g,"recoil",1.09)
+    end
+end
+
+-- The beam starts at the actual handle. Missed focus bleeds charge slowly,
+-- while finished mirrors stay aligned for the next attempt of this latch.
+function B:reflect(g,grip,muzzle,dt)
+    local view=g.orbit.camera.node
+    local toward=(self.receiver.at-view.worldPosition):Normalized()
+    local look=view.worldDirection
+    local aligned=look:DotProduct(toward)>.992-.004*self.misses
+    L.span(self.source,muzzle,grip,.051+.014*sin(18*self.clock))
+    if g.hero.carry.blocking then
+        L.span(self.beam,grip,aligned and self.receiver.at or grip+look*10.,.044)
+        if aligned then self.aimTime=min(1.,self.aimTime+dt/.86)
+        else self.aimTime=max(0.,self.aimTime-dt*.74) end
+    else self.aimTime=max(0.,self.aimTime-dt) end
+    if self.aimTime>=1. then
+        self.reflections=self.reflections+1
+        g:effect("plate",self.receiver.at,V.UP,.94)
+        g.report(("VH/REFLECTION shield aligned leg=%d mirror=%d"):format(self.link,self.reflections))
+        if self.reflections==self.link then
+            self:state(g,"open",8.1+self.misses)
+        else
+            self:state(g,"reflect",6.8+self.misses)
+        end
+    elseif self.time>=self.duration then
+        if not g.hero.carry.blocking then self:hurt(g,22) end
+        self:state(g,"recoil",1.)
+    end
 end
 
 function B:fight(g,dt)
@@ -266,8 +434,11 @@ function B:fight(g,dt)
     local q,root=p:point(),a.node.worldPosition
     local gear=g.hero.carry
     local n=self.mode
-    local lamp=g.pressure.valves[min(3,self.phase)].badge
+    local lamp=g.pressure.valves[self.phase].badge
     self.clock,self.time=self.clock+dt,self.time+dt
+    self.noticeTime=max(0.,self.noticeTime-dt)
+    self.field:deck(g,self,dt)
+    if g.hp<=0 then return end
     local u=min(1.,self.time/self.duration)
     if lamp then lamp.enabled=n=="open" or sin(self.clock*8.)>-.26 end
     local front=self.openVector or unit(q-root)
@@ -281,93 +452,91 @@ function B:fight(g,dt)
     L.show(self.shackle,n=="open",eye,self.clock,false,true)
     L.show(self.receiver,n=="reflect",eye,self.clock,false,false)
     self.warn=0.
-    if n=="close" then
-        if u>=1 and planar(root-q).length<10.4 then
-            self:state(g,self.phase==2 and "slam" or "strike",self.phase==2 and 1.96 or 1.63)
-        elseif (u>=1 and (abs(q.z-200)>17 or abs(q.x+26)>21)) or q.y<.4 then
+    if math.abs(q.z-200)>18 or math.abs(q.x+26)>21 or q.y<.4 then
+        self.outside=self.outside+dt
+        if self.outside>1.6 or q.y<.4 then j:recover(g) return end
+    else self.outside=0. end
+    if n=="cross" then
+        if u>=1 or self.time>1.47 and planarGap(root,self.retreat)<1.2 then
+            self:state(g,self.phase==2 and "lure" or "close",1.74)
+        end
+    elseif n=="close" then
+        local gap=planarGap(root,q)
+        if u>=1 and gap<11.4 then
+            local charge=self.link==2
+            self:state(g,charge and "charge" or "strike",charge and 2.48 or 1.84)
+        elseif self.time>6.5 and gap>12. then
             j:recover(g)
         end
-    elseif n=="strike" or n=="follow" or n=="slam" then
+    elseif n=="lure" then
+        local dist=planarGap(self.field.at,q)
+        local range=planarGap(self.field.at,root)
+        local ready=dist<2.45 and range<8.7 and range>3.45 and p.walk.onGround
+        self.field.hold=ready and min(1.,self.field.hold+dt/.5) or 0.
+        self.field.cool=self.field.cool-dt
+        if self.field.hold==1. then
+            self.field:hideWave()
+            self:state(g,"slam",({2.24,1.83,2.58})[self.link])
+        elseif self.field.cool<=0 and not self.field.origin then
+            self.field.cool=6.1
+            self.field:surge(g,root)
+        end
+    elseif n=="strike" or n=="follow" or n=="slam" or n=="charge" then
         self.warn=u
         local target=self.mark+V.UP*.12
         local axis=unit(target-root)
         local cross=V(axis.z,0,-axis.x)
-        local sweep=n=="slam" and 0 or (n=="follow" and -1. or 1.)*sin(3.14*u)*2.1
+        local sweep=(n=="strike" or n=="follow") and (n=="follow" and -1. or 1.)*sin(pi*u)*2.1 or 0.
         for i,line in ipairs(self.arms) do
-            local offset=(i-2)*.46*(1.-u)
+            local offset=(i-2)*(n=="charge" and 1.28 or .46*(1.-u))
             L.span(line,muzzle+cross*offset,target+cross*(sweep+offset)+V.UP*(n=="slam" and 0. or (1.-u)*1.3),.016+.017*u)
         end
-        if u>=1 then
-            local d=planar(self.mark-q).length
-            a.strike=0.
-            g:effect("impact",self.mark+V.UP*.08,V.UP,self.radius)
-            if n=="slam" then
-                if d>self.radius or self.dodge>.075 then
-                    self:state(g,"open",6.5)
-                else
-                    self:hurt(g,31)
-                    self:state(g,"recoil",1.26)
-                end
-            elseif gear.blocking and facing(g,root)>.18 and d<self.radius+1.25 then
-                self.parry=self.guarding<=.36
-                gear.motion:play("Block",self.parry)
-                if self.parry then g.report("VH/PARRY quick counter") end
-                self.flash=.37
-                g:effect("plate",grip,V.UP,.73)
-                g.orbit.jiggle=.65
-                if self.phase==1 then self:state(g,"open",5.9)
-                elseif n=="strike" then self:state(g,"follow",1.01)
-                else self:state(g,"reflect",7.4) end
-            else
-                if d<self.radius and self.dodge==0 then self:hurt(g,23) end
-                self:state(g,"recoil",1.09)
-            end
-        end
+        if u>=1 then self:attack(g,grip,root,planarGap(self.mark,q)) end
     elseif n=="recoil" then
-        if u>=1 then self:state(g,"close",1.4) end
+        if u>=1 then self:startRound(g,true) end
     elseif n=="reflect" then
-        local source=grip
-        local view=g.orbit.camera.node
-        local toward=(self.receiver.at-view.worldPosition):Normalized()
-        local look=view.worldDirection
-        local aligned=look:DotProduct(toward)>.964
-        L.span(self.source,muzzle,source,.057+.017*sin(18*self.clock))
-        if gear.blocking then
-            local aim=source+look*10.
-            L.span(self.beam,source,aligned and self.receiver.at or aim,.042)
-            if aligned then self.aimTime=min(1.,self.aimTime+dt/.64)
-            else self.aimTime=max(0.,self.aimTime-dt*.84) end
-        else self.aimTime=max(0.,self.aimTime-dt) end
-        if self.aimTime>=1. then
-            g:effect("plate",self.receiver.at,V.UP,1.2)
-            g.report("VH/REFLECTION shield aligned")
-            self:state(g,"open",7.1)
-        elseif u>=1. then
-            if not gear.blocking then self:hurt(g,22) end
-            self:state(g,"recoil",1.)
-        end
+        self:reflect(g,grip,muzzle,dt)
     elseif n=="open" then
-        L.span(self.chain,muzzle,latch,.085)
-        local near=planar(latch-q).length
+        L.span(self.chain,muzzle,latch,.075)
+        local near=planarGap(latch,q)
         if gear.cut and near<2.48 and (near<1.16 or facing(g,latch)>.21) then
-            g:effect("plate",latch,V.UP,1.47)
-            g:feedback("resolve",latch)
-            g.report(("VH/UNLOCK clasp=%d hp=%.0f range=%.2f"):format(self.phase,g.hp,near))
-            if lamp then lamp.enabled=true end
-            L.show(self.shackle,false)
-            self.chain.enabled=false
-            j:notify("封锁已解除    "..self.phase.." / 3",2.16)
-            self.phase=self.phase+1
-            if self.phase>3 then
-                self.active,self.cleared,self.melee=false,true,false
-                for _,l in ipairs(self.arms) do l.enabled=false end
-                a:signal(-1)
-                if g.sound then g.sound:emit("ratchet",j.core,.84,.82,.46) end
-                g:effect("splice",root+V.UP*2.6,V.UP,1.)
-                g.report("VH/KEEPER released alive")
-            else self:state(g,"close",2.4) end
-        elseif u>=1 then self:state(g,"close",1.9) end
+            self:unlock(g,near)
+        elseif u>=1 then
+            self.reflections=0
+            self:state(g,"recoil",1.05)
+        end
     end
+end
+
+-- A skinned hull is not a wall in the third-person camera's physics mask.
+-- Move above the shoulder if the hull crosses the sightline. Preserve
+-- movement bearings and the aim ray while light is being returned.
+function B:frame(g,dt)
+    local camera=g.orbit.camera.node
+    local origin=camera.worldPosition
+    local focus=g.player:point()+V.UP*1.34
+    local hull=g.herd[3].bone.Hull.worldPosition
+    local toward=focus-origin
+    local depth=planar(toward)
+    local near=planar(hull-origin)
+    local u=max(0.,min(1.,near:DotProduct(depth)/max(.01,depth.lengthSquared)))
+    local clearance=(near-depth*u).length
+    local force=min(1.,max(0.,(4.1-clearance)/1.89))*min(1.,(near.length+1.)/1.6)
+    if u>=1. then force=force*max(0.,1.-(hull-focus):DotProduct(unit(depth))*.43) end
+    self.obstruction=max(force,self.obstruction*math.exp(-4.3*dt))
+    if self.obstruction<.005 then return end
+    local blend=self.obstruction
+    local raised=focus-toward:Normalized()*2.+V.UP*5.3
+    local nextEye=origin:Lerp(raised,blend)
+    local ray=nextEye-focus
+    local wall=g.player.physics:SphereCast(Ray(focus,ray:Normalized()),.22,ray.length,CollisionLayerStatic)
+    if wall.body then nextEye=focus+ray:Normalized()*max(.35,wall.distance-.22) end
+    camera.position=nextEye
+    if self.mode~="reflect" then
+        local aim=origin+camera.worldDirection*4.4
+        camera:LookAt(aim:Lerp(focus+unit(toward)*1.3,blend))
+    end
+    g.orbit.focus.position=focus
 end
 
 function B:guide(g)
@@ -375,18 +544,32 @@ function B:guide(g)
     local p=g.player:point()
     local root=g.herd[3].node.worldPosition
     if not self.active then return door,"W","踏入主轴前的光圈，解除铁蟹封锁" end
+    if self.outside>0 then return door,"W","离开了前庭，快回到地灯之间" end
     if n=="open" then
-        local far=planar(p-self.shackle.at).length>=2.48
-        local hint=far and (self.phase==2 and "绕到铁蟹侧面，靠近制动锁" or "靠近垂下的锁扣") or "挥剑斩断锁扣"
-        if self.guard then hint="松开右键，再"..hint end
-        return self.shackle.at,"左键",hint
+        local far=planarGap(p,self.shackle.at)>=2.48
+        if far then
+            return self.shackle.at,"W",self.phase==2 and "绕到发光的制动关节旁" or "靠近垂下的锁扣"
+        end
+        return self.shackle.at,"左键",self.guard and "松开右键，再挥剑斩锁" or "挥剑斩断锁扣"
     elseif n=="reflect" then
-        return self.receiver.at,"右键","举伞，转向侧面的金灯反射光束",self.aimTime
+        return self.receiver.at,"右键","持续举伞，转向金灯    "..(self.reflections+1).." / "..self.link,self.aimTime
     elseif n=="slam" then
-        return self.mark,"Shift","重砸不能挡，侧移闪出红圈"
+        return self.mark,"Shift","锤击已锁定，立刻闪出红圈"
+    elseif n=="cross" then
+        return root+V.UP*2.3,"右键","举盾挡住潮环，或朝它闪避"
+    elseif n=="lure" then
+        local at=self.field.at
+        if planarGap(at,p)<2.45 then
+            return at,"","等铁蟹举锤，红圈出现再闪避",self.field.hold
+        end
+        return at,"W","进入金色地闸，引铁蟹落锤"
+    elseif n=="charge" then
+        return root+V.UP*2.24,"右键","冲撞来了，面向铁蟹架盾"
     elseif n=="strike" or n=="follow" then
         return root+V.UP*2.24,"右键",n=="follow" and "还有一击，保持格挡" or "面向铁蟹，举盾接住横扫"
     end
-    return root+V.UP*1.98,"鼠标",self.phase==2 and "留意地上的红圈，准备侧闪" or "面向铁蟹，留意它抬起前肢"
+    local tip=self.phase==2 and "金色地闸能承受重砸" or self.link==2 and "稳住朝向，准备接住冲撞" or
+        "面向铁蟹，留意它的前肢"
+    return root+V.UP*1.98,"鼠标",tip
 end
 return B

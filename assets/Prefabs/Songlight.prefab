@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<node id="2">
+    <attribute name="Is Enabled" value="false" />
+    <attribute name="Name" value="Songlight" />
+    <component type="StaticModel" id="1">
+        <attribute name="Model" value="Model;Models/Songlight.mdl" />
+        <attribute name="Material" value="Material;Materials/Songlight.xml" />
+        <attribute name="Draw Distance" value="670" />
+        <attribute name="Cast Shadows" value="false" />
+        <attribute name="View Mask" value="1" />
+    </component>
+</node>

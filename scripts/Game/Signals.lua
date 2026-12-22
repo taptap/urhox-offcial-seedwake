@@ -33,7 +33,7 @@ function S.new(g,works)
     self.bow:SetTransform(V(0,.84,-.12),Q(0,90,-12))
     self.pole=works:line("ReedWinch","Alloy")
     self.leash=works:line("ReleaseLine","Amber")
-    self.flare=works:line("ReturnedSignal","Gold")
+    self.paths=require("Game.Wakes").new(g,works)
     self.casing=works:stand("KeeperLocker",g.journey.seed.worldPosition+V(1.05,-.78,.35))
     self.casing.enabled=false
     self.clasps={works:line("BrassDoor","Amber"),works:line("BrassDoor","Amber")}
@@ -65,7 +65,7 @@ function S.new(g,works)
     end
     for i,flower in ipairs(g.flowers.flower) do
         local first=i<=2 and 2 or i==3 and 7 or i==4 and 10 or 12
-        local last=i<=2 and 4 or i==3 and 8 or i==4 and 10 or 14
+        local last=i<=2 and 4 or i==3 and 9 or i==4 and 10 or 14
         add("flower"..i,"野花 · "..g.flowers:observation(i)[1],
             flower.worldPosition+V(0,i==3 and 2.6 or 2.12,0),.54,first,last,true)
     end
@@ -85,13 +85,14 @@ function S:reset()
     self:cancel()
     self.bow:SetDeepEnabled(true)
     self.lit,self.armed,self.required,self.optional={},false,0,0
-    self.ignited,self.pulse,self.next,self.chartTime=nil,nil,nil,nil
+    self.ignited,self.next,self.chartTime=nil,nil,nil
+    self.paths:clear()
     self.flight.age=0.
     self.pennant.enabled=false
     for _,line in ipairs(self.clasps) do line.enabled=false end
     self.flight.shots,self.flight.hits=0,0
     for _,a in ipairs(self.lamps) do L.show(a,false) end
-    self.leash.enabled,self.flare.enabled,self.pole.enabled,self.column.enabled=false,false,false,false
+    self.leash.enabled,self.pole.enabled,self.column.enabled=false,false,false
 end
 
 function S:countPair(key)
@@ -114,7 +115,7 @@ function S:target(g)
         if not self.lit.gate1 then return self.byId.gate1 end
         if not self.lit.gate2 then return self.byId.gate2 end
     end
-    if n==9 then
+    if n==8 or n==9 then
         if not self.lit.lens1 then return self.byId.lens1 end
         if not self.lit.lens2 then return self.byId.lens2 end
     end
@@ -165,16 +166,12 @@ function S:show(g)
     local lamp=self.byId.wind.at
     L.span(self.pole,active and self.base,lamp,.077)
     L.span(self.leash,active and not self.lit.wind and lamp,g.herd[1].bone.Saddle.worldPosition,.028)
-    local pulse=self.pulse
-    if pulse then
-        local u=min(1,(t-pulse.start)/.72)
-        L.span(self.flare,pulse.from:Lerp(pulse.to,max(0,u-.45)),pulse.from:Lerp(pulse.to,u),.022)
-        if u>=1 then self.pulse=nil end
-    else self.flare.enabled=false end
     for _,a in ipairs(self.lamps) do
         local id=a.id
         local on=n>=a.first and n<=a.last and self.armed
-        if on and a.rotor then
+        if on and (id=="lens1" or id=="lens2") then
+            on=g.dial.received[1] and g.dial.received[2]
+        elseif on and a.rotor then
             a.at=a.rotor:LocalToWorld(V(1.95,.32,-.88))
             on=q.z<a.at.z+8. and q.z>a.at.z-28
         elseif on and id:sub(1,6)=="memory" then
@@ -233,7 +230,7 @@ function S:receive(g,a)
     if self.lit[id] or not a.visible then return end
     local kind,i=id:match("^(%a+)(%d)$")
     i=tonumber(i)
-    local dest
+    local dest,anchor
     if kind=="valve" then
         if not j:within((g.player:point()-g.pressure.valves[1].center).length,4.25) then
             j:notify("走进主阀刻度圈，再点压力灯",2.4)
@@ -246,9 +243,12 @@ function S:receive(g,a)
         dest=g.pressure.valves[1].center+V.UP*1.18
     elseif kind=="gate" then
         if not g.player.riding then return end
-        dest=g.herd[1].bone[i==1 and "PinnaL" or "PinnaR"].worldPosition
+        anchor=g.herd[1].bone[i==1 and "PinnaL" or "PinnaR"]
+        dest=anchor.worldPosition
+        if self:countPair("gate")==0 then j:notify(i==1 and "左帆已展开，右边还差一束光" or "右帆已展开，左边还差一束光",2.1) end
     elseif id=="wind" then
-        dest=g.herd[1].bone.Saddle.worldPosition
+        anchor=g.herd[1].bone.Saddle
+        dest=anchor.worldPosition
         j:notify("缆绳松开了！帆鹿正朝你走来",2.6)
     elseif kind=="lens" then
         dest=j.seed.worldPosition
@@ -262,6 +262,7 @@ function S:receive(g,a)
     elseif kind=="bell" then
         g.homeward:chime(g,i)
     elseif kind=="pump" then
+        dest=a.rotor.worldPosition
         self.turbo=3.2
         j:notify("泵灯已亮  ·  顺流加速",2.3)
     elseif kind=="flower" then
@@ -272,10 +273,11 @@ function S:receive(g,a)
     elseif id=="home" then
         self.ignited=j.timer
         g.orbit.pitch=min(g.orbit.pitch,4.5)
-        g.network:lead(self.beacon)
+        g.network:lead(self.beacon,self.paths.channel)
+        g.report("VH/CHANNEL first="..g.network.firstLight.." markers="..#g.network.order)
         j.subtitle,j.line="第一盏，第二盏……爸，跟着灯走！",5.2
     end
-    if dest then self.pulse={from=a.at,to=dest,start=self.clock} end
+    if dest then self.paths:send(a,dest,self.clock,anchor) end
     self:mark(g,id)
     self.flight.hits=self.flight.hits+1
     g.fx:flash(a.at,false,4.4,7.8,.4)
@@ -312,6 +314,7 @@ function S:update(g,c,dt)
         and j.gust==0 and p.hold<=0
         and (not p.locked or j.step==15 and self.next~=nil) and not p.jumping
     self.focus=enabled and self:pick(g) or nil
+    self.paths:update(g,self)
     if not enabled then
         self.down,self.drawing,self.chargeTime,self.charge=false,false,0.,0.
         return

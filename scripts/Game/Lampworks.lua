@@ -82,7 +82,7 @@ local function attach(self,host,prop,lit,range)
 end
 function L.new(scene)
     local self=setmetatable({scene=scene,mats={},rim=rim(),spark=spark(),jewel=jewel(),rack=reliquary(),
-        strand=CylinderGeometry(1,1,1,9):ToModel()},L)
+        strand=CylinderGeometry(1,1,1,9):ToModel(),beadModel=OctahedronGeometry(1,1):ToModel()},L)
     for _,key in ipairs({"Gold","Nacre","Chrome","Amber","Alloy","Cerulean","Carbon","Ivory","Zest"}) do
         self.mats[key]=assert(cache:GetResource("Material","Materials/"..key..".xml"))
     end
@@ -113,6 +113,27 @@ end
 function L:charm(name,colour)
     local n=self.scene:CreateChild(name,LOCAL)
     attach(self,n,self.jewel,colour,55)
+    n.enabled=false
+    return n
+end
+
+-- A polished bead takes one draw and emits no dynamic light. Reuse it
+-- for moving pulses, instead of spawning a new particle system each frame.
+function L:flare(name,group)
+    self.flarePrefab=self.flarePrefab or assert(cache:GetResource("XMLFile","Prefabs/Songlight.prefab"))
+    local n=self.scene:InstantiateXML(self.flarePrefab:GetRoot(),V.ZERO,Q.IDENTITY,LOCAL)
+    n.name=name
+    local tone=group==1 and Vector4(3.52,1.51,.24,1.) or
+        group==2 and Vector4(.09,2.58,3.19,1.) or Vector4(2.13,1.88,3.62,1.)
+    n:GetComponent("StaticModel"):SetInstanceShaderParameter("signal_tone",tone)
+    return n
+end
+
+function L:bead(name,finish,range)
+    local n=self.scene:CreateChild(name,LOCAL)
+    local m=n:CreateComponent("StaticModel",LOCAL)
+    m.model,m.material=self.beadModel,assert(self.mats[finish])
+    m.castShadows,m.viewMask,m.drawDistance=false,1,range or 100
     n.enabled=false
     return n
 end
@@ -148,7 +169,7 @@ function L.show(a,visible,eye,t,lit,aimed)
     end
     if not visible then return end
     local d=eye-a.at
-    if d.lengthSquared>.001 then a.node:SetWorldTransform(a.at,Q(V.FORWARD,d:Normalized())) end
+    if d.lengthSquared>.001 then a.node:SetWorldTransform(a.at,Q(V.FORWARD,d:Normalized()),a.size) end
     local wave=.5+.5*sin(t*4.28)
     lit=lit==true
     if a.lit~=lit then

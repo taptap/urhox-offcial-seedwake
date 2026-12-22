@@ -13,6 +13,8 @@ local function get(n,part) return assert(n:GetChild(part,true),part) end
 ---@field stage Node
 ---@field pilot XMLFile
 ---@field light Node[]
+---@field order integer[]|nil
+---@field firstLight integer|nil
 ---@field shafts Node[]
 ---@field scale Vector3[]
 ---@field gears Node[]
@@ -113,10 +115,12 @@ function M:illuminate(t,axis)
         self.signed=true
     end
     local count=math.floor(100*ramp(0.,4.37,t))
+    if self.order and t>=0 then count=max(1,count) end
     if count~=self.count then
         for i=min(count,self.count)+1,max(count,self.count) do
-            self.light[i].enabled=i<=count
-            self.shafts[i].enabled=i<=count
+            local id=self.order and self.order[i] or i
+            self.light[id].enabled=i<=count
+            self.shafts[id].enabled=i<=count
         end
         self.count=count
     end
@@ -135,12 +139,13 @@ function M:illuminate(t,axis)
         self.trails:SetShaderParameter("response",Variant(0.))
         for i=1,count do
             local u=ramp(i-1,i+9,t>4.37 and count+9 or count)
-            local s=self.scale[i]
+            local id=self.order and self.order[i] or i
+            local s=self.scale[id]
             -- The outer lighthouses sweep in banks; the channel markers stay upright.
-            local sweep=i%4==0 and 0. or ramp(1.4,5.3,t-i*.023)
+            local sweep=(id%4==0 or self.order and i<=3) and 0. or ramp(1.4,5.3,t-i*.023)
             local yaw=i*137.51+t*(i%2==0 and 13. or -9.)
-            self.shafts[i].rotation=Q(yaw,V.UP)*Q((31+6*(i%5))*sweep,V.FORWARD)
-            self.shafts[i].scale=V(s.x*(1.+sweep),s.y*(.074+u*.926),s.z*(1.+sweep))
+            self.shafts[id].rotation=Q(yaw,V.UP)*Q((31+6*(i%5))*sweep,V.FORWARD)
+            self.shafts[id].scale=V(s.x*(1.+sweep),s.y*(.074+u*.926),s.z*(1.+sweep))
         end
     else self.primary.enabled=false end
 end
@@ -167,19 +172,29 @@ function M:answer(t,passage)
     end
 end
 
--- Ignite the actual marker hit by the player's last arrow first.
-function M:lead(index)
-    local old=self.firstLight or 1
-    if old==index then return end
-    for _,set in ipairs({self.light,self.shafts,self.scale}) do
-        set[old],set[1]=set[1],set[old]
-        set[1],set[index]=set[index],set[1]
+-- Carry light around the breakwater, then send a wave from the safe
+-- channel into the islands. Never permute the scene or its animated shafts.
+function M:lead(index,channel)
+    local order,delay={},{}
+    for i,n in ipairs(self.light) do
+        local p=n.worldPosition
+        local nearest,along=math.huge,0.
+        for k,sample in ipairs(channel) do
+            local distance=(p.x-sample.x)^2+(p.z-sample.z)^2
+            if distance<nearest then nearest,along=distance,(k-1)/(#channel-1) end
+        end
+        order[i]=i
+        delay[i]=i==index and -1. or math.sqrt(nearest)+along*14.
     end
-    self.firstLight=index
+    table.sort(order,function(i,k)
+        if delay[i]==delay[k] then return i<k end
+        return delay[i]<delay[k]
+    end)
+    self.order,self.firstLight=order,order[1]
 end
 function M:reset()
     self:illuminate(-1,V(.085,.257,1.))
-    self:lead(1)
+    self.order,self.firstLight=nil,nil
     self.signed=false
     self:elevate(0)
     self:turn(0.,0.)

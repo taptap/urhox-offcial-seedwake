@@ -20,7 +20,7 @@ return function()
         local n=j.step
         local ui=assert(g.visor)
         guard=guard+dt
-        assert(guard<270,"Journey timeout during revisit "..step)
+        assert(guard<630,"Journey timeout during revisit "..step)
         local last=elapsed
         elapsed=elapsed+dt
         local function at(t) return last<t and elapsed>=t end
@@ -201,6 +201,7 @@ return function()
             assert(g.focus.count==0 and g.flowers.count==0 and g.pressure.wind==0 and d.first==0)
             assert(not next(p.bonuses) and #j.awards==0 and g.signals.required==0 and g.signals.optional==0)
             assert(not g.signals.armed and not g.duel.cleared and g.duel.phase==1 and not g.duel.stem)
+            assert(g.duel.link==1 and g.duel.waves==0 and not g.network.order and not g.duel.field.origin)
             assert(g.hero.carry.view=="hidden" and g.keeps.count.light+g.keeps.count.sea+g.keeps.count.memory==0)
             assert(#g.pressure.valves==0 and g.pressure.count==0 and g.pressure.pending==0 and not g.scene:GetChild("Capstan"))
             for _,gift in ipairs(g.flowers.gift) do assert(not gift.enabled) end

@@ -307,8 +307,13 @@ local function strider(a,dt,hit)
     local port=wind*pulse(u,.32,.75)
     local starboard=wind*pulse(u-.21,.42,.79)
     local weathercock=(1.-s)*(1.-max(fold,listen,wind))*(.92+.08*cos(t*1.45))
-    b.PinnaL.rotation=Q(dip+12*port+18*weathercock,-sweep+21*port+9*weathercock,trim+6*a.bloom+8*port)
-    b.PinnaR.rotation=Q(dip+12*starboard-6*weathercock,sweep-21*starboard,trim-6*a.bloom-8*starboard)
+    -- Each released sheet catches wind before the combined launch stroke.
+    -- Other views (including the field journal) have no gate tension.
+    local left,right=a.portSheet or 0.,a.starboardSheet or 0.
+    b.PinnaL.rotation=Q(dip+12*port+18*weathercock+13*left,
+        -sweep+21*port+9*weathercock+26*left,trim+6*a.bloom+8*port-7*left)
+    b.PinnaR.rotation=Q(dip+12*starboard-6*weathercock+13*right,
+        sweep-21*starboard-26*right,trim-6*a.bloom-8*starboard+7*right)
     b.Tail.rotation=Q(10*pace+5*sin(t*.87)+14*listen+18*brace-14*reach,14*sin(t*1.5)-a.lean*24,-trim)
     for j,leg in ipairs(a.spec.legs) do step(a,j,leg,s,pace,stride,dt) end
 end

@@ -24,7 +24,7 @@ local hints={
 local controls={
     {"W A S D","移动，鼠标转向"},{"V","按住慢走"},{"C","蹲下或起身"},{"Shift","按住冲刺，跑动中点按滑铲"},
     {"空格","跳跃，水中按住上浮"},{"Shift","水中按住下潜"},
-    {"E","上鞍、嵌芯，终章可回应"},{"F / Q","探灯唤花 / 追踪野花"},{"左键","射箭、挥剑或反击"},
+    {"E","上鞍、嵌芯，终章可回应"},{"F / Q","探灯唤花 / 手记追踪"},{"左键","松弦射箭、挥剑或反击"},
     {"右键","瞄准、写生或举盾"},{"Shift","战斗中配合方向键闪避"},{"R","返回最近的落脚点"}
 }
 local function achievements(v,g)
@@ -65,7 +65,9 @@ local function instructions(v,g)
     P.fade(v,26,597,702,1,P.gold,143,0)
     P.envelope(v,39,636,25,P.gold,false)
     P.label(v,74,636,"海底的信会自动收好。开主阀后，退到圈外。"..tip,18,P.paper)
-    P.label(v,74,669,"西舷举盾站稳，东舷断索踏灯。潜泳时松手停一拍，让鱼群送你一程。",18,P.gold)
+    local extra=g.duel.active and "右键挡潮，松开再挥剑。站进金色地闸引锤，红圈出现后闪避。" or
+        "拾光册按 Q 跟随音符或追踪附近收藏。游戏中按 Q 可回到主线。"
+    P.label(v,74,669,extra,18,P.gold)
     achievements(v,g)
 end
 
@@ -135,16 +137,22 @@ function M.open(s,panel)
     local strips={}
     ---@type Widget
     local bookmark
+    local patrol
     local function letters()
         local total=0
         for i=1,3 do if g.dial.received[i] then total=total+1 end end
         return total
     end
     local function canPin()
-        return tab==1 and not g.player.riding and g.flowers:available(memory[1],g.journey.step)
+        return tab==1 and not g.player.riding and not g.duel.active and g.flowers:available(memory[1],g.journey.step)
     end
     local function track()
+        if tab==4 then
+            if g.song:select(g,memory[4]) then s:panels(false,false) end
+            return
+        end
         if not canPin() then return end
+        g.song:release()
         local f=g.flowers
         local stop=f.track and f.index==memory[1]
         f.pin,f.track=stop and 0 or memory[1],not stop
@@ -157,13 +165,19 @@ function M.open(s,panel)
     end
     ---@param idx integer
     local function selectPage(idx,entering)
-        local wrap=(idx-1)%(tab==1 and 5 or tab==4 and 4 or 3)+1
+        local wrap=(idx-1)%((tab==1 or tab==4) and 5 or 3)+1
         if wrap==current() and not entering then return end
         turned=s.clock
         direction=idx<current() and -1 or 1
         if not entering and g.sound then g.sound:emit("ripple",nil,.092,1.1+.06*wrap) end
         memory[tab]=wrap
         bookmark:SetVisible(canPin())
+        local here
+        if tab==4 then
+            if wrap==5 then here=g.song:zone(g)
+            else here=g.song:nearest(g,wrap) end
+        end
+        patrol:SetVisible(not not here)
         for _,page in ipairs(pages) do page:SetVisible(tab<3) end
         for _,button in ipairs(strips) do button:SetVisible(tab==4) end
     end
@@ -181,7 +195,12 @@ function M.open(s,panel)
         local recent=g.journey.visible>0 and g.journey.plate
         if g.flowers.track and g.flowers.index~=0 then memory[1]=g.flowers.index
         elseif recent then memory[1]=recent end
-        flip(not recent and not g.flowers.track and g.journey.step>=7 and count>0 and 2 or 1)
+        if g.song.current or g.song.pin then
+            memory[4]=g.song.current and 5 or g.song.pin.page
+            flip(4)
+        else
+            flip(not recent and not g.flowers.track and g.journey.step>=7 and count>0 and 2 or 1)
+        end
     end
     local function background(v,w,h)
         local i=current()
@@ -244,9 +263,11 @@ function M.open(s,panel)
             P.label(v,x+46,y,note,17,saved and ink or P.mist,P.left,255*k,1.1)
         end
     end)
-    for i=1,4 do
-        strips[i]=C.key(panel,"collection-"..i,57+(i-1)*287,621,263,54,"tab",Chronicle.name(i),
+    for i=1,5 do
+        strips[i]=C.key(panel,"collection-"..i,24+(i-1)*240,621,226,54,"tab",Chronicle.name(i),
             function() selectPage(i) end,function() return current()==i end)
+    end
+    for i=1,4 do
         C.key(panel,"index-"..i,222+(i-1)*163,4,142,72,"section",function()
             if i==4 then return "拾光册" end
             if i==3 then return "操作指南" end
@@ -290,6 +311,15 @@ function M.open(s,panel)
     end
     bookmark=C.key(panel,"guide",25,466,240,56,"track",function()
         return g.flowers.track and g.flowers.index==memory[1] and "返回主线" or "追踪这朵花"
+    end,track)
+    patrol=C.key(panel,"pin-patrol",794,130,251,56,"track",function()
+        local song=g.song
+        if memory[4]==5 then
+            if song.current then return "返回主线" end
+            local z=song:zone(g)
+            return z and song.progress[z]==9 and "再奏一曲" or "跟随音符"
+        end
+        return song.pin and song.pin.page==memory[4] and "取消追踪" or "追踪附近"
     end,track)
     return {enter=reset,background=background,update=function(c)
         if c.botany then track() return end

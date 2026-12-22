@@ -21,8 +21,11 @@ end
 ---@field intro boolean
 ---@field start number|nil
 ---@field progress number
+---@field crossing number|nil
 ---@field called boolean
 ---@field filming boolean
+---@field steer boolean|nil
+---@field overChannel boolean|nil
 ---@field line string
 local H={}
 H.__index=H
@@ -44,6 +47,8 @@ function H:reset()
     self.sea:reset()
     self.intro,self.filming,self.start,self.count=true,false,nil,1
     self.called=false
+    self.steer,self.overChannel=false,false
+    self.crossing=0.
     for i,pair in ipairs(self.markers) do
         self.lit[i]=false
         self.boats[i+1]:SetDeepEnabled(false)
@@ -77,6 +82,17 @@ function H:light(g)
     end
 end
 
+-- The submerged chart, the beacons and the hulls share one surveyed turn.
+local function lane(start,distance)
+    local x=start.x-distance
+    local u=min(1.,max(0.,(55.-x)/26.))
+    return V(x,0.,start.z+.14*distance+21.*ramp(u)),V(-1.,0.,.14+21.*6.*u*(1.-u)/26.)
+end
+
+function H:channel(fraction)
+    return lane(self.moorings[1],10.+54.*fraction)
+end
+
 ---@param g ArkSession
 function H:sail(g)
     local j,ocean=g.journey,g.weather.ocean
@@ -93,6 +109,7 @@ function H:sail(g)
             if g.signals.ignited then crossing=ramp(g.network.network/23.) end
         else crossing=ramp((g.network.network+5.)/28.) end
     end
+    self.crossing=crossing
     local points={}
     for i=1,self.count do
         -- Pass between the lights at x=58 and x=23, then turn west again.
@@ -100,10 +117,7 @@ function H:sail(g)
         -- Extra clearance for the flared bow and wing tips. Keep
         -- the same channel curve, marker times and relative tender spacing.
         local distance=approach+(54.-2.8*(i-1))*crossing-(i==1 and 0. or 6.)
-        local x=self.moorings[i].x-distance
-        local u=min(1.,max(0.,(55.-x)/26.))
-        local center=V(x,0.,self.moorings[i].z+.14*distance+21.*ramp(u))
-        local tangent=V(-1.,0.,.14+21.*6.*u*(1.-u)/26.)
+        local center,tangent=lane(self.moorings[i],distance)
         local bow=tangent:Normalized()*(5.7*self.boats[i].scale.x)
         points[2*i-1],points[2*i]=center-bow,center+bow
     end
@@ -127,16 +141,19 @@ end
 ---@param g ArkSession
 function H:update(g)
     local j=g.journey
-    if j.step==4 then self:light(g) end
+    if j.step==4 or j.step==5 and j.gust==0. then self:light(g) end
     if j.step<=7 or j.up then self:sail(g)
     elseif self.sea.last then self.sea:reset() end
-    self.filming=false
+    self.filming,self.overChannel=false,false
     if self.intro and j.step==1 and j.timer<opening then
         self.filming=true
         j.idle=0.
         self.line=j.timer<3.34 and "那面红帆……爸还在等灯。" or "妈，灯塔怎么暗了？"
     elseif j.step==16 then
-        if not self.start and j.timer>=(j.reply and max(7.2,j.reply+flashes) or 9.) then
+        -- If the player signals before (or during) the arrival shot, let
+        -- the last earned figure unfold before returning to the boats.
+        local window=j.reply and g.song and max(flashes,g.song:replyLength()) or flashes
+        if not self.start and j.timer>=(j.reply and max(7.2,j.reply+window) or 9.) then
             self.start=j.timer
             g.report("VH/HOME vessels="..self.count.." reply="..tostring(j.reply~=nil))
         end
@@ -144,7 +161,7 @@ function H:update(g)
             local t=j.timer-self.start
             -- Keep a late player signal visible without replaying the arrival.
             local late=j.reply and j.reply-self.start
-            if late and late>=0 and late<arrival then t=t-flashes end
+            if late and late>=0 and late<arrival then t=t-window end
             if t>=duration then return end
             if t>=arrival then self.called=true end
             if late and late>=0 and (late>=arrival or t<late) then return end
@@ -156,6 +173,28 @@ function H:update(g)
             else self.line="红帆绕过断桥了。" end
         end
     end
+end
+
+-- Follow the transmission from the struck buoy across the route drawn in
+-- the submerged cabinet. This shot is entirely in the current sea, lit
+-- by the live beacons. Steering returns immediately to the tower camera.
+function H:followSignal(g)
+    local t=g.network.network
+    self.overChannel=false
+    if not g.signals.ignited or self.steer or t<.62 or t>=5.74 then return end
+    local cam=g.orbit
+    local u=ramp((t-.62)/5.12)
+    local sweep=ramp((t-1.)/4.43)
+    local at=self:channel(.09+.74*sweep)
+    local eye=V(84.-31.*u,22.+88.*sweep,-144.-59.*u)
+    local focus=at:Lerp(V(-5.,13.,9.),sweep*.69)+V.UP*(4.+7.*sweep)
+    local camera=cam.camera
+    camera.node.position=eye
+    camera.node:LookAt(focus)
+    camera.fov=43.+20.*u
+    cam.focus.position=focus
+    cam.lens.focalRange=258.
+    self.overChannel=true
 end
 
 ---@param g ArkSession

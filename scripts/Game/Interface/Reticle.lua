@@ -69,6 +69,7 @@ local function destination(g)
     elseif j.step==7 then
         if j.progress then return g.dial.lift>0 and "托起来信" or "停稳借泡" end
         return g.dial.channels[g.dial.selected]
+    elseif j.step==10 and g.duel.melee and not g.duel.stem then return "举伞挡流"
     elseif j.step==10 and j.progress then return j.progress==1 and "划水借力" or "鱼群蓄力"
     elseif j.step==10 and j.point.z>80 then return "海蚀洞"
     elseif j.step==11 and j.point.y>0 then return j.progress and "借流上浮" or "上岸处"
@@ -181,6 +182,10 @@ function R.draw(v,g,w,h)
     if g.arrival then
         nvgSave(v)
         nvgGlobalAlpha(v,P.ease((g.arrival.reveal-.51)/.2))
+    end
+    if g.song.current or g.song.pin then
+        if g.arrival then nvgRestore(v) end
+        return
     end
     herb(v,g,w,h)
     if not g.duel.active and not g.signals.drawing and not g.signals.focus and

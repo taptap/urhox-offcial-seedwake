@@ -16,7 +16,7 @@ local journal={
 }
 local function active(i,n)
     if i<3 then return n<=4 end
-    if i==3 then return n==7 or n==8 end
+    if i==3 then return n>=7 and n<=9 end
     if i==4 then return n==10 end
     return n==13 or n==14
 end
@@ -42,6 +42,7 @@ end
 ---@field dist number
 ---@field name string
 ---@field track boolean
+---@field furnaceOpen boolean
 ---@field pin integer
 ---@field close boolean
 ---@field aquatic boolean
@@ -78,11 +79,13 @@ function H:observation(i)
 end
 
 function H:available(i,step)
+    if i==5 and step==12 then return self.furnaceOpen and not self.saved[i] or false end
     return not self.saved[i] and active(i,step)
 end
 
 function H:clear()
     self.pin=0
+    self.furnaceOpen=false
     self.bloom=0.
     for _,seed in ipairs(self.seeds) do seed.enabled=false end
     self.count,self.index,self.track,self.ready,self.close,self.aquatic=0,0,false,false,false,false
@@ -157,6 +160,7 @@ end
 function H:attend(g,c,dt)
     local j,p,w=g.journey,g.player,g.weather
     local q=p:point()+V.UP*.94
+    self.furnaceOpen=j.step==12 and g.pressure.count==3 and not g.duel.active
     local pick,best=0,1e6
     if self.pin~=0 and (not self:available(self.pin,j.step) or p.riding) then self.pin,self.track=0,false end
     if c.botany and not j.up then

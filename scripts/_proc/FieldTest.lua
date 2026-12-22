@@ -47,7 +47,7 @@ end
 function F:shoot(g,c,dt)
     local target=g.signals:target(g)
     if not target then return end
-    self.archer=self.archer or require("_proc.JourneyTest").new("express",self.report)
+    self.archer=self.archer or require("_proc.JourneyTest").new("express",self.report,require("Game.Options").proof)
     self.archer:shoot(g,c,dt,target,0)
 end
 
@@ -121,6 +121,45 @@ function F:read(g,dt)
             self.report("VH/BRIDGE finished=true")
             g.exiting=true
         end
+    elseif name=="brakes" then
+        -- Restore only the entrance to the foundry. Drive the normal
+        -- pressure controls, all nine actions and the complete departure.
+        local opts=require "Game.Options"
+        local j,d=g.journey,g.duel
+        assert(t<187.,"Keeper could not reach the next pad")
+        if self:cross(0.) then
+            local east=opts.order=="east"
+            g.dial.first=east and 2 or 1
+            g.dial.received[1],g.dial.received[2]=true,true
+            enter(g,12)
+            self.encounter=require("_proc.JourneyTest").new(east and "express" or "tour",self.report,opts.proof)
+            self.closest,self.samples=math.huge,0
+            c.reset=true
+        elseif j.step==12 then
+            if d.active and d.mode=="cross" and d.phase==2 and d.link==2 then
+                local r=g.herd[3].node.worldPosition
+                local gap=math.sqrt((r.x-q.x)^2+(r.z-q.z)^2)
+                if d.time>.25 then
+                    self.closest=math.min(self.closest,gap)
+                    self.samples=self.samples+1
+                end
+                if d.time>.14 then self.encounter:proof(930+math.floor(d.time*5.)) end
+            end
+            return self.encounter:read(g,dt)
+        elseif j.step==13 then
+            if j.timer<1.71 then
+                if self.encounter.reader then
+                    self.encounter.clock=self.encounter.clock+dt
+                    self.encounter:record(g)
+                end
+            else
+                assert(d.cleared and d.waves==8 and g.pressure.count==3 and g.herd[3].damage==0)
+                assert(self.samples>0 and self.closest>4.02,"Keeper crossed the player")
+                self.report(("VH/CLEARANCE first=%d gap=%.3f samples=%d hp=%.0f"):format(
+                    g.dial.first,self.closest,self.samples,g.hp))
+                g.exiting=true
+            end
+        end
     elseif name=="clash" or name=="echoreset" then
         local pump=g.pressure
         assert(t<18,"Pressure test stalled: "..name)
@@ -154,7 +193,14 @@ function F:read(g,dt)
         end
     elseif name=="echo" or name=="uplink" then
         local j=g.journey
+        local signal=require("Game.Options").score
         if self:cross(.175) then
+            -- The local shot can start with a trained crew. Use -vh-melody
+            -- on the tour for validation through real pickups and controls.
+            if signal then
+                assert(signal=="early" or signal=="during")
+                g.song.progress,g.song.completed={9,9,9},3
+            end
             j.coreReady=name=="uplink"
             enter(g,j.coreReady and 14 or 13)
             c.reset=true
@@ -164,7 +210,55 @@ function F:read(g,dt)
             turn(g,c,j.lift,dt)
         elseif j.step==15 and j.timer>13.5 then
             self:shoot(g,c,dt)
+            if g.homeward.overChannel then
+                local age=g.network.network
+                if age>.92 then self.archer:proof(810) end
+                if age>1.89 then self.archer:proof(813) end
+                if age>2.74 then self.archer:proof(811) end
+                if age>3.7 then self.archer:proof(814) end
+                if age>4.63 then self.archer:proof(812) end
+                if age>5.54 then self.archer:proof(815) end
+            end
         elseif j.step==16 and j.timer>3.4 then
+            local h=g.homeward
+            if signal and not j.reply then
+                assert(t<41.,"Fleet cue missing")
+                if signal=="early" and j.timer>6.25 or signal=="during" and h.filming and j.timer>10.4 then
+                    c.use=true
+                end
+                return c
+            end
+            if signal then
+                local elapsed=j.timer-j.reply
+                if elapsed<g.song:replyLength() then
+                    assert(not h.filming,"The fleet cut a light drawing short")
+                    if elapsed>1.12 then self.archer:proof(896) end
+                    if elapsed>2.02 then self.archer:proof(897) end
+                    if elapsed>2.84 then self.archer:proof(899) end
+                    if elapsed>3.52 then self.archer:proof(898) end
+                    if elapsed>4.9 then self.archer:proof(900) end
+                    if elapsed>2.83 and elapsed<3.42 then
+                        for _,row in ipairs(g.song.ribbons) do
+                            for _,node in ipairs(row) do
+                                assert(node.enabled)
+                                local xy=g.orbit.camera:WorldToScreenPoint(node.worldPosition)
+                                assert(xy.x>.01 and xy.x<.99 and xy.y>.01 and xy.y<.99,"Figure left the view")
+                            end
+                        end
+                        self.allVisible=true
+                    end
+                end
+                if h.filming and elapsed>g.song:replyLength() then self.shipBack=true end
+                if not h.called or h.filming then
+                    assert(t<54.,"Fleet did not return")
+                    return c
+                end
+                assert(self.allVisible and self.shipBack)
+                for _,row in ipairs(g.song.ribbons) do
+                    for _,node in ipairs(row) do assert(not node.enabled) end
+                end
+                self.report("VH/TOWER score="..signal.." allVisible=true shipBack=true")
+            end
             assert(g.signals.lit.home and j.coreReady and g.network.count==100)
             self.report("VH/TOWER "..name.." beacons=100")
             g.exiting=true
@@ -258,12 +352,6 @@ function F:read(g,dt)
             self.report("VH/PURSUIT hp="..g.hp)
             g.exiting=true
         end
-    elseif name=="uplink" then
-        if self:cross(.102) then
-            g.journey.coreReady=true
-            g.journey:stage(g,14)
-        end
-        c.use=self:cross(.683)
     elseif name=="resonate" or name=="unplug" then
         if self:cross(.141) then g.journey:stage(g,7) end
         c.use=self:cross(.533) or (name=="unplug" and self:cross(2.738))

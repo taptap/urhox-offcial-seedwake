@@ -155,7 +155,7 @@ local function vitality(v,g,w,h)
             P.band(v,x+26,y+33,194*hp/100,2,c,241)
         end
     end
-    if not p.aiming and (j.detour or j.idle>6 or j.step==1) then
+    if not p.aiming and not (g.song.pin or g.song.current) and (j.detour or j.idle>6 or j.step==1) then
         local pinned=j.detour
         local key,word=pinned and "Q" or "Esc",pinned and "返回主线" or "手记"
         local x,y=w-(pinned and 170 or 153),h-51
@@ -250,10 +250,12 @@ local function dialogue(v,g,w,h)
         P.print(v,"WakeTitle.png",135,53,263,59)
         P.label(v,53,146,Book.wordmark,14,P.gold,P.left,255,5,true)
         local arrival=g.homeward.called and ("    ·    "..g.homeward.count.." 艘船归港") or ""
-        P.label(v,52,183,"航道重开    /    "..g.network.count.." 座灯塔已点亮"..arrival,19,P.foam,P.left,255,1.1)
+        P.label(v,52,183,"航道重开    /    "..g.network.count.." 座灯塔已点亮",19,P.foam,P.left,255,1.1)
         if g.dial.passage~="" then
             watermark(v,g.dial.passage,72,224,39,P.gold)
-            P.label(v,102,224,g.dial.passage,17,P.sand,P.left,250,1.4)
+            P.label(v,102,224,g.dial.passage..arrival,17,P.sand,P.left,250,1.4)
+        elseif g.homeward.called then
+            P.label(v,52,224,g.homeward.count.." 艘船归港",17,P.sand,P.left,250,1.4)
         end
         nvgRestore(v)
         if j.line<=0 then
@@ -301,7 +303,7 @@ function Pane:Render(v)
             P.fade(v,0,h-135,w,135,P.ink,0,133,true)
             local j=g.journey
             if not j.up and g.hp>0 and g.player.active and not (j.step==14 and g.player.hold>0) then
-                if not g.duel.active then objective(v,g,w) end
+                if not (g.duel.active or g.song.current or g.song.pin) then objective(v,g,w) end
                 vitality(v,g,w,h)
                 R.draw(v,g,w,h)
             end
