@@ -272,7 +272,11 @@ function M.step(d,g,c,dt)
     if rawFire and (rolling or incap) then s.mouseGuard=true end
     if not rawFire then s.mouseGuard=false end
     if s.mouseGuard then c.fire=false end
-    if s.lastSlot~=nil and s.lastSlot~=d.slot then s.pendingAttack=0. end
+    -- The roll buffers a follow-up only for the current drawn sword.
+    -- Holstering it keeps the slot, but must not bank a slash for a later guard.
+    if not d.melee or disabled or (s.lastSlot~=nil and s.lastSlot~=d.slot) then
+        s.pendingAttack=0.
+    end
     s.lastSlot=d.slot
     if rolling and not rawPress then s.pendingAttack=max(0.,s.pendingAttack-dt) end
 

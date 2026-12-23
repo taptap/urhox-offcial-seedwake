@@ -497,15 +497,29 @@ local function carry(self,g,c,dt)
         self.report(("VH/REST slash contact=%.3f"):format(t-self.slashAt))
         self.archer:proof(2711)
     end
-    if self:cross(19.64) then assert(self.cuts==1) c.weapon=0 end
-    if snap(20.72,2712,2,true) then self.guardAt=t end
+    -- Cancel a buffered roll follow-up with X. Reopening the shield below
+    -- must never spend that click as a second cut or a counter.
+    if self:cross(19.06) then c.x,c.burst=1.,true end
+    if self.rollTap and not self.rollAway then
+        assert(d.combatMove.pendingAttack>0., "Missing roll follow-up before holstering")
+        self.rollAway,c.weapon=true,0
+    elseif p.roll and p.roll.age>=.45 and not self.rollTap then
+        self.rollTap,c.press=true,true
+    end
+    if snap(20.72,2712,2,true) then
+        assert(self.rollAway and self.cuts==1 and d.combatMove.pendingAttack==0.)
+        self.guardAt=t
+    end
     if t>=20.72 and t<26.66 then c.aim=true end
     if self.guardAt and kit.blocking then
         assert(d.guardLive and d.guarding==0., "The draw consumed the parry window")
         self.report(("VH/REST guard active=%.3f live=%.3f"):format(t-self.guardAt,d.guarding))
         self.guardAt=nil
     end
-    if snap(21.95,2713,2,false) then assert(kit.blocking and d.guarding>.34) end
+    if snap(21.95,2713,2,false) then
+        assert(kit.blocking and d.guarding>.34 and self.cuts==1)
+        self.report("VH/REST rollFollowUpCancelled=true guard=true extraCuts=0")
+    end
     if snap(26.38,2714,2,false) then assert(kit.blocking) c.weapon=0 end
     if snap(27.61,2715,2,true) then c.reset=true end
     if snap(28.16,2716,2,true) then c.weapon=0 end

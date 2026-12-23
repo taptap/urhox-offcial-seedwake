@@ -223,7 +223,7 @@ local function selectSlot(d,g,c,dt,suggest)
     if toggle or changed and d.choice then
         d.waitLeft,d.waitRight=c.fire or c.press,c.aim
         b:lower()
-        gear.buffer,gear.motion.queue=0.,false
+        gear.buffer,gear.motion.queue,gear.plungeQueued=0.,false,nil
     end
     if d.waitLeft then
         d.waitLeft=c.fire or c.press
