@@ -166,7 +166,14 @@ function T:combatProofs(g)
     local now=g.age or 0.
     local bowN,swordN,brokenN=d.bowHits or 0,d.swordHits or 0,d.broken or 0
     if bowN>(self.lastBowN or 0) then self.lastBowN=bowN self:queueProof(g,953,.085) end
-    if swordN>(self.lastSwordN or 0) then self.lastSwordN=swordN self:queueProof(g,954,.085) end
+    if swordN>(self.lastSwordN or 0) then
+        self.lastSwordN=swordN
+        self:queueProof(g,954,.085)
+        if g.hero.carry.motion.lastStrike=="Rush" then
+            self.counterHit=true
+            self:queueProof(g,980,.035)
+        end
+    end
     if brokenN>(self.lastBrokenN or 0) then
         local prev=self.lastBrokenN or 0
         self.lastBrokenN=brokenN

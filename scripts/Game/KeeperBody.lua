@@ -602,86 +602,57 @@ function B.constrainCrabMove(watch,last,nextLoc,heading,y,player,dt)
     return chosen
 end
 
-function B.melee(g)
-    local a=crab(g)
-    local p=g.player
-    if not a or not p or not p.active or p.submerged or p.riding then return nil end
-    local gear=g.hero and g.hero.carry
-    local handle=gear and gear.weapon and gear.weapon.handle
+-- Only the blade between guard and tip can land a cut. Sweep the last two
+-- posed edges, never a ray from the player's chest to a nearby shell.
+local EDGE_RADIUS=.085
+function B.melee(g,previous)
+    local a,p=crab(g),g.player
+    local gear=g.hero.carry
+    local handle=gear.weapon and gear.weapon.handle
+    if not a or not handle or not p.active or p.submerged or p.riding then return nil end
+    local m=gear.motion
+    local edge={base=handle:LocalToWorld(V(0,0,Rig.collar)),tip=handle:LocalToWorld(V(0,0,Rig.tip)),
+        name=m.name,age=m.age,clock=g.age}
+    if not gear.cut then return edge end
     local feet=p:point()
-    local fwd=Q(g.orbit.yaw,V.UP)*V.FORWARD
-    local fwdXZ=normXZ(fwd.x,fwd.z)
-    local bladeTip,bladeMid
-    if handle then
-        bladeTip=handle:LocalToWorld(V(0,0,Rig.point))
-        bladeMid=handle:LocalToWorld(V(0,0,Rig.tip))
-    else
-        bladeTip=feet+fwdXZ*1.6+V(0,1.15,0)
-        bladeMid=feet+fwdXZ*1.0+V(0,1.05,0)
-    end
-    local o=feet+V(0,1.16,0)
+    local origin=feet+V(0,1.16,0)
+    local forward=Q(g.orbit.yaw,V.UP)*V.FORWARD
     local shapes=shapesOf(a)
-    local _,sa,sb,sr=capsuleFor(p)
-    local minBoxGap=math.huge
-    for i=1,#shapes do
-        local bg=obbCapsule(shapes[i],sa,sb,sr)
-        if bg<minBoxGap then minBoxGap=bg end
-    end
-    if minBoxGap>2.02 then return nil end
-    local cands={}
-
-    local function consider(point,normal,penalty)
-        if not point or not normal then return end
+    local function visible(point)
         local dx,dz=point.x-feet.x,point.z-feet.z
         local h=math.sqrt(dx*dx+dz*dz)
-        if h-CAP_R>2.04 then return end
-        local ry=point.y-feet.y
-        if ry<-.2 or ry>2.35 then return end
-        local dir=h>.001 and V(dx/h,0,dz/h) or fwdXZ
-        if h>=.38 and dir:DotProduct(fwdXZ)<.24 then return end -- back swings miss
-        if wallBetween(g,o,point,.14) then return end
-        local n=towardViewer(normal,o-point)
-        local score=(point-bladeTip).length+.32*(point-bladeMid).length+(penalty or 0)
-        cands[#cands+1]={p=point,n=n,score=score}
+        return (h<.38 or normXZ(dx,dz):DotProduct(forward)>=.24)
+            and not wallBetween(g,origin,point,.14)
     end
-
-    -- Probe from the striker's chest through shell points near blade and body.
-    for i=1,#shapes do
-        local sh=shapes[i]
-        local pNear=obbPoint(sh,feet+V(0,1.05,0))
-        local pBlade=obbPoint(sh,bladeTip)
-        local probes={pNear,pBlade,(pNear+pBlade)*.5}
-        for j,pr in ipairs(probes) do
-            local d=pr-o
-            local len=d.length
-            if len>.05 and len<6.5 then
-                local dir=d*(1/len)
-                local reach=min(7.,len+1.6)
-                local hit=Machine.pick(g.scene,Ray(o,dir),reach)
-                if hit and hit.node==a.node then
-                    consider(hit.position,hit.normal,0.)
-                end
-                local t,bn,bp=rayBox(sh,o,dir,reach)
-                if t and bp then
-                    consider(bp,bn,.12+(j==2 and .03 or 0))
-                end
-            end
+    local function touch(base,tip)
+        local axis=tip-base
+        local len=axis.length
+        if len<.001 then return end
+        local dir=axis*(1/len)
+        local hit=Machine.pick(g.scene,Ray(base,dir),len)
+        if hit and hit.node==a.node and visible(hit.position) then return hit.position,hit.normal end
+        local t,normal,point=rayShapes(shapes,base,dir,len)
+        if t and visible(point) then return point,normal end
+        for _,sh in ipairs(shapes) do
+            local gap,n,pt,inside=obbCapsule(sh,base,tip,EDGE_RADIUS)
+            if not inside and gap<=0. and visible(pt) then return pt,n end
         end
     end
-
-    if #cands==0 then
-        for i=1,#shapes do
-            local sh=shapes[i]
-            for _,ref in ipairs({bladeTip,bladeMid}) do
-                local sp,sn=obbPoint(sh,ref)
-                consider(sp,sn,.3)
-            end
-        end
+    local steps=1
+    if previous and previous.name==edge.name and previous.age<edge.age and edge.clock-previous.clock<=.12 then
+        local travel=max((edge.tip-previous.tip).length,(edge.base-previous.base).length)
+        steps=min(12,math.ceil(travel/.10))
+        steps=max(1,steps)
     end
-    if #cands==0 then return nil end
-    local best=cands[1]
-    for i=2,#cands do if cands[i].score<best.score then best=cands[i] end end
-    return best.p,best.n
+    for i=1,steps do
+        local base,tip=edge.base,edge.tip
+        if i<steps then
+            base=previous.base:Lerp(base,i/steps)
+            tip=previous.tip:Lerp(tip,i/steps)
+        end
+        local point,normal=touch(base,tip)
+        if point then return nil,point,towardViewer(normal,origin-point) end
+    end
 end
 
 -- Bow landing point on release. Uses exact skinned-mesh hits first and the

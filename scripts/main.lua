@@ -160,7 +160,10 @@ end
 
 function ConformRig()
     hero_:ik(weather_)
-    if game_ then hero_.carry:pose() end
+    if game_ then
+        hero_.carry:pose()
+        game_.duel:blade(game_)
+    end
     if weather_.prism then hero_:occlusion(weather_.prism) end
     if frames==105 or frames==143 or (opt.pose and frames>0 and frames%120==0) then report(hero_:check()) end
 end

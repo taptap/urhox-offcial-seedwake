@@ -64,6 +64,7 @@ end
 -- Checkpoint retry (R or defeat recovery) keeps broken segments and the current
 -- segment's remaining armor. Only reset() wipes the encounter clean.
 function B:retry()
+    self.sampleBlade,self.lastEdge=false,nil
     self.waitLeft,self.waitRight=false,false
     self.idle,self.quickDraw,self.saddleCarry=0.,false,false
     self.slot,self.slotTime,self.lockTime=self.choice or self.slot or 0,0.,0.
@@ -331,17 +332,29 @@ function B:input(g,c,dt)
         self.undertow.enabled=false
         self.bubbleTime,self.held=0.,0.
     end
-    -- One melee contact query on each authored cut frame while the duel lives.
-    if self.active and gear.cut and self.phase<=3 and not self.cleared then
-        local point,normal=require("Game.KeeperBody").melee(g)
-        if point then
-            -- lastStrike is written by ParasolMotion on the exact cut frame.
-            local strike=gear.motion.lastStrike or gear.motion.name
-            local base=({Sweep=.42,Lift=.58,Burst=.74,Rush=.86,Plunge=1.})[strike] or .55
-            local counter=(self.mode=="break" or self.mode=="recover") and .12 or 0.
-            local power=min(1.,base+counter)
-            self:hitKeeper(g,"sword",point,normal,power)
-        end
+    self.sampleBlade=self.active and self.melee and gear.ready
+    if not self.sampleBlade then self.lastEdge=nil end
+end
+
+local strikePower={Sweep=.42,Lift=.58,Burst=.74,Rush=.86,Plunge=1.}
+-- The input pass sets gear.cut before animation and IK. Sample once after
+-- the sword is seated in the hand, including when several views are drawn.
+function B:blade(g)
+    if not self.sampleBlade then return end
+    self.sampleBlade=false
+    local gear=g.hero.carry
+    local strike=gear.motion.name
+    if not self.active or self.cleared or not strikePower[strike] or g.hp<=0 or g.hero.combatOverride then
+        self.lastEdge=nil
+        return
+    end
+    local edge,point,normal=require("Game.KeeperBody").melee(g,self.lastEdge)
+    self.lastEdge=edge
+    if point then
+        local counter=(self.mode=="break" or self.mode=="recover") and .12 or 0.
+        self:hitKeeper(g,"sword",point,normal,min(1.,strikePower[strike]+counter))
+    elseif gear.cut and g.test then
+        g.report(("VH/BLADE miss=%s clearance=%.3f"):format(strike,require("Game.KeeperBody").clearance(g)))
     end
 end
 

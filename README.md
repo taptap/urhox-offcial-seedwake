@@ -165,7 +165,7 @@ Tab 打开检视台后，可以拖动时间、预览天气、对照渲染通道�
 
 ## 程序化制作入口
 
-游玩和重新录制时，小满默认穿戴雾灯 B-Petal 整装。[主场景](assets/Scenes/Main.xml)和[角色预制体](assets/Prefabs/Neris.prefab)直接加载 [Petal.mdl](assets/Models/Petal.mdl) 和近景发丝，沿用 119 骨和原有操控。实机采用 [Petal 五层状态机](scripts/FSM/Neris.fsm)，由移动、交互、重心转移、近战上身与支撑腿共同驱动。动作与机械伞引用本地 Petal、Voyage 和 ParasolField 资源，正常开局不会预先解锁装备。头部和贴图使用 GymBundleBoysandGirls 的 `SK_GYMGIRLS_HEAD_02`，对外分发前须核对素材许可。
+游玩和重新录制时，小满默认穿戴雾灯 B-Petal 整装。[主场景](assets/Scenes/Main.xml)和[角色预制体](assets/Prefabs/Neris.prefab)直接加载 [Petal.mdl](assets/Models/Petal.mdl) 和近景发丝。当前 Petal 使用 134 根骨骼，动作和武器挂点须与新版 3C 骨架匹配。旧版 119 骨动作仅适用于原骨架。实机采用 [Petal 五层状态机](scripts/FSM/Neris.fsm)，由移动、交互、重心转移、近战上身与支撑腿共同驱动。动作与机械伞引用本地 Petal、Voyage 和 ParasolField 资源，正常开局不会预先解锁装备。头部和贴图使用 GymBundleBoysandGirls 的 `SK_GYMGIRLS_HEAD_02`，对外分发前须核对素材许可。
 
 仅重做雾灯时，准备本地 `docs/design/Seedwake/Foglight-Tripo/B-Petal/` 下的 `Foglight-Petal.glb` 和 `Textures/`、`--tailor` 生成的 `.cache/verdant/atelier/Neris.glb`，并按 [yulan.py](tools/yulan.py) 文件头安装 meshoptimizer。运行 `python -B tools/petal.py` 生成蒙皮和贴图，再运行 `python -B tools/neris.py outfit`。后一步只换主角并同步预制体，不重建世界。要换回玉兰或原版，将 [Diver.lua](scripts/_proc/Diver.lua) 的 `outfit` 改为 `"Yulan"` 或 `"Neris"`，备好对应的 `.skin` 缓存后再运行后一步。
 

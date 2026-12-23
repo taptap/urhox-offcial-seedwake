@@ -984,7 +984,8 @@ function F:read(g,dt)
                 assert(self.encounter.sawBlock or self.encounter.sawDodge,"Neither block nor dodge was shown")
                 if opts.tempo then
                     assert(self.encounter.parried and self.encounter.chainSeen,"Missing parry or chained slam")
-                    self.report("VH/TEMPO parry=true chain=true")
+                    assert(self.encounter.counterHit,"No post-block thrust connected")
+                    self.report("VH/TEMPO parry=true chain=true counter=true")
                 end
                 if self.encounter.rollFilm then
                     local strip=self.encounter.rollStrip

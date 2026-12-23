@@ -25,7 +25,7 @@ local brake=pose(.156,1.126,.329,6,14,-8,.67,.94,0,29,.63)
 local catching=pose(.117,1.166,.293,15,16,9,.37,.4,.42,0,0)
 local guard=pose(.036,1.118,.253,-2,6,12,.63,1,1,0,.12)
 local recoil=pose(.025,1.073,.179,-3,9,19,.94,1,1,-8,-.51)
-local ram=pose(.038,1.142,.312,0,6,-4,.83,1,1,6,1)
+local ram=pose(.286,1.142,.429,-5,5,-4,.76,1,1,6,1)
 local returnPose=pose(.341,1.139,.276,57,8,27,.43,.32,0,122,.32)
 -- Positive pitch tips the blade skyward; negative pitch cleaves down to ground.
 local plungeWind=pose(.20,1.30,.20,18,56,12,.28,0,1,0,-.1)
@@ -78,7 +78,10 @@ local function splitPose(p,name,u,age,exitPose)
     local lined=name=="Guard" or name=="Block" or name=="Rush" or name=="Raise"
     if name=="Ready" then return mix(swordReady,swordReady,0.),1.,R.withdraw,true end
     if lined then
+        -- Guard tucks the sword outside the canopy. Once the recoil ends,
+        -- lead with the point past the right rim instead of striking sideways.
         local hold=p.two
+        if name=="Rush" then hold=hold*(1.-smooth((age-.08)/.136)) end
         p.hand=p.hand:Lerp(V(.337,1.068,.126),hold)
         p.yaw=p.yaw+(81-p.yaw)*hold
         p.pitch=p.pitch+(32-p.pitch)*hold
@@ -323,6 +326,7 @@ function Motion:apply()
     if n=="Raise" then braced=smooth(t/.21) end
     if relax then braced=braced+(relax.held-braced)*(1.-smooth(relax.progress)) end
     local lunge=n=="Rush" and p.drive or 0.
+    if n=="Rush" then braced=braced*(1.-.76*smooth((t-.07)/.12)) end
     local direction=rot*Q(-p.pitch,p.yaw,0)*Q(p.roll+apart*58,V.FORWARD)
     local socket=rail and R.shieldGrip(p.open) or R.support
     local plate=direction
