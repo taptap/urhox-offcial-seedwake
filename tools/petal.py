@@ -288,7 +288,7 @@ def portrait(arr,joints,name):
             arr['w'][:,index]=weight
         arr['w'][:,0]=turn-brow-corner
     if name in ('Petal.Skin','Petal.Lashes'):
-        # Trace the aperture of the current head in millimetres. Stay on the upper
+        # Trace the aperture of HEAD_02 in millimetres. Stay on the upper
         # side of the tear line; the lower lashes must not travel downwards.
         span=[18,21,23,26,30,33,36,40,43,46,51]
         top=np.interp(u,span,[1553,1555,1556.1,1558.1,1559.8,1560.2,1560.1,1559.3,1557.8,1556,1556])

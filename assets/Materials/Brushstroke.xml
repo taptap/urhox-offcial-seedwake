@@ -1,0 +1,4 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/Brushstroke.shader" />
+    <surfacetexture name="grain" texture="Textures/Sky/Starlace.png" />
+</material>

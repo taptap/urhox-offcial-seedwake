@@ -56,8 +56,7 @@ function D.stand(scene)
         -- A coarser shadow proxy floats clear of bent culms and palm pinnae.
         local foliage=spec.name=="Banyan" or spec.name=="Sago" or spec.name=="Ginger"
             or spec.name=="Saltbloom" or spec.name=="Eveningstar" or spec.name=="Tidegrass"
-        local reef=spec.name=="Kelp" or spec.name=="Fans"
-        mesh.shadowMinLodLevel=reef and 2 or foliage and 0 or 1
+        mesh.shadowMinLodLevel=foliage and 0 or 1
     end
 end
 

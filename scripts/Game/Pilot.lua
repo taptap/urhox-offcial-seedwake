@@ -44,6 +44,7 @@ local function decay(a,dt) return max(0.,a-dt) end
 ---@field approachGate boolean|nil
 ---@field bonuses table<string, number>
 ---@field fighting boolean
+---@field drawingKit boolean|nil
 ---@field dodge number|nil
 ---@field undertow number
 ---@field tow number
@@ -57,6 +58,7 @@ local function decay(a,dt) return max(0.,a-dt) end
 ---@field submerged boolean
 ---@field crouched boolean
 ---@field aiming boolean
+---@field bowAim boolean|nil
 ---@field jumping boolean
 ---@field locked boolean
 ---@field slid boolean
@@ -228,7 +230,7 @@ end
 ---@param c ArkCommand
 function P:swim(dt,c)
     local p=self.hull.position
-    self.aiming=c.aim
+    self.aiming=c.aim or self.bowAim
     local sea,wave=self:wave(p)
     self.surface=damp(self.surface,sea,8,dt)
     self.depth=self.surface-p.y
@@ -315,12 +317,13 @@ function P:stride(dt,c)
     -- A render frame may see several physics steps or the same step twice.
     self.didJump=char.jumpStarted or (char.jumping and not self.jumping)
     local interact=self.hold>0 or self.stagger>.282
-    local aim=not ride and (c.aim or self.fighting) and not interact
-    self.aiming=aim or (ride and c.aim)
+    local sight=c.aim or self.bowAim
+    local aim=not ride and (sight or self.fighting) and not interact
+    self.aiming=aim or (ride and sight)
     local spin=self.orbit.yaw
     local heading=spin+math.deg(math.atan(c.x,c.z))
     if ride and c.z<0 then heading=spin-math.deg(math.atan(c.x,-c.z)) end
-    local sprint=c.boost and moving and not aim and not interact and not (ride and c.aim)
+    local sprint=c.boost and moving and not aim and not interact and not (ride and sight)
     -- Start accelerating on press. Only a quick release commits to a slide.
     local onFoot=not ride and ground and not interact
     if not onFoot or not moving or aim or c.jump or c.crouch or self.slide>0 then
@@ -360,7 +363,7 @@ function P:stride(dt,c)
         -- The reins take tension over the final stretch, even at full gallop.
         speed=min(speed,4.6+max(0.,-p.z-51.)*.68)
     end
-    if ride and c.aim then speed=3.24 end
+    if ride and sight then speed=3.24 end
     if not moving or interact then speed=0 end
     if self.dodge then
         heading,moving,speed=self.dodge,true,11.8
@@ -386,7 +389,12 @@ function P:stride(dt,c)
         and self.slide<=0 and self.stagger<=0 and self.wade<=0
     local previous,bearing=self.speed,self.yaw
     local facing=aim and spin or heading
-    if moving or aim then
+    -- Keep the reins independent of the lens. Only follow an over-the-
+    -- shoulder turn once the rider runs out of comfortable torso rotation.
+    local yawGap=delta(self.yaw,spin)
+    local align=ride and sight and not moving and abs(yawGap)>18.
+    if align then facing=spin-clamp(yawGap,-8.,8.) end
+    if moving or aim or align then
         local turn=delta(self.yaw,facing)
         local rate=ride and 189 or stride and 742 or 938
         self.yaw=self.yaw+clamp(damp(0,turn,ride and 6. or 19.,dt),-dt*rate,dt*rate)
@@ -421,7 +429,8 @@ function P:stride(dt,c)
         or self.slide>0 and "slide" or self.crouched and "crouch"
         or self.speed>5.6 and "sprint" or self.speed>2.35 and "jog"
         or self.resonating>0 and p.z< -167 and not self.orbit.herb and "offering" or "normal"
-    if self.fighting then self.mode="duel" elseif ride and c.aim then self.mode="riderAim" end
+    if self.fighting then self.mode=self.drawingKit and "normal" or "duel"
+    elseif ride and sight then self.mode="riderAim" end
     self.stance=ride and "Saddle" or self.stagger>0 and "Hit" or self.slide>0 and "Slide"
         or self.jumping and "Leap"
         or planted and "Land" or self.hold>0 and "Splice"

@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<model>
+  <sharedskeleton skeleton="official-3c-shooter/Skeletons/VoxelMale_Skeleton.skeleton" />
+</model>

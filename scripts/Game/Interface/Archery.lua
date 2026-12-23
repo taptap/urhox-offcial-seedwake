@@ -1,5 +1,5 @@
--- Part of the existing expedition HUD. The four split arcs describe the bow,
--- while the three sets of diamonds belong to the Keeper's restraints.
+-- Part of the existing expedition HUD. The four split arcs describe the bow;
+-- the Keeper's single bar tracks its three segments of blockade armor.
 local P=require "Game.Interface.Pen"
 local V=Vector3
 local min,max,pi=math.min,math.max,math.pi
@@ -42,11 +42,16 @@ local function marker(v,g,w,h,at,text,c)
     banner(v,x,y-(out and 31 or 66),text,c,16)
 end
 
-local function sight(v,bow,w,h)
+local function sight(v,bow,w,h,flowers)
     local x,y=w*.5,h*.5
     local hit=bow.focus
-    local ink=hit and P.sun or P.foam
+    local full=bow.down and bow.charge>=1.
+    local ink=full and P.mint or hit and P.sun or P.foam
     local r=(hit and 16 or 20)-7*bow.charge
+    if bow.loose>0. then
+        local t=math.min(1.,(bow.duration-bow.loose)/.235)
+        r=r+(6.+8.*bow.power)*math.sin(t*pi)*(1.-t)
+    end
     for i=0,3 do
         local center=i*pi*.5
         P.arc(v,x,y,r,center-.46,center+.46,P.oil,184,4.6)
@@ -54,9 +59,34 @@ local function sight(v,bow,w,h)
     end
     P.dot(v,x,y,3,P.oil,204)
     P.dot(v,x,y,1.75,ink)
-    if bow.down then P.arc(v,x,y,r+6,-pi*.5,pi*(2*bow.charge-.5),P.mint,255,2.6) end
-    if hit then
-        banner(v,x,y+62,hit.title.."    ·    "..(bow.down and "松开发射" or "左键射击"),ink,16)
+    if bow.down then
+        local extent=25.-6.*bow.charge
+        P.arc(v,x,y,extent,-pi*.5,1.5*pi,P.oil,177,3.7)
+        P.arc(v,x,y,extent,-pi*.5,pi*(2*bow.charge-.5),full and P.sun or P.mint,255,2.45)
+        for sign=-1,1,2 do
+            P.kite(v,x+sign*(extent+10.-4.*bow.charge),y,3.6,5.8,P.oil,182)
+            P.kite(v,x+sign*(extent+10.-4.*bow.charge),y,2.3,4.6,full and P.sun or P.foam,255)
+        end
+        if full then
+            local pulse=math.max(0.,1.-bow.fullAge/.22)
+            P.arc(v,x,y,extent+13.*(1.-pulse),0.,2.*pi,P.sun,215*pulse,2.)
+        end
+    end
+    if bow.hitTime>0. then
+        local u=bow.hitTime/(bow.confirmed and .29 or .18)
+        local a=6.+10.*(1.-u)^2
+        local b=a+3.+bow.hitPower*5.
+        for i=-1,1,2 do for j=-1,1,2 do
+            P.line(v,x+a*i,y+a*j,x+b*i,y+b*j,P.oil,195*u,4.7)
+            P.line(v,x+a*i,y+a*j,x+b*i,y+b*j,bow.confirmed and P.mint or P.sand,255*u,2.4)
+        end end
+    end
+    if hit and bow.flight.cooldown<=0 then
+        local title=hit.title
+        if hit.flower and flowers.saved[hit.flower] then title="野花引路灯" end
+        banner(v,x,y+62,title.."    ·    "..(full and "满弓，松开发射" or bow.down and "蓄力中" or "按住左键蓄力"),ink,16)
+    elseif full then
+        banner(v,x,y+62,"满弓  ·  松开发射",P.sun,16)
     elseif bow.flight.cooldown>0 then
         P.fade(v,x-19,y+29,38*(1.-bow.flight.cooldown/.526),2,P.mint,195,255)
     end
@@ -101,55 +131,74 @@ local function family(v,g,w)
     P.gleam(v,x+27+15*steps,y+track[steps+1]*45,3,P.mint,1.62)
 end
 
+local function receipt(v,w,r)
+    local u=P.ease(r.age/.24)
+    local fade=u*P.ease((r.duration-r.age)/.36)
+    nvgSave(v)
+    nvgTranslate(v,w-37+(1.-u)*17,150)
+    nvgGlobalAlpha(v,fade)
+    P.fade(v,-348,-34,130,68,P.ocean,0,203)
+    P.band(v,-218,-34,218,68,P.ocean,203)
+    P.fade(v,-282,33,282,1,P.gold,0,174)
+    P.arc(v,-242,-1,23,-math.pi*.5,math.pi*(2.*u-.5),P.gold,153,1.)
+    if r.kind=="light" then P.crest(v,-242,-1,35,P.gold,u)
+    elseif r.kind=="memory" then P.envelope(v,-242,0,23,P.gold,true)
+    else P.capsule(v,-242,0,24,P.gold) end
+    P.label(v,-200,-12,r.category,15,P.gold,P.left,247,1.2,true)
+    P.label(v,-15,-12,r.count.." / "..r.total,15,P.gold,P.right,246,1.1,true)
+    P.label(v,-200,13,r.title,20,P.foam,P.left,255,.6,true)
+    P.checked(v,-80,12,8,P.mint)
+    P.label(v,-15,13,r.label,16,P.mint,P.right,255,.7,true)
+    nvgRestore(v)
+end
+
 function A.draw(v,g,w,h)
     local j,b,d=g.journey,g.signals,g.duel
     if g.hp<=0 or not g.player.active then return end
     local x=w*.5
     if d.active then
-        local ink=d.warn>0 and P.coral or d.mode=="open" and P.mint or P.sun
-        local _,key,hint=d:guide(g)
-        banner(v,x,46,"铁蟹    /    "..d.names[d.phase].."    ·    第 "..d.phase.." 道锁",P.sand,18)
+        local broken=d.cleared and 3 or max(0,min(3,(d.phase or 1)-1))
+        local maxA=d.maxArmor or 90.
+        local cur=max(0.,min(1.,(d.armor or 0.)/maxA))
+        banner(v,x,28,"封锁护甲    /    守灯铁蟹",P.sand,17)
+        local segW,segH,gap=172,20,8
+        local left=x-(segW*3+gap*2)*.5
         for i=1,3 do
-            local cx=x+76*(i-2)
-            P.band(v,cx-35,71,70,26,P.oil,156,6)
-            for k=1,3 do
-                local lit=i<d.phase or i==d.phase and k<d.link
-                local current=i==d.phase and k==d.link
-                local c=lit and P.mint or current and ink or P.mist
-                local px=cx+20*(k-2)
-                P.kite(v,px,84,6,8,c,current and 254 or lit and 235 or 149,1.35)
-                if lit or current then P.kite(v,px,84,3.3,4.3,c,lit and 245 or 161+78*math.sin(d.clock*7.)) end
+            local bx=left+(i-1)*(segW+gap)
+            local isCur=i==broken+1 and not d.cleared and (d.phase or 1)<=3
+            local fill=i<=broken and 0. or isCur and cur or 1.
+            local frameC=i<=broken and P.mist or isCur and (d.armorHit>0. and P.foam or P.sun) or P.sand
+            P.band(v,bx,50,segW,segH,P.oil,206,4)
+            if fill>0. then
+                local c=isCur and (d.armorHit>0. and P.foam or P.sun) or P.sand
+                P.band(v,bx+3,53,(segW-6)*fill,segH-6,c,isCur and 246 or 118,2.5)
+            end
+            if i<=broken then
+                P.line(v,bx+segW*.36,54,bx+segW*.30,66,P.mint,132,1.7)
+                P.line(v,bx+segW*.62,54,bx+segW*.56,66,P.mint,132,1.7)
+            end
+            P.box(v,bx,50,segW,segH,frameC,isCur and 245 or 165,isCur and 2.2 or 1.3,4)
+            P.label(v,bx+segW*.5,81,i<=broken and "已破" or isCur and ("第 "..i.." 段") or "完好",13,
+                i<=broken and P.mint or isCur and P.sun or P.mist,P.mid,240,.4,isCur)
+        end
+        if d.noticeTime>0 and d.notice then banner(v,x,118,d.notice,P.mint,16) end
+        -- Bow selected shows the real sight during the duel; no forced swap.
+        if d.slot==1 then sight(v,b,w,h,g.flowers) end
+        local _,key,hint=d:guide(g)
+        if (d.mode=="slam" or d.mode=="sweep") then
+            local at=d.mark
+            local eye=g.orbit.camera.node
+            if (at-eye.worldPosition):Normalized():DotProduct(eye.worldDirection)<.74 then
+                marker(v,g,w,h,at,"危险区",P.coral)
             end
         end
-        banner(v,x,h-120,key.."    "..hint,ink,19)
-        if d.noticeTime>0 then banner(v,x,122,d.notice,P.mint,16) end
-        if d.mode=="reflect" then
-            marker(v,g,w,h,d.receiver.at,"反射灯  "..(d.reflections+1).." / "..d.link,P.sun)
-            P.arc(v,x,h*.5,20,-pi*.5,1.5*pi,P.oil,181,5)
-            P.arc(v,x,h*.5,20,-pi*.5,(d.aimTime*2-.5)*pi,P.mint,251,3)
-        elseif d.mode=="lure" then
-            if d.field.hold>0 then
-                P.arc(v,x,h*.5,24,-pi*.5,pi*1.5,P.oil,173,5.)
-                P.arc(v,x,h*.5,24,-pi*.5,pi*(d.field.hold*2-.5),P.sun,247,3.)
-            else marker(v,g,w,h,d.field.at,({"西舷地闸","东舷地闸","主轴地闸"})[d.field.side],P.sun) end
-        elseif d.mode=="open" then
-            marker(v,g,w,h,d.shackle.at,d.phase==2 and "制动关节" or "封锁扣",P.mint)
-        else
-            local at=g.herd[3].node.worldPosition+V.UP*2.7
-            local view=g.orbit.camera.node
-            if (at-view.worldPosition):Normalized():DotProduct(view.worldDirection)<.74 then
-                marker(v,g,w,h,at,"铁蟹",P.coral)
-            end
-        end
-        if d.mode=="open" then
-            P.band(v,x-107,h-92,214,3,P.oil,193)
-            P.band(v,x-107,h-92,214*max(0.,1.-d.time/d.duration),3,P.mint,239)
-        elseif d.warn>0 then
+        local ink=d.warn>0 and P.coral or d.mode=="break" and P.mint or P.sand
+        banner(v,x,h-120,key.."    "..hint,ink,18)
+        if d.warn>0 then
             P.band(v,x-111,h-94,222,4,P.oil,189)
-            P.band(v,x-111,h-94,222*d.warn,4,ink,246)
+            P.band(v,x-111,h-94,222*d.warn,4,P.coral,246)
         end
-        if d.flash>0 then banner(v,x,h-160,d.parry and "精准格挡" or "格挡成功",P.mint,16)
-        elseif g.hero.carry.blocking then banner(v,x,h-160,"伞盾已架起",P.mint,15) end
+        if d.flash>0 then banner(v,x,h-160,d.parry and "精准格挡 · 反击！" or "格挡成功",P.mint,16) end
         return
     end
     local touring=g.song.current or g.song.pin
@@ -158,22 +207,21 @@ function A.draw(v,g,w,h)
     local target=not touring and b.next
     if target and j.step==8 and not b.drawing then target=nil end
     if j.step==15 and target and not b.focus then
-        banner(v,x,h-128,"右键瞄准首灯   ·   左键射出最后一箭",P.sand,20)
+        banner(v,x,h-128,d.slot~=1 and "按 1 切回松翎弓，射亮首灯" or "右键瞄准首灯   ·   左键射亮航道",P.sand,20)
     end
     if target and not j.detour and not b.focus and (j.up or b.drawing or j.step~=12 or
         (g.player:point()-g.pressure.valves[1].center).length<4.25) then
         marker(v,g,w,h,target.at,target.title,P.sun)
     end
-    if b.drawing or b.focus and not d.melee then sight(v,b,w,h) end
+    if (b.drawing or b.focus or b.hitTime>0.) and d.slot==1 and not d.melee then sight(v,b,w,h,g.flowers) end
     if not touring and g.keeps.near and not b.drawing and not j.up then
         local a=g.keeps.near
         marker(v,g,w,h,a.at,a.label,P.aqua)
     end
-    if g.keeps.time>0 and g.keeps.latest and not j.up then
-        banner(v,w-207,161,g.keeps.latest,P.mint,16)
-    end
+    local notice=g.keeps:receipt(g)
+    if notice then receipt(v,w,notice) end
     if d.guard and d.stem and g.player.submerged then
-        banner(v,x,h-115,"松开右键收伞，可射击泵灯",P.aqua,17)
+        banner(v,x,h-115,d.choice and "按 1 切回松翎弓，可射击泵灯" or "松开右键收伞，可射击泵灯",P.aqua,17)
     elseif b.turbo>0 then banner(v,x,h-115,"顺流加速",P.aqua,17) end
 end
 return A

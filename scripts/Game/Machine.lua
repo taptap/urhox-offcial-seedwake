@@ -40,6 +40,7 @@ local species=require "Game.Species"
 ---@field nod number
 ---@field damage number
 ---@field rider boolean
+---@field aimTrim number|nil
 ---@field defeated boolean
 ---@field wreck WreckJoint[]|nil
 ---@field unclad table<number,boolean>
@@ -297,11 +298,12 @@ local function strider(a,dt,hit)
     b.Neck.rotation=Q(2.83*sin(t*1.65)+pace*9+beat*3*s+neck,5*sin(t*.9)+a.lean*9+12*sample,2*cos(t*.74))
     b.Skull.rotation=Q(2.95*cos(t*1.1)-pace*7+6*bow+6*listen+11*brace-16*reach-13*crop+6*pluck,
         8.1*sin(.77*t)+a.lean*9+crop*17*sin(8*u),2.37*sin(t*1.32)+12*listen-12*sample)
-    -- Reef around the shoulder shaft, independent of where the pilot is looking.
+    -- Reef around the shoulder shaft. The rider can dip the spars for a clear shot.
     local fold=max(pace,bow*.77,brace+reach,crop)
     a.bloom=a.bloom+(fold-a.bloom)*(1.-math.exp(-dt*4.8))
     local sweep=7*a.bloom+1.8*sin(2*t)-27*listen
-    local dip=-9*a.bloom+1.6*cos(t*1.83)+15*listen-4*brace
+    local shooting=a.rider and (a.aimTrim or 0.) or 0.
+    local dip=-9*a.bloom+1.6*cos(t*1.83)+15*listen-4*brace-19.5*shooting
     local trim=6*a.lean+1.9*sin(t*2.39)+8*hit*a.side
     -- Test the crosswind with the windward sail before opening the other.
     local port=wind*pulse(u,.32,.75)

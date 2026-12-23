@@ -1,0 +1,35 @@
+shader_type spatial;
+render_mode shading_model_pbr, cull_disabled;
+uniform sampler2D motif : repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D linen : repeat_enable, filter_linear_mipmap_anisotropic;
+void fragment() {
+    float x=UV.x;
+    float t=UV.y;
+    float w=abs(x-.5)*2.;
+    float flax=texture(linen,vec2(x*.35,t*1.8)).g;
+    float spine=1.-smoothstep(.0,.046,abs(x-.5));
+    float edge=1.-smoothstep(.012,.04,1.-w);
+    float wear=.85+.18*flax+.05*cos(8.*x-1.3*t);
+    float dark=1.-step(.42,COLOR.r);
+    float printMask=1.-step(.47,COLOR.g);
+    float broad=step(.47,COLOR.b);
+    float u=mix(x,t,broad);
+    float v=mix(t,x,broad);
+    vec2 coord=vec2(.078+.373*u,.20+.203*v);
+    float pine=clamp(texture(motif,coord).r*1.46,0.,1.)*printMask;
+    vec3 ivory=vec3(.734,.682,.561);
+    vec3 ebony=vec3(.026,.028,.033);
+    vec3 paint=mix(ivory,ebony,max(dark,pine));
+    float vane=abs(fract((t-.10*w)*24.)-.5);
+    float fibres=(1.-smoothstep(.01,.076,vane))*(1.-smoothstep(.14,.53,fwidth(vane)));
+    vec3 gold=vec3(.59,.394,.201);
+    vec3 view=normalize(CAMERA_POSITION_WORLD-VERTEX);
+    vec3 normal=dot(NORMAL,view)<0.?-NORMAL:NORMAL;
+    NORMAL=normal;
+    float trim=max(edge,spine*.36);
+    ALBEDO=mix(paint*wear*(.97-.068*fibres-.12*w),gold,trim);
+    METALLIC=.082+.71*trim;
+    ROUGHNESS=.42+.16*flax-.21*trim;
+    SPECULAR=.27+.12*trim;
+    BACKLIGHT=ivory*(1.-dark)*(1.-trim)*(1.-pine)*.126;
+}

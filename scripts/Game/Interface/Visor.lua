@@ -19,6 +19,97 @@ local function shade(v,x,y,w,h,alpha)
     nvgRestore(v)
 end
 
+-- Two small weapon silhouettes in the visor's existing logical coordinates.
+local function emblem(v,x,y,i,c)
+    nvgSave(v)
+    nvgTranslate(v,x,y)
+    nvgRotate(v,i==1 and -.59 or .43)
+    if i==1 then
+        P.line(v,-5,-17,-11,0,c,212,1.)
+        P.line(v,-11,0,-5,17,c,212,1.)
+        for s=-1,1,2 do
+            P.line(v,-5,17*s,-3,12*s,c,250,1.8)
+            P.line(v,-3,12*s,5,5*s,c,250,2.6)
+            P.line(v,5,5*s,5,0,c,250,1.6)
+            P.line(v,-14,3*s,-10,0,c,215,1.3)
+        end
+        P.line(v,-14,0,13,0,c,255,1.5)
+        P.kite(v,13,0,4,2.6,c)
+    else
+        P.line(v,0,-17,0,16,c,255,2.)
+        P.kite(v,0,-14,2.7,3.8,c)
+        for s=-1,1,2 do
+            P.line(v,0,-13,s*10,-9,c,251,2.1)
+            P.line(v,s*10,-9,s*16,-2,c,251,2.)
+            P.line(v,0,-12,s*6,-3,c,204,1.3)
+            P.line(v,0,-4,s*16,-2,c,241,1.8)
+        end
+        P.line(v,-6,8,6,8,c,254,1.9)
+        P.kite(v,0,16,2.3,3.6,c)
+    end
+    nvgRestore(v)
+end
+
+local function weaponTip(g)
+    if g.duel.lockTime>0 then return "到沉没的灯室取得伞盾剑" end
+    if g.signals.holstered then return end
+    local j=g.journey
+    if j.key and not g.duel.choice and j.step==10 and j.timer<6 then
+        return "1 / 2 或滚轮切换"
+    end
+end
+
+local function weapons(v,g,w,h)
+    local b,j,d=g.signals,g.journey,g.duel
+    if not b.armed or d.slot==0 or not g.player.active or g.hp<=0 or g.homeward.overChannel or
+        g.player.hold>0 or g.player.stance=="Splice" then return end
+    local x,y=w-387,h-58
+    if g.song.current or g.song.pin then y=y-65 end
+    local gear=g.hero.carry
+    local progress=(gear.lift+gear.motion.split)*.5
+    local carry=g.hero.bowCarry or 0.
+    if d.slot==1 then progress=b.lowCarry and (.7*(1.-progress)+.3*carry) or 1.
+    elseif d.slot==2 then progress=.2*(1.-carry)+.8*progress end
+    if b.lowCarry then progress=progress*(1.-(g.hero.freeHand or 0.)) end
+    shade(v,x+174,y,286,68,169)
+    for i=1,2 do
+        local left=x+(i-1)*165
+        local width=i==1 and 158 or 188
+        local on=d.slot==i
+        local locked=i==2 and not j.key
+        local resting=on and b.holstered
+        local accent=resting and P.sand or on and P.sun or locked and P.muted or P.ice
+        local key=left+23
+        local flash=on and not resting and d.slotTime/.48 or 0.
+        P.band(v,left,y-26,width,52,P.oil,on and 209 or 149,4)
+        if resting then
+            P.fade(v,left,y-26,width*.82,52,P.gold,22,0)
+            P.box(v,left,y-26,width,52,P.gold,124,1,4)
+            P.kite(v,left+width*.5,y+25,4,2.5,P.sand,186)
+        elseif on then
+            P.fade(v,left,y-26,width*.82,52,P.gold,54+48*flash,0)
+            P.box(v,left,y-26,width,52,P.gold,193,1,4)
+            P.band(v,left+5,y+24,(width-10)*progress,2,P.sun,248)
+            P.kite(v,left+width*.5,y+25,6,3.8,P.sun)
+        end
+        P.band(v,key-11,y-13,22,26,on and not resting and P.sun or P.ocean,246,3)
+        if not on or resting then P.box(v,key-11,y-13,22,26,accent,171,1,3) end
+        P.text(v,key,y-.5,tostring(i),16,on and not resting and P.ink or accent,P.mid,255,0,true)
+        if locked then
+            P.arc(v,left+62,y-2,6,math.pi,math.pi*2,P.mist,225,1.8)
+            P.box(v,left+54,y-2,16,13,P.mist,220,1.5,2)
+            P.dot(v,left+62,y+4,1.5,P.mist)
+        else emblem(v,left+61,y-3*flash,i,accent) end
+        P.label(v,left+85,y,i==1 and "松翎弓" or locked and "尚未获得" or "松燕伞盾剑",
+            17,resting and P.sand or on and P.foam or P.mist,P.left,resting and 210 or 255,.6,on)
+    end
+    local tip=weaponTip(g)
+    if tip then
+        shade(v,x+167,y-55,207,32,205)
+        P.label(v,x+174,y-55,tip,17,P.sand,P.mid,255,.6,true)
+    end
+end
+
 local function skyline(v,g,x)
     if g.duel.active then return end
     if g.journey.step==12 then
@@ -155,10 +246,10 @@ local function vitality(v,g,w,h)
             P.band(v,x+26,y+33,194*hp/100,2,c,241)
         end
     end
-    if not p.aiming and not (g.song.pin or g.song.current) and (j.detour or j.idle>6 or j.step==1) then
+    if not p.aiming and not (g.song.pin or g.song.current or weaponTip(g)) and (j.detour or j.idle>6 or j.step==1) then
         local pinned=j.detour
         local key,word=pinned and "Q" or "Esc",pinned and "返回主线" or "手记"
-        local x,y=w-(pinned and 170 or 153),h-51
+        local x,y=w-(pinned and 170 or 153),g.signals.armed and h-122 or h-51
         shade(v,w-79,y,167,73,169)
         local keyWidth=P.key(v,x,y,key,pinned and P.aqua or P.paper)
         P.label(v,x+keyWidth+11,y,word,16,P.foam,P.left,249,1.1,true)
@@ -232,7 +323,7 @@ local function dialogue(v,g,w,h)
             if j.plate then
                 P.posy(v,j.plate,-73,-4,65*k)
                 P.title(v,-23,-16,j.toast,26,P.foam)
-                P.label(v,-23,15,"野花册    "..g.flowers.count.." / 5",16,P.gold,P.left,255,1.1)
+                P.label(v,-23,15,"已采集   ·   野花册    "..g.flowers.count.." / 5",16,P.gold,P.left,255,1.1)
             else
                 P.envelope(v,0,-18,24,P.gold,true)
                 P.label(v,0,12,j.toast,19,P.foam,P.mid,255,1.3)
@@ -308,6 +399,7 @@ function Pane:Render(v)
                 R.draw(v,g,w,h)
             end
             Archery.draw(v,g,w,h)
+            weapons(v,g,w,h)
             dialogue(v,g,w,h)
         end
     end

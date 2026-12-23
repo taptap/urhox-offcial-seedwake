@@ -3,7 +3,7 @@
     <attribute name="Name" value="Parasol" />
     <component type="AnimatedModel" id="1">
         <attribute name="Model" value="Model;Models/Parasol.mdl" />
-        <attribute name="Material" value="Material;Materials/Carbon.xml;Materials/ParasolMetal.xml;Materials/Chrome.xml;Materials/Cerulean.xml;Materials/Nacre.xml" />
+        <attribute name="Material" value="Material;Materials/ParasolCoal.xml;Materials/ParasolMetal.xml;Materials/ParasolSilver.xml;Materials/ParasolSilk.xml" />
         <attribute name="Cast Shadows" value="true" />
         <attribute name="Update When Invisible" value="true" />
         <attribute name="Animation LOD Bias" value="0" />
@@ -20,10 +20,10 @@
     </node>
     <node id="4">
         <attribute name="Name" value="ShieldRail" />
-        <attribute name="Position" value="0 0 0.46099877" />
+        <attribute name="Position" value="0 0 0.46347292" />
         <component type="StaticModel" id="4">
             <attribute name="Model" value="Model;Models/ParasolGrip.mdl" />
-            <attribute name="Material" value="Material;Materials/Hose.xml;Materials/ParasolMetal.xml;Materials/Carbon.xml;Materials/Chrome.xml" />
+            <attribute name="Material" value="Material;Materials/Hose.xml;Materials/ParasolCoal.xml;Materials/ParasolMetal.xml" />
             <attribute name="Cast Shadows" value="true" />
             <attribute name="View Mask" value="1" />
         </component>
@@ -32,19 +32,16 @@
         <attribute name="Name" value="Sword" />
         <component type="StaticModel" id="5">
             <attribute name="Model" value="Model;Models/ParasolBlade.mdl" />
-            <attribute name="Material" value="Material;Materials/Carbon.xml;Materials/Hose.xml;Materials/ParasolMetal.xml;Materials/Nacre.xml;Materials/Cerulean.xml;Materials/Chrome.xml" />
+            <attribute name="Material" value="Material;Materials/ParasolCoal.xml;Materials/Hose.xml;Materials/ParasolMetal.xml;Materials/ParasolSilver.xml;Materials/ParasolSilk.xml" />
             <attribute name="Cast Shadows" value="true" />
             <attribute name="View Mask" value="1" />
         </component>
     </node>
-    <node id="6">
-        <attribute name="Name" value="Scabbard" />
-        <attribute name="Is Enabled" value="false" />
-        <component type="AnimatedModel" id="6">
-            <attribute name="Update When Invisible" value="true" />
-            <attribute name="Animation LOD Bias" value="0" />
-            <attribute name="Model" value="Model;Models/ParasolMount.mdl" />
-            <attribute name="Material" value="Material;Materials/Carbon.xml;Materials/ParasolMetal.xml;Materials/Hose.xml;Materials/Cerulean.xml;Materials/Chrome.xml" />
+    <node id="7">
+        <attribute name="Name" value="GuardPendant" />
+        <component type="StaticModel" id="7">
+            <attribute name="Model" value="Model;Models/ParasolPendant.mdl" />
+            <attribute name="Material" value="Material;Materials/ParasolMetal.xml;Materials/ParasolSilk.xml;Materials/Nacre.xml" />
             <attribute name="Cast Shadows" value="true" />
             <attribute name="View Mask" value="1" />
         </component>

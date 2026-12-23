@@ -1,3 +1,4 @@
+local petalRig=require "Game.PetalRig"
 -- In-engine motion contact sheets and the five-light portrait sitting.
 -- Launched only by -vh-study. Uses the baked actor, real FSM and normal
 -- SceneDrawableUpdateFinished hook, including KawaiiPhysics, IK and props.
@@ -260,8 +261,8 @@ function M:sample()
         stream:WriteString(a[1])
         stream:WriteUInt(self.age)
         local sk=h.mesh.skeleton
-        local bun=h.bones.Head:GetChild("Filament"):LocalToWorld(V(0,1.71,-.061))
-        local tip=sk:GetBone("Head"):GetFinalWorldTransform()*V(0,.244,-.110) --[[@as Vector3]]
+        local bun=h.bones.Head.node:GetChild("Filament"):LocalToWorld(V(0,1.71,-.061))
+        local tip=sk:GetBone(petalRig.name("Head")):GetFinalWorldTransform()*petalRig.offset("Head",V(0,.244,-.110)) --[[@as Vector3]]
         assert((bun-tip).length<.001,"Hair slipped off the live head: "..a[1])
         for j=0,sk.numBones-1 do stream:WriteMatrix3x4(sk:GetBone(j):GetFinalWorldTransform()) end
         self.recorded=self.recorded+1

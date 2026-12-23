@@ -382,7 +382,9 @@ function Song:nearest(g,page,only)
                 if j.step==12 and id=="flower5" then available=g.pressure.count==3 end
                 if a.rotor and here.z>a.at.z+7.8 then available=false end
                 if available then
-                    try(id,a.at,a.title,bell and "疾驰穿过或补射" or "射中灯心")
+                    local picked=a.flower and g.flowers.saved[a.flower]
+                    try(id,a.at,picked and "野花引路灯" or a.title,
+                        bell and "疾驰穿过或补射" or "射中灯心")
                 end
             end
         end

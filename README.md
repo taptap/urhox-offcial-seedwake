@@ -14,11 +14,9 @@
 
 沿途景色　[双帆开闸](docs/captures/M6/VoyageGate.png) · [西站借泡](docs/captures/M6/VoyageWest.png) · [东站借光](docs/captures/M6/VoyageEast.png) · [侧廊借力](docs/captures/M7/TideRelay.jpg) · [暗河出口](docs/captures/M6/VoyageRise.png) · [东舷踏灯](docs/captures/M7/TideStep.jpg) · [闪灯回应](docs/captures/M6/VoyageReply.png)
 
-**[小满与机器兽的当前版本、材质和实拍](docs/characters.md)**　运行 `python -B tools/neris.py roster` 可只读查询主场景用到的模型、材质顺序和版本。
+**Windows 源码版**　准备支持 Vulkan 的显卡与 Python 3.12。默认使用独立 engine 仓每日编译的 Windows Release `D:\Engines\urhox-engine\build_agent\bin\UrhoXRuntime.exe`。仓库已有完整脚本、场景和烘焙资源。引擎根目录由 `URHOX_ENGINE` 覆盖，构建脚本和文档可单独用 `URHOX_TOOLS` 指定，详见[本地开发指引](LOCAL-DEV.md)。
 
-**Windows 源码版**　准备 Vulkan 显卡、Python 3.12 和独立引擎的 Windows Release。默认使用 `D:\urhox-engine`，其他位置见[本地开发指引](LOCAL-DEV.md)。仓库包含游戏脚本、场景和烘焙资源，无需重新烘焙。
-
-双击 [Play.cmd](Play.cmd) 或 [启动源码版.cmd](启动源码版.cmd) 即可进入游戏。首次着色器编译需要一点时间，等「白穗测风」出现。旧快捷方式 `Play-beta79.cmd` 和参数 `--beta79` 会提示已切换，始终运行同一源码版。缺少配套工具时直接报出路径。
+双击 [Play.cmd](Play.cmd) 或 [启动源码版.cmd](启动源码版.cmd) 启动游戏。首次编译着色器需要一点时间。出现「开始游戏」后点击或按 Enter，红帆开场后进入「白穗测风」。在标题页用 ↑ ↓ 或 W、S 选择，Enter 或空格确认。可先看「操作指南」，按 Esc 返回。旧快捷方式 `Play-beta79.cmd` 和参数 `--beta79` 会提示已切换，始终运行同一源码版。普通启动和截图无需主仓工具。
 
 M6 的[海岸植被与披风](docs/captures/M6/M6Bound_Levee.png)和[逆光发丝](docs/captures/M6/M6Bound_Sunward.png)已并入根目录工程。日常修改使用 `scripts/`、`assets/` 和 `tools/`；[迭代记录](docs/captures/M6/GroveAB.json)、历史视频和已构建的 Web 包不参与本地场景加载。
 
@@ -41,8 +39,10 @@ M6 的[海岸植被与披风](docs/captures/M6/M6Bound_Levee.png)和[逆光发�
 | 冲刺、骑乘加速、下潜 | 按住 Shift |
 | 滑铲 | 跑动时点按 Shift，或高速奔跑中按 C |
 | 上鞍与嵌芯 | 靠近按 E。终章也可按 E 回应父亲 |
-| 引缆弓 | 右键瞄准金色灯心，左键点射或按住蓄力后松开。水下和骑乘时也能射击 |
-| 伞盾剑 | 在逆流和近战区自动取出，右键举伞，左键斩击，连续点击衔接剑招，架盾时点左键盾冲 |
+| 收拔武器 | X 收起或拔出当前武器。脱战后 5 秒不用武器会自动收起，保留淡金选中框。左键直接拔出接攻击，右键直接举弓或架盾。取弓前可右键观察，武器栏隐藏 |
+| 双武器切换 | 1 选松翎弓，2 选松燕伞盾剑。武器收起后仍按当前选择切换，滚轮只在已获得的武器间循环 |
+| 1 · 松翎弓（引缆弓） | 右键自由瞄准，左键点射或按住蓄力后松开。水下和骑乘时也能射击 |
+| 2 · 松燕伞盾剑 | 右键举伞，左键斩击，连续点击衔接剑招，架盾时点左键盾冲，陆地点按 Shift 闪避 |
 | 铁蟹重砸 | 先站进金色地闸引锤，出现红圈后按 A 或 D 配合 Shift 侧闪 |
 | 西站借泡、侧廊蓄力、暗河出口上浮 | 松开移动、下潜和上浮键，停一拍 |
 | 东站借光 | 横游穿过银鱼群，可分几次游完 |
@@ -56,7 +56,7 @@ M6 的[海岸植被与披风](docs/captures/M6/M6Bound_Levee.png)和[逆光发�
 
 ## 为回港的船点灯
 
-**默认主线**　双击 Play.cmd 从小满在白穗间测风开始。原来的 16 个目标中间加入铁蟹封锁战。正常路线只需按两次 E，上鞍和最后嵌入灯芯。两封信自动收好，全部可选收集都能跳过。
+**默认主线**　在标题页选择「开始游戏」，跟随小满在白穗间测风。原来的 16 个目标中间加入铁蟹封锁战。正常路线只需按两次 E，上鞍和最后嵌入灯芯。两封信自动收好，全部可选收集都能跳过。
 
 金色铜环代表可射灯。转动鼠标让目标进入准星，右键瞄准，左键按下再松开射出光矢。命中会有钟声和流光。主线共八个灯靶，分别是一个风向灯、两盏风闸灯、两盏展柜灯、两个压力灯和塔顶最后一箭。光矢自动恢复，不会伤到帆鹿、灯鳐或鱼群。
 
@@ -81,7 +81,9 @@ M6 的[海岸植被与披风](docs/captures/M6/M6Bound_Levee.png)和[逆光发�
 
 ![停下来等泡泡鱼围拢，下一次划水就能借力](docs/captures/M7/TideRelay.jpg)
 
-侧廊遇到迎面而来的逆流时，按住右键举伞，顶住水压再前进。沿蓝灯游过三座泵，可瞄准转动的灯芯借流加速。第二座泵上层快、下层缓。出了最后一座泵，松开移动键停一拍，鱼群会托你上浮。也可以直接按住空格，朝金色灯带游上岸。
+**两格可切换，身上只留一套。** 选弓时只带弓和箭筒。选伞盾剑时只带整套伞盾剑。切换时先收好上一把，按 X 或自动收起也只挂当前这一把。第一次手动选择前，逆流和近战仍会自动取伞。手动选过以后，进出任务区也会保留选择。切换会取消手上的蓄力，松开再按可发起新攻击。按 R 保留选择，重新启程后重新取得装备。
+
+侧廊遇到迎面而来的逆流时，选 2，按住右键举伞，顶住水压再前进。沿蓝灯游过三座泵，按 1 切回弓，瞄准转动的灯芯借流加速。第二座泵上层快、下层缓。出了最后一座泵，松开移动键停一拍，鱼群会托你上浮。也可以直接按住空格，朝金色灯带游上岸。
 
 ![鱼群接力穿过暗河](docs/captures/M6/VoyagePumps.png)
 
@@ -155,8 +157,9 @@ Tab 打开检视台后，可以拖动时间、预览天气、对照渲染通道�
 
 仓库提供录制工具，不附带历史成片。录制后在 `docs/pv/` 查看 `PV_4K_60fps_Master.mp4`、`PV_1080p_60fps_Share.mp4`（各 75 秒）和 `PV_Vertical_15s_Highlight.mp4`（9∶16，15 秒）。
 
-三版均为 60 fps。观看成片不需要安装引擎。新版导演版《三声回响》用 13 个机位重演引航主线：从泡泡鱼与灯鳐的水下近景切到白穗测风、双帆开闸，再随她跃海，穿过双站取回灯芯。鱼群的三声回响在东舷踏灯与片尾百灯中重现。片名在升灯后出现，片中不插播白模或拆甲演示。导演版按镜头调度角色，不是连续操作录像。
+三版均为 60 fps。观看成片不需要安装引擎。新版导演版《三声回响》用 13 个机位重演引航主线：从泡泡鱼与灯鳐的水下近景切到白穗测风、双帆开闸，再随雾灯跃海，穿过双站取回灯芯。鱼群的三声回响在东舷踏灯与片尾百灯中重现。片名在升灯后出现，片中不插播白模或拆甲演示。导演版按镜头调度角色，不是连续操作录像。
 
+使用本地雾灯面部素材录制的版本仅供个人学习研究和本地审片。文件名中的 `Share` 仅指压缩规格，不代表已取得传播授权。
 
 - **重新录制**　双击启动后按 Tab，点「录制实机 PV」，或在根目录运行 `.\Play.cmd --record-pv`。录制会结束当前游玩，读取本地场景和资产。请保留启动器窗口，让录制、转码和检查一并完成。所有版本检查通过后才开始替换文件。缺少部分版本、缺少记录或旧成片的 SHA-256 已变时会暂停。
 - **所需空间**　C 盘预留 121 GB 可用空间。4,500 帧原生 3840×2160 无损帧占约 112 GB。录制成功会清理该次缓存。固定步长为 1/60 秒，实际耗时随机器而变。
@@ -165,28 +168,26 @@ Tab 打开检视台后，可以拖动时间、预览天气、对照渲染通道�
 
 ## 程序化制作入口
 
-小满当前穿 **雾灯 B-Petal 整装**。主场景与角色预制体共用 119 骨、8 个身体材质槽和独立近景发丝。角色槽位、材质版本、四只机器兽和泡泡鱼的清单见[角色与材质核验](docs/characters.md)。
+游玩和重新录制时，小满默认穿戴雾灯 B-Petal 整装。[主场景](assets/Scenes/Main.xml)和[角色预制体](assets/Prefabs/Neris.prefab)直接加载 [Petal.mdl](assets/Models/Petal.mdl) 和近景发丝，沿用 119 骨和原有操控。实机采用 [Petal 五层状态机](scripts/FSM/Neris.fsm)，由移动、交互、重心转移、近战上身与支撑腿共同驱动。动作与机械伞引用本地 Petal、Voyage 和 ParasolField 资源，正常开局不会预先解锁装备。头部和贴图使用 GymBundleBoysandGirls 的 `SK_GYMGIRLS_HEAD_02`，对外分发前须核对素材许可。
 
-要换回整套 [Yulan.mdl](assets/Models/Yulan.mdl) 或 [Neris.mdl](assets/Models/Neris.mdl)，将 [Diver.lua](scripts/_proc/Diver.lua) 的 `outfit` 设为对应名称，在已有 `.skin` 缓存的情况下运行 `python -B tools/neris.py outfit`。这一步只替换场景里的主角并同步预制体。
+仅重做雾灯时，准备本地 `docs/design/Seedwake/Foglight-Tripo/B-Petal/` 下的 `Foglight-Petal.glb` 和 `Textures/`、`--tailor` 生成的 `.cache/verdant/atelier/Neris.glb`，并按 [yulan.py](tools/yulan.py) 文件头安装 meshoptimizer。运行 `python -B tools/petal.py` 生成蒙皮和贴图，再运行 `python -B tools/neris.py outfit`。后一步只换主角并同步预制体，不重建世界。要换回玉兰或原版，将 [Diver.lua](scripts/_proc/Diver.lua) 的 `outfit` 改为 `"Yulan"` 或 `"Neris"`，备好对应的 `.skin` 缓存后再运行后一步。
 
 下列操作会重建对应的项目文件，仅在修改制作源时执行。所有命令均从根目录运行，脚本位于 [scripts/_proc](scripts/_proc)。角色重绑需要 Pillow、Numba、Blender 5.2 和未随仓库分发的 `.cache/tripo/Neris_Tripo_H35.glb` 原件。首次 `--bake` 如果没有 `Neris.skin` 缓存，也会触发重绑并检查原件的 SHA-256。
 
 | 制作内容 | 入口与次序 |
 |---|---|
-| 真实地形、海床与开洞 | `python -B scripts/_proc/Coast.py` 内部调用 WorldTerrainCLI。再运行 `python -B scripts/_proc/Habitat.py` 重建种植点与林下遮蔽、银芒远景覆盖图。只再生覆盖图可加 `--cover-only` |
+| 真实地形、海床与开洞 | `python -B scripts/_proc/Coast.py` 需要独立引擎另行提供 WorldTerrainCLI。再运行 `python -B scripts/_proc/Habitat.py` 重建种植点与林下遮蔽、银芒远景覆盖图。只再生覆盖图可加 `--cover-only` |
 | 土路、草地、岩壁和潮滩 | 修改 [Strata.lua](scripts/_proc/Strata.lua) 或 [Headland.xml](assets/Materials/Headland.xml) 的 `WTDetail` 首值后，运行 `python -B tools/tideforge.py --strata`。源码版按地面实际尺寸生成纹理，Pillow 打包成 [八张贴图](assets/Textures/Strata)。重启游戏即可，不用重建地形或场景。`Coast.py` 不再覆盖这些贴图 |
 | 断桥与机械兽的金属、釉面 | 修改 [Tideforge.lua](scripts/_proc/Tideforge.lua) 后运行 `python -B tools/tideforge.py`，用源码版 TextureBaker Graph 和 Pillow 写入 [九张贴图](assets/Textures/Tideforge)，并用同仓构建器补齐元数据。机械兽按自身 UV 读取釉面和铜材，磨损会随关节运动。无需重烘场景，游戏直接读取成图 |
 | 榕树、棕榈和林下蕉叶 | `python -B tools/tideforge.py --bark` 用源码版生成树皮与地衣。`python -B scripts/_proc/Foliage.py` 用 NumPy、SciPy 和 Pillow 生成叶色、法线、透光和粗糙度贴图。两步可独立执行，重启游戏即可。只有修改 [树形](scripts/_proc/Woodland.lua) 时才需要按下方场景流程重建模型和林地边界 |
 | 星空、体积云、粒子、展厅影像 | 分别运行 `scripts/_proc/` 中的 `SkyNoise.py`、`Westerly.py`、`Squall.py`、`Transmission.py` |
-| 人物与动作 | `.\Play.cmd --tailor --bake` 从 H3.5 原件生成分区 PBR、119 根骨骼和 18 段动作，再按 `outfit` 重建场景。默认复用雾灯整装，重做见 [petal.py](tools/petal.py)。玉兰旧版制作见 [yulan.py](tools/yulan.py) |
+| 人物与动作 | `.\Play.cmd --tailor --bake` 从 H3.5 原件生成原版分区 PBR、119 根骨骼和 18 段动作，再按 `outfit` 重建场景。`Petal` 和 `Yulan` 复用各自烘焙好的模型，分别由 [petal.py](tools/petal.py) 和 [yulan.py](tools/yulan.py) 适配 |
 | 场景与通用模型 | `.\Play.cmd --bake` 运行 `Bake.lua`，写入 `assets/Scenes/Main.xml`、模型和关联元数据 |
 | 红帆、船队与雾钟 | 场景烘焙时由 [Packet.lua](scripts/_proc/Packet.lua) 生成船体、帆具、吊架、雾钟和光圈。帆布色纹和风摆见 [Suncloth.shader](assets/Shaders/BLGL/Suncloth.shader)。[Homeward.lua](scripts/Game/Homeward.lua) 在游戏中按船首尾的实时浪高、敲钟次数与灯塔进度驱动同一支船队 |
 | 景物反射 | 场景稳定后用 `.\Play.cmd --survey-probes` 采集三处 HDR 六面图并预滤波。结果写入 `assets/Reflections` |
 | UUID 校验与补齐 | `.\Play.cmd --meta` 只调用指定版本的 `project_builder.py --meta-only` |
 
 ### 小满的原版蒙皮与共用步态
-
-正式主线用五层状态机协调移动、交互、重心转移、上身攻防和支撑腿，共引用 33 段动作。使用现有角色骨架和整套伞盾剑，灯室取芯后才能使用。
 
 早期的 18 段动作共用 119 根骨骼。行走和潜行的双步周期分别为 0.78 秒和 0.72 秒，移速仍为每秒 1.70 米和 1.72 米。蹲下时左手移向披风扣，骑乘、持弓和松弦各用独立的手指姿势。下方影像与检测数据记录的是早期原版蒙皮，不代表当前动作。
 

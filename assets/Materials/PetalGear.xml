@@ -1,6 +1,6 @@
 <material>
     <surfaceshader name="Shaders/BLGL/Petal.shader" />
-    <surfacetexture name="pigment" texture="Textures/Petal/Gear.png" type="Texture2D" />
+    <surfacetexture name="pigment" texture="Textures/Petal/InkGear.png" type="Texture2D" />
     <surfacetexture name="detail_tex" texture="Textures/Petal/GearDetail.png" type="Texture2D" />
     <parameter name="gear" value="1.0" />
 </material>

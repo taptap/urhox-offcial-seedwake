@@ -1,5 +1,10 @@
 -- Choose Petal, Yulan or Neris at bake time, then run tools/neris.py outfit.
 local outfit="Petal"
+local shared=outfit=="Petal"
+local axes=require "Game.PetalRig"
+local function live(key) return shared and axes.name(key) or key end
+local function offset(key,p) return shared and axes.offset(key,p) or p end
+local function rotation(key,q) return shared and axes.orientation(key,q) or q end
 -- Native ToModel supplies the bind skeleton. Every render stream is replaced by the actual weighted mesh.
 local K=require "_proc.Kit"
 local V=Vector3
@@ -30,7 +35,7 @@ local function import(key)
         parts[i]={start=f:ReadUInt(),count=f:ReadUInt(),center=f:ReadVector3()}
     end
     local nv,ni,large=f:ReadUInt(),f:ReadUInt(),f:ReadUInt()~=0
-    if key=="Neris" then assert(nv==34019 and ni==49672*3 and #parts==6,"Stale Tripo stream") end
+    if key=="Neris" then assert(nv==34019 and ni==49672*3 and #parts==6,"Stale Neris stream") end
     assert(nv>0 and ni%3==0 and ni==parts[#parts].start+parts[#parts].count)
     local vb,ib=VertexBuffer(),IndexBuffer()
     vb.shadowed,ib.shadowed=true,true
@@ -61,13 +66,15 @@ local function import(key)
 end
 
 local function garment(key,materials,rebuild)
-    if rebuild then
+    -- Petal.mdl already contains the shared 3C bind and inverse matrices.
+    -- The legacy VH52 stream would silently replace it with the source rig.
+    if rebuild and not shared then
         local keys=import(key)
         assert(table.concat(keys,";")==table.concat(materials,";"),"Stale slots: "..key)
     end
     local saved=assert(cache:GetResource("Model","Models/"..key..".mdl"))
     local rig=key==outfit and saved.skeleton or nil
-    assert((not rig or rig.numBones==119) and saved.numGeometries==#materials)
+    assert((not rig or rig.numBones==(shared and 134 or 119)) and saved.numGeometries==#materials)
     return {skeleton=rig,models={{model=saved,materials=materials,castShadows=rig~=nil}}}
 end
 
@@ -111,9 +118,9 @@ end
 ---@param sim KawaiiPhysics
 local function spine(sim,bone,dy,dz,length,r,side)
     local capsule=KawaiiPhysicsCapsuleLimit()
-    capsule.drivingBone=bone
-    capsule.offsetLocation=V(side or 0.,dy,dz)
-    capsule.offsetRotation=Quaternion(V.FORWARD,V.UP)
+    capsule.drivingBone=live(bone)
+    capsule.offsetLocation=offset(bone,V(side or 0.,dy,dz))
+    capsule.offsetRotation=rotation(bone,Quaternion(V.FORWARD,V.UP))
     capsule.length,capsule.radius=length,r
     sim:AddCapsuleLimit(capsule)
 end
@@ -121,10 +128,24 @@ end
 ---@param sim KawaiiPhysics
 local function shield(sim,bone,dy,dz,r)
     local sphere=KawaiiPhysicsSphericalLimit()
-    sphere.drivingBone=bone
-    sphere.offsetLocation=V(0,dy,dz)
+    sphere.drivingBone=live(bone)
+    sphere.offsetLocation=offset(bone,V(0,dy,dz))
     sphere.radius=r
     sim:AddSphericalLimit(sphere)
+end
+
+-- Author in the actual 3C parent frame. Kawaii capsules extend along +Z,
+-- while these joints run along local -X with a mirrored elbow bend.
+local function sleeve(cape,hero,from,to,lo,hi,radius)
+    local parent=assert(hero:GetChild(live(from),true))
+    local joint=assert(parent:GetChild(live(to)))
+    local span=joint.position
+    local limit=KawaiiPhysicsCapsuleLimit()
+    limit.drivingBone=parent.name
+    limit.offsetLocation=span*((lo+hi)*.5)
+    limit.offsetRotation=Quaternion(V.FORWARD,span:Normalized())
+    limit.length,limit.radius=span.length*(hi-lo),radius
+    cape:AddCapsuleLimit(limit)
 end
 
 ---@param scene Scene
@@ -142,13 +163,17 @@ return function(scene,rebuild)
     mesh.viewMask=1
     mesh.updateInvisible=true
     mesh.animationLodBias=0
-    local head=assert(hero:GetChild("Head",true))
+    local head=assert(hero:GetChild(live("Head"),true))
     if outfit~="Neris" then
-        local silk=garment(outfit.."Veil",{"Filament"},rebuild)
-        local fringe=K.attach(head,silk,"Filament",V(0,-1.466,-.049)):GetComponent("StaticModel")
+        local silk=garment(outfit.."Veil",shared and {"Filament","PetalFringe"} or {"Filament"},rebuild)
+        local fringe=K.attach(head,silk,"Filament",offset("Head",V(0,-1.466,-.049)),
+            rotation("Head",Quaternion.IDENTITY)):GetComponent("StaticModel")
         fringe.viewMask,fringe.drawDistance=1,9
         -- The high braid falls behind the nape, clear of the scarf and shoulder shell.
-        local braids=settle(hero,{"PlaitL0","PlaitR0"},.372,.398,.017,19,.79,.77)
+        local roots={"PlaitL0","PlaitR0"}
+        local braids=shared and settle(hero,roots,.245,.42,.017,19,.85,.75,.45)
+            or settle(hero,roots,.372,.398,.017,19,.79,.77)
+        if shared then braids:SetSimpleExternalForce(V(0,0,.012)) end
         shield(braids,"Head",.114,-.053,.102)
         shield(braids,"Neck",.014,-.04,.117)
         shield(braids,"Chest",.023,-.024,.132)
@@ -167,12 +192,15 @@ return function(scene,rebuild)
             spine(braids,"Chest",-.071,.075,.047,.072,x*.849)
         end
     end
-    local cape=settle(hero,{"M0_0","M1_0","M2_0","M3_0","M4_0"},.42,.305,.014,24,.93,.96,.18)
+    local mantle={"M0_0","M1_0","M2_0","M3_0","M4_0"}
+    local cape=shared and settle(hero,mantle,.27,.23,.014,24,.952,.94,.25)
+        or settle(hero,mantle,.42,.305,.014,24,.93,.96,.18)
+    if shared then cape:SetSimpleExternalForce(V(0,0,.012)) end
     -- A virtual tip keeps the last skinned link aligned with the moving hem.
     cape:SetBoneForwardAxis(KAWAII_PHYSICS_BONE_FORWARD_Y_NEGATIVE)
     cape:SetDummyBoneLength(.12)
-    cape:SetDampingCurveData(falloff(.52))
-    cape:SetGravity(V(0,-6.2,0))
+    cape:SetDampingCurveData(falloff(shared and .54 or .52))
+    cape:SetGravity(V(0,shared and -8.5 or -6.2,0))
     spine(cape,"Chest",-.098,.019,.204,.109)
     spine(cape,"Pelvis",-.007,.004,.11,.148)
     local ground=KawaiiPhysicsPlanarLimit()
@@ -187,6 +215,10 @@ return function(scene,rebuild)
         shield(cape,"Shin"..side,-.052,-.011,.085)
         -- The high cuff catches the tip before it folds around a raised heel.
         shield(cape,"Ankle"..side,.077,.043,.111)
+        if shared then
+            sleeve(cape,hero,"Arm"..side,"Fore"..side,.24,.96,.085)
+            sleeve(cape,hero,"Fore"..side,"Hand"..side,.08,.91,.064)
+        end
     end
     for i=1,4 do
         for j=1,5 do
@@ -208,7 +240,7 @@ return function(scene,rebuild)
         target.bone="Sash"..side.."1"
         target.includeChildBones=true
         local sync=KawaiiPhysicsSyncBone()
-        sync.bone="Thigh"..side
+        sync.bone=live("Thigh"..side)
         sync.applyDirectionZ=KAWAII_PHYSICS_SYNC_BONE_DIRECTION_POSITIVE
         sync.globalScale=V(0.,0.,.47)
         sync:AddTargetRoot(target)
@@ -235,7 +267,5 @@ return function(scene,rebuild)
         stamp.drawDistance=34
         stamp.castShadows=false
     end
-    local heliograph=require "_proc.Heliograph"
-    heliograph(actor)
     assert(hero:GetChild("PlaitL7",true) and hero:GetChild("M4_5",true),"missing braided hair or cape joints")
 end

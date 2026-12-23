@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<node id="2">
+    <attribute name="Is Enabled" value="false" />
+    <attribute name="Name" value="RecallThread" />
+    <component type="StaticModel" id="1">
+        <attribute name="Model" value="Model;Models/RecallThread.mdl" />
+        <attribute name="Material" value="Material;Materials/RecallThread.xml" />
+        <attribute name="Cast Shadows" value="false" />
+        <attribute name="View Mask" value="1" />
+    </component>
+</node>

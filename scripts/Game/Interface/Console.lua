@@ -138,8 +138,9 @@ function M:panels(open,menu)
     if self.survey then self.survey:SetVisible(open) end
     -- F9 also hands control of the mouse away from the bow. Release
     -- over a menu or in free camera must not fire on returning.
-    local bow=g.signals
-    bow.down,bow.drawing,bow.charge,bow.chargeTime=false,false,0.,0.
+    g.signals:lower()
+    g.hero.carry.buffer,g.hero.carry.motion.queue=0.,false
+    g.orbit.bowZoom,g.orbit.bowKick=0.,0.
     if open or menu then
         local layer=open and self.survey or self.pause
         layer:Animate({keyframes={[0]={opacity=0,translateY=13},[1]={opacity=1,translateY=0}},

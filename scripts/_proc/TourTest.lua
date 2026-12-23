@@ -42,9 +42,13 @@ function Tour.collect(self,g,c,dt,nav)
         local kind,id=i:match("^(%a+)(%d)$")
         id=tonumber(id)
         if g.keeps.seen[kind][id] then
-            if kind=="memory" and id<=2 and g.keeps.exposure>3.82 then
-                if g.keeps.exposure<4.23 then self:proof(320+id) end
-                return true
+            if kind=="memory" and id<=2 then
+                if g.keeps.photo~=id then
+                    for _,rec in ipairs(g.keeps.notices) do if rec.photo==id then return true end end
+                elseif g.keeps.exposure>3.82 then
+                    if g.keeps.exposure<4.23 then self:proof(320+id) end
+                    return true
+                end
             end
             self.field=self.field+1
         elseif kind=="memory" and id<=2 then
@@ -215,4 +219,119 @@ function Tour.music(self,g,c,dt,nav)
     return true
 end
 
+-- Observe the normal collection route. These probes never grant an item.
+function Tour.harvest(self,g)
+    local f,k=g.flowers,g.keeps
+    local seen=self.finds
+    if not seen then
+        seen={receipts={},flowers={},sites={},reef={},count=0}
+        self.finds=seen
+    end
+    for _,flight in ipairs(g.gather.live) do
+        if flight.time>0. and not flight.landed then
+            if flight.item then
+                assert(flight.item.node.enabled and not (flight.item.beam and flight.item.beam.enabled))
+                if flight.notice then assert(flight.notice.waiting) end
+            end
+            if flight.time>flight.duration*.51 then
+                self:proof(({memory=2000,light=2100,sea=2200,flower=2300,gear=2400,letter=2500})[flight.kind]+flight.index)
+            end
+        elseif flight.landed then
+            assert(not flight.notice and not flight.item)
+        end
+    end
+    local note=k:receipt(g)
+    if note then
+        assert(k.seen[note.kind][note.index] and note.count<=k.count[note.kind])
+        if note.age>.34 then
+            local id=note.kind..note.index
+            if not seen.receipts[id] then
+                seen.receipts[id]=true
+                seen.count=seen.count+1
+                self.report("VH/RECEIPT "..id.." "..note.title.." "..note.label)
+                self:proof(({light=1100,memory=1200,sea=1300})[note.kind]+note.index)
+            end
+        end
+    end
+    if g.focus.framed and g.focus.studied[g.focus.framed] and g.player.aiming and not g.signals.down then
+        self:proof(1500+g.focus.framed)
+    end
+    for i,a in ipairs(k.items) do
+        if a.clasp.enabled then
+            assert(k.seen[a.kind][a.index] and not g.duel.active)
+            if not a.flight then
+                assert(not a.node.enabled)
+                seen.sites[i]=true
+            end
+        end
+    end
+    for i,a in ipairs(k.reefs) do
+        if a.clasp.enabled then
+            assert(g.dial.visited[i] and k.seen.light[i+3])
+            seen.reef[i]=true
+        end
+    end
+    for i,n in ipairs(f.flower) do
+        if not f.saved[i] then assert(f.gathered[i]==0.) end
+        if f.saved[i] then
+            assert(not f:available(i,g.journey.step))
+            if f.gathered[i]==1. and not seen.flowers[i] then
+                assert(f.lamps[i].brightness==0.)
+                for slot in pairs(f.stamens[i]) do
+                    assert(n:GetComponent("StaticModel"):GetMaterial(slot).name=="Materials/Copper.xml")
+                end
+                seen.flowers[i]=true
+                self:proof(1400+i)
+                self.report("VH/GATHERED "..i.." folded=true")
+            end
+        end
+    end
+end
+
+function Tour.checkHarvest(self,g,reset,c)
+    local f,k=g.flowers,g.keeps
+    if reset then
+        local intro=g.homeward.filming
+        assert(intro==not self.leftIntro and g.journey.step==1)
+        assert(not k.notices[1] and #g.gather.live==0)
+        for _,a in ipairs(k.items) do
+            assert(not a.clasp.enabled and not a.rest and not a.flight)
+            if a.beam then
+                local d=(a.at-g.orbit.camera.node.worldPosition).length
+                local message=("VH/RESTORE memory=%d model=%s beam=%s distance=%.2f step=%d"):format(
+                    a.index,tostring(a.node.enabled),tostring(a.beam.enabled),d,g.journey.step)
+                self.report(message)
+                local active=a.first==1
+                assert(a.node.enabled==active,message)
+                if active then
+                    assert(intro and d>78. or not intro and d<34.,message)
+                    assert((a.node.worldScale-V.ONE*a.scale).length<.001,message)
+                end
+                assert(a.beam.enabled==(active and not intro),message)
+            end
+        end
+        for _,a in ipairs(k.reefs) do assert(not a.clasp.enabled) end
+        for i,n in ipairs(f.flower) do
+            for slot,mat in pairs(f.stamens[i]) do
+                assert(n:GetComponent("StaticModel"):GetMaterial(slot).name==mat.name)
+            end
+        end
+        if intro then
+            -- Leave the opening with a real look input. Check the very next
+            -- displayed frame, including lights that were culled at sea.
+            self.leftIntro=true
+            c.dx=12.
+            return false
+        end
+        self.report("VH/GATHER reset=true camera=shoulder")
+        return true
+    end
+    local marks=self.finds
+    assert(marks.count==20,"Collection receipts: "..marks.count)
+    for i=1,5 do assert(marks.flowers[i] and f.gift[i].enabled) end
+    for i=1,3 do assert(marks.reef[i]) end
+    for i=1,#k.items do assert(marks.sites[i],"Missing clasp "..i) end
+    assert(g.journey.coreReady and g.journey.key and g.signals.armed and g.dial.received[3])
+    self.report("VH/GATHER receipts=20 sites="..#k.items.." reef=3 flowers=5")
+end
 return Tour

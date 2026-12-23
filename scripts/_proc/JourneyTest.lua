@@ -131,84 +131,134 @@ function T:shoot(g,c,dt,a,shot)
 end
 
 function T:duel(g,c,dt)
-    local d,kit,q=g.duel,g.hero.carry,g.player:point()
-    if faults and d.active and d.phase==1 and d.link==2 and not self.returned then
-        c.reset=true
-        self.returned=true
-        return
-    end
-    if self.returned and not self.returnSeen then
-        assert(not d.active and d.phase==1 and d.link==2 and g.pressure.count==3 and not d.field.origin)
-        assert(kit.view=="owned" and not kit.blocking and not g.signals.down)
-        self.returnSeen=true
-        self.report("VH/RETRY previous pin retained")
-    end
-    if faults and d.active and d.phase==3 and d.mode=="reflect" and d.link==2 and d.reflections==1 and not self.failedMirror then
-        -- Drop the shield and let a complete return window pass. The first
-        -- mirror must remain tuned until the next defensive exchange.
-        if not self.waiting then self.waiting=true end
-        return
-    end
-    if self.waiting and not self.failedMirror and d.mode=="recoil" then
-        assert(d.reflections==1 and d.phase==3 and d.link==2)
-        self.failedMirror=true
-        self.report("VH/RETRY reflected segment retained")
-    end
-    if faults and d.phase==2 and not self.retried then
-        if g.hp<=0 then
-            self.defeat=true
-            return
-        elseif self.defeat and not d.active then
-            assert(g.hp==100 and g.pressure.count==3 and g.journey.key and g.player.bonuses.swim)
-            assert(g.hero.carry.view=="owned" and not d.cleared)
-            self.retried=true
-            self.report("VH/RETRY phase=2 valves=3 retained=1 hp=100")
-        elseif d.mode=="slam" then
-            -- Stay inside the strike. No health writes or forced retries.
-            mouse(g,c,heading(g.herd[3].node.worldPosition-q),11,dt)
-            return
-        end
-    end
-    if not d.active then steer(g,c,d.centre,dt,12,1.) return end
+    local d,kit,q,b=g.duel,g.hero.carry,g.player:point(),g.signals
+    local p=g.player
     local at=g.herd[3].node.worldPosition
-    if d.mode=="cross" then
-        c.aim=true
-        mouse(g,c,heading(at-q),15,dt,true)
-        if d.time>1.1 then self:proof(740+d.phase) end
-    elseif d.mode=="lure" then
-        steer(g,c,d.field.at,dt,16,1.16)
-        if d.field.hold>.15 then self:proof(750+d.link) end
-    elseif d.mode=="open" then
-        local dist=steer(g,c,d.shackle.at,dt,7,.96)
-        if dist<1.95 and kit.ready then
-            c.press=kit.motion.name=="Ready" or kit.motion.name=="Guard"
-            if kit.motion.name=="Sweep" then self:proof(420+d.phase) end
-        end
-    elseif d.mode=="slam" then
-        local delta=d.mark-q
-        mouse(g,c,heading(at-q),21,dt)
-        if d.time>.45 and delta.length<4.38 then
-            local side=Quaternion(g.orbit.yaw,Vector3.UP)*Vector3.RIGHT
-            c.x=side:DotProduct(d.centre-d.mark)>0 and 1 or -1
-            c.burst=d.cool<=0
-        end
-        if d.time>.86 then self:proof(412) end
-    elseif d.mode=="reflect" then
-        focus(g,c,d.receiver.at,dt)
-        if d.aimTime>.35 then
-            self:proof(413)
-            self:proof(760+10*d.link+d.reflections+1)
-        end
-    else
-        local guard=d.phase~=2
-        -- Compare a timed block on the collection route with a held guard on
-        -- the direct route. Both must open the first shackle.
-        if self.story and d.phase==1 and d.link==1 then guard=d.mode=="strike" and d.duration-d.time<=.28 end
-        if d.mode=="charge" and d.time>1.04 then self:proof(743+d.phase) end
-        c.aim=guard
-        mouse(g,c,heading(at-q),8,dt,guard)
-        if d.mode=="strike" and d.time>1.1 and kit.blocking then self:proof(d.phase==3 and 414 or 411) end
+    local function gapXZ(a0,b0) return math.sqrt((a0.x-b0.x)^2+(a0.z-b0.z)^2) end
+
+    -- Proof samples read the frame just rendered from real combat state.
+    local bowN,swordN,brokenN=d.bowHits or 0,d.swordHits or 0,d.broken or 0
+    if bowN>(self.lastBowN or 0) then self.lastBowN=bowN self:proof(953) end
+    if swordN>(self.lastSwordN or 0) then self.lastSwordN=swordN self:proof(954) end
+    if brokenN>(self.lastBrokenN or 0) then
+        self.lastBrokenN=brokenN
+        self:proof(954+brokenN)
     end
+    local dodging=(d.dodge or 0.)>0.
+    if dodging and not self.wasDodging then self.rollAt=self.clock self.sawDodge=true end
+    self.wasDodging=dodging
+    if self.rollAt and not self.rollShot and self.clock-self.rollAt>=.11 then
+        self.rollShot=true
+        self:proof(952)
+    end
+    if (d.flash or 0.)>0. then self.sawBlock=true self:proof(958) end
+    local inWind=d.active and (d.mode=="sweep" or d.mode=="slam")
+    if inWind and not self.inWind then
+        self.windupNo=(self.windupNo or 0)+1
+        self.dodgeSent=false
+    end
+    self.inWind=inWind
+    if inWind then
+        if d.mode=="sweep" and d.time>.34 then self:proof(950) end
+        if d.mode=="slam" and d.time>.4 then self:proof(951) end
+    end
+
+    -- Fault injection: R recovery and defeat recovery keep broken segments
+    -- and current segment armor. Only real reset key / HP path is used.
+    if faults and d.active and (d.broken or 0)>=1 and not self.returned then
+        self.retPhase,self.retBroken,self.retArmor=d.phase,d.broken,d.armor
+        self.returned=true
+        c.reset=true
+        return c
+    end
+    if faults and self.returned and not self.returnSeen then
+        assert(not d.active and d.phase==self.retPhase and (d.broken or 0)==self.retBroken)
+        assert(math.abs(d.armor-self.retArmor)<.01 and g.pressure.count==3 and g.hp==100 and not d.field.origin)
+        assert(kit.view=="owned" and not kit.blocking and not b.down)
+        self.returnSeen=true
+        self.report(("VH/RETRY R retained phase=%d broken=%d armor=%.1f"):format(d.phase,d.broken,d.armor))
+    end
+    if faults and self.returnSeen and not self.retried then
+        if g.hp<=0 or self.defeat then
+            if not self.defeat then
+                self.defeat=true
+                self.deadPhase,self.deadBroken=d.phase,d.broken
+            end
+            if not d.active then
+                assert(g.hp==100 and g.pressure.count==3 and g.journey.key and not d.cleared)
+                assert(d.phase==self.deadPhase and (d.broken or 0)==self.deadBroken)
+                assert(kit.view=="owned" and not kit.blocking)
+                self.retried=true
+                self.report(("VH/RETRY defeat retained phase=%d broken=%d hp=%.0f"):format(d.phase,d.broken,g.hp))
+            else
+                return c
+            end
+        else
+            self.deathClock=(self.deathClock or 0.)+dt
+            assert(self.deathClock<95.,"Keeper could not down tanking player")
+            -- Deliberately stand inside the marked circle without guard or roll.
+            if inWind then steer(g,c,d.mark,dt,6,.4)
+            else steer(g,c,at,dt,6,2.9) end
+            c.aim,c.burst,c.press,c.fire=false,false,false,false
+            return c
+        end
+    end
+
+    if not d.active then
+        steer(g,c,d.centre,dt,12,1.)
+        return c
+    end
+    self.duelClock=(self.duelClock or 0.)+dt
+    assert(self.duelClock<150.,"Direct-input duel stalled")
+
+    local gap=gapXZ(at,q)
+    if (d.bowHits or 0)>=4 then self.swordStage=true end
+    local u=inWind and math.min(1.,d.time/math.max(.01,d.duration)) or 0.
+    local danger=gapXZ(d.mark,q)<d.radius+.3
+    local wantBlock=inWind and self.swordStage and (not self.sawBlock or self.windupNo%2==1)
+    local wantEvade=inWind and not wantBlock and danger
+
+    if wantBlock then
+        mouse(g,c,heading(at-q),8,dt,true)
+        c.aim=true
+        c.z=gap>4.3 and 1 or 0
+        c.x=0
+        return c
+    end
+    if wantEvade then
+        mouse(g,c,heading(at-q),8,dt,true)
+        c.x=(self.windupNo%2==0 and 1 or -1)
+        c.z=0
+        if u>=.58 and (d.cool or 0.)<=0. and (d.dodge or 0.)<=0. and not self.dodgeSent then
+            c.burst=true
+            self.dodgeSent=true
+        end
+        return c
+    end
+
+    if not self.swordStage then
+        if d.slot~=1 then c.weapon=1 end
+        focus(g,c,g.herd[3].bone.Hull.worldPosition,dt)
+        if b.down then
+            c.fire=b.chargeTime<.56
+            c.press=false
+        elseif d.slot==1 and not b.snap and b.flight.cooldown<=0 and not b.flight.pending and not b.waitUp then
+            c.fire,c.press=true,true
+        end
+        if u>=.55 and inWind and not danger then c.z=0
+        elseif gap<7. then c.z=-1
+        elseif gap>11.5 then c.z=1
+        end
+        return c
+    end
+
+    if d.slot~=2 then c.weapon=2 end
+    steer(g,c,at,dt,5.5,3.35)
+    if gap<5.4 and d.slot==2 and self.clock-(self.lastSwing or -1.)>=.32 then
+        c.press=true
+        self.lastSwing=self.clock
+    end
+    return c
 end
 
 -- Optional live action readback from this same input route. Keep the clock so
@@ -216,6 +266,17 @@ end
 function T:record(g)
     local n,t=g.journey.step,g.journey.timer
     local q=g.player:point()
+    if settings.harvest then
+        -- Retain only the catch and immediate follow-through, in real play.
+        if not g.suspended and not g.orbit.free then
+            for _,f in ipairs(g.gather.live) do
+                self.findClip=f.kind..f.index
+                self.endFind=self.clock+1.18
+            end
+            if self.endFind and self.clock<self.endFind then self:capture(self.findClip) end
+        end
+        return
+    end
     local clip=n==2 and (not self.story or self.field>=10) and "wind" or n==3 and t<1.7 and "release" or
         n==4 and g.player:point().z> -96 and "crossing" or
         (n==5 and (not self.story or t>6.) or n==6 and t<1.8) and "gate" or
@@ -234,6 +295,15 @@ function T:record(g)
     -- actual sword grip. A free left hand is deliberately not constrained.
     if settings.fit then
         local kit=g.hero.carry
+        if kit.view=="owned" then
+            local motion=kit.motion
+            if kit.lift==0. and n==12 and t>1.24 and not g.hero.showing then self:proof(2101)
+            elseif kit.lift>.48 and kit.lift<.61 then self:proof(2102)
+            elseif kit.lift==1. and motion.split<1. then self:proof(2110+math.floor(motion.split*8.))
+            elseif kit.blocking then self:proof(g.duel.active and 2121 or 2120)
+            elseif kit.cut then self:proof(g.duel.active and 2123 or 2122)
+            elseif motion.split==1. and motion.name=="Ready" then self:proof(2124) end
+        end
         if kit.lift==1. and kit.view=="owned" and kit.motion.supportError then
             local rig=require "Game.ParasolRig"
             local palm=g.hero.bones.GripR.worldPosition
@@ -251,6 +321,13 @@ function T:record(g)
                 self.poses,self.braced,self.palm*1000.,self.support*1000.))
         end
     end
+    if not self.reader then return end
+    if settings.profile and settings.route=="brakes" then
+        local kit=g.hero.carry
+        if kit.lift>0. and not self.unsheathed then self.unsheathed=self.clock end
+        if self.unsheathed and self.clock-self.unsheathed<2.46 then self:capture("deploy") end
+        return
+    end
     -- On a musical tour retain actual inputs, not a second staging
     -- of the encounter. Leave out the stretches between demonstrations.
     if settings.melody or settings.route=="brakes" then
@@ -261,12 +338,15 @@ function T:record(g)
         elseif song.current then
             clip=song.next>=2 and song.next<=7 and "melody"..song.current or nil
         elseif n==12 and d.active then
-            clip=(d.phase==1 and d.link==1 or d.phase==2 and d.link==2 or d.phase==3 and d.link==3)
-                and "lock"..d.phase or nil
+            clip=d.mode=="sweep" and "sweep" or d.mode=="slam" and "slam" or d.mode=="break" and "break" or "duel"..d.phase
         elseif n==13 and t>1.64 then clip=nil
         elseif n==14 and g.player.hold>0 then clip="spindle"
         elseif n==16 and g.journey.reply then clip="response" end
     end
+    self:capture(clip)
+end
+
+function T:capture(clip)
     if not clip or self.clock+.0001<self.nextRead then return end
     self.recorded=self.recorded+1
     assert(graphics:TakeScreenShot(self.reader))
@@ -291,7 +371,8 @@ function T:read(g,dt)
     local q=p:point() --[[@as Vector3]]
     local n,t=j.step,j.timer
     self.clock=self.clock+dt
-    if self.reader then self:record(g) end
+    if self.reader or settings.fit then self:record(g) end
+    if settings.harvest then Tour.harvest(self,g) end
     if self.restartAt then
         -- Reset after a fully populated book. A single click must preserve
         -- everything, and only the confirmed second press starts from zero.
@@ -316,8 +397,9 @@ function T:read(g,dt)
             end
             local k=g.keeps.count
             assert(k.light+k.sea+k.memory+g.flowers.count+g.focus.count==0)
-            assert(g.duel.phase==1 and g.duel.link==1 and g.duel.waves==0 and not g.duel.cleared)
+            assert(g.duel.phase==1 and g.duel.link==1 and g.duel.waves==0 and not g.duel.cleared and (g.duel.broken or 0)==0)
             assert(g.hero.carry.view=="hidden" and not g.homeward.start and not g.network.order)
+            if settings.harvest and not Tour.checkHarvest(self,g,true,c) then return c end
             self.report("VH/REPLAY confirmed new journey cleared all earned progress")
             g.exiting=true
         end
@@ -833,7 +915,7 @@ function T:read(g,dt)
     elseif n==16 and t>wait+.4 then
         assert(self.uses==2 and self.floated and (m or not j.reply))
         assert(g.signals.required==8 and g.duel.cleared and g.duel.phase==4 and g.duel.stem)
-        assert(g.duel.waves==8 and g.network.order[1]==g.signals.beacon)
+        assert(g.duel.broken==3 and (g.duel.bowHits or 0)>=3 and (g.duel.swordHits or 0)>=3 and g.network.order[1]==g.signals.beacon)
         local world={}
         for _,i in ipairs(g.network.order) do
             assert(not world[i] and g.network.light[i].enabled and g.network.shafts[i].enabled)
@@ -922,9 +1004,9 @@ function T:read(g,dt)
         end
         for i,gift in ipairs(g.flowers.gift) do assert(gift.enabled==not not g.flowers.saved[i]) end
         if faults then
-            assert(self.handback and self.returnSeen and self.failedMirror)
+            assert(self.handback and self.returnSeen)
             assert(self.missed and self.wrong and self.retried and self.desk and g.signals.optional==2)
-            self.report("VH/FAULTS missed=true order=true retry=true bells=2")
+            self.report("VH/FAULTS missed=true order=true retry=true rKeep=true bells=2")
         end
         if m then
             self.finished=self.finished and g.flowers.count==5 and g.focus.count==4
@@ -939,6 +1021,7 @@ function T:read(g,dt)
         self.report("VH/FIELDNOTES flowers="..g.flowers.count.." records="..g.focus.count)
         self.report(string.format("VH/JOURNEY finished=%s gallop=%s jump=%s slide=%s valves=%d seconds=%.3f",
             tostring(self.finished),tostring(self.gallop),tostring(self.jumped),tostring(self.strike),g.pressure.count,self.clock))
+        if self.finished and settings.harvest and m then Tour.checkHarvest(self,g,false) end
         if self.finished and settings.melody and settings.replay then
             assert(self.playedAgain)
             self.restartAt=self.clock

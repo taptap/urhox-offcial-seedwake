@@ -1,0 +1,6 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/PetalLocks.shader" />
+    <surfacetexture name="grain" texture="Textures/Petal/Sweep.png" type="Texture2D" />
+    <cull value="none" />
+    <shadowcull value="none" />
+</material>

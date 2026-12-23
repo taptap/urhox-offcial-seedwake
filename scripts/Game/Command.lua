@@ -6,6 +6,7 @@
 ---@field dx number
 ---@field dy number
 ---@field wheel number
+---@field weapon integer|nil 0 toggles carry without changing selection, 1 and 2 select weapons
 ---@field crouch boolean
 ---@field walk boolean
 ---@field boost boolean
@@ -38,6 +39,9 @@ function M.read()
     local delta=input.mouseMove
     c.dx,c.dy=delta.x,delta.y
     c.wheel=input.mouseMoveWheel
+    if pressed(KEY_1) then c.weapon=1
+    elseif pressed(KEY_2) then c.weapon=2
+    elseif pressed(KEY_X) then c.weapon=0 end
     c.crouch=pressed(KEY_C)
     c.walk=held(KEY_V)
     c.boost=held(KEY_LSHIFT) or held(KEY_RSHIFT)

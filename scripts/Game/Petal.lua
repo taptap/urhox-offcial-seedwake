@@ -219,8 +219,11 @@ function M.drive(h,dt,listening)
             weight(f,3,0.,dt)
         end
     else
-        weight(f,3,name=="Ready" and .61 or 1.,dt)
-        weight(f,4,drive[name]*free*free*(3.-2.*free),dt)
+        -- Ease into and out of the combat stance as the ribs open.
+        local rise=min(1.,motion.split/.46)
+        rise=rise*rise*(3.-2.*rise)
+        weight(f,3,(name=="Ready" and .61 or 1.)*rise,dt)
+        weight(f,4,drive[name]*rise*free*free*(3.-2.*free),dt)
         if free==0. then f:SetLayerWeight(4,0.) end
     end
     -- Save only the constrained arm exit. The new FSM pose already

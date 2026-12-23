@@ -1,10 +1,10 @@
 # 小满与机器兽｜角色迭代和材质
 
-**主线定稿为雾灯 B-Petal 整装。** 小满使用项目内修订后的脸部、棕色右垂单辫、红发带、左肩披风和双灯。辨认版本先看 [Main.xml](../assets/Scenes/Main.xml) 中 `Trailblazer / Neris` 的模型和材质。节点、动作状态机和[预制体](../assets/Prefabs/Neris.prefab)沿用 Neris 这个名字。
+**主线定稿为雾灯 B-Petal 整装。** 小满使用项目内修订后的脸部、上提的右垂编辫、黛青色发带、黑白金衣装、左肩白披风和双灯。辨认版本先看 [Main.xml](../assets/Scenes/Main.xml) 中 `Trailblazer / Neris` 的模型和材质。节点、动作状态机和[预制体](../assets/Prefabs/Neris.prefab)沿用 Neris 这个名字。
 
-![小满的实机近景与整装](captures/Characters/Xiaoman.jpg)
+**水墨武器与 3C 骨架**　主程序使用松燕伞盾剑和松翎弓。小满的 134 根骨骼和五层状态机配套 33 段重定向动画。[武器与动作](#水墨武器与动作)一节说明实际绑定。黛青版主程序实拍、跑停慢放与复核记录保存在 `docs/captures/M22/`。初次换骨与武器接入记录在 `docs/captures/M21/`。
 
-![小满的原头近景](captures/Characters/XiaomanHead.jpg)
+初版外观参考　[红发带整装](captures/Characters/Xiaoman.jpg) · [原头近景](captures/Characters/XiaomanHead.jpg)
 
 [四只机器兽实拍](captures/Characters/Machines.jpg) · [主游戏入口](../scripts/main.lua) · [回到游玩说明](../README.md)
 
@@ -15,32 +15,40 @@
 | Neris H3.5 | 原始六槽 PBR 和 119 骨骨架。保留动作、握持和旧版检测基准。旧文档里的涅里斯对应现在的小满。 |
 | Yulan 玉兰 | V6 的头脸、雀斑、琥珀眼，配 V7 衣装、发辫和玉兰簪。旧的 `YulanSkin` 和 `YulanIris` 不控制当前小满。 |
 | 雾灯 B 系列 | Portrait 调整五官，Outfit 确定披风、长辫和双灯，Voyage 增加衣装使用痕迹，Visage 保留原头修订。高模与 T 姿只供制作。 |
-| **B-Petal 当前整装** | 项目内修订后的脸部与眼睫，保留棕发和整装。主模型 `Petal.mdl`（`30f8379bc39a`），近景碎发 `PetalVeil.mdl`（`32f49fd9a8c6`）。沿用 119 骨和 3 组二次物理，更新单辫骨链并给胸、胯增加碰撞限制。 |
+| **B-Petal 当前整装** | 黛青发带、辫根上提 31 毫米，保留编辫、刘海和近景碎发。主模型 `Petal.mdl`（`956285318589`），头发 `PetalVeil.mdl`（`c37af92992e4`）。 66 根 3C 共用骨与 68 根扩展骨合计 134 根，3 组二次物理驱动 58 根骨骼。 |
 | **当前皮肤与头发** | 皮肤从统一调色改为分区处理眼睑、鼻翼、唇、面颊和耳缘。控制背光下脸颈的紫色偏色，保留眼线和嘴唇边缘。发束和发片按梳理方向反光，远处展宽高光，降低闪烁。 |
+
+### 起跑、停步和披风
+
+[Diver.lua](../scripts/_proc/Diver.lua)、主场景和角色预制体使用相同的 8 个披风碰撞胶囊。左右上臂和前臂各有一个，约束袖口附近的布面。[Pose.lua](../scripts/Game/Pose.lua) 在地面起跑的前 0.45 秒平滑摆臂，左肘后摆时避开肩扣，手套靠近腰灯时保留肘弯和袖口扭转。瞄准和持武器沿用各自的握持解算。
+
+在正式主场景中分别空手、背伞起跑，13 帧加速至 5.9 米/秒，随后急停。两段各 348 帧，60 Hz。起跑前 26 帧内左上臂最大相邻帧转角均为 8.26°。衣料与装备接触仅复核本次采样的动作与视角。
 
 ### 改哪个材质
 
-下表按主模型槽序列出。材质在 [Materials](../assets/Materials/)，贴图在 [Textures/Petal](../assets/Textures/Petal/)。版本列为下方查询命令输出的 SHA-256 前 12 位，可区分同名文件的不同内容。
+下表按主模型槽序列出。材质在 [Materials](../assets/Materials/)，贴图在 [Textures/Petal](../assets/Textures/Petal/)。版本列沿用黛青版交付清单的材质综合摘要前 12 位。
 
 | 槽 | 材质 | 改动位置与实机贴图 | 材质版本 |
 |---|---|---|---|
-| 1 | [PetalSkin](../assets/Materials/PetalSkin.xml) | 脸、颈、耳。Skin 2048²，SkinDetail 1024² | `0e53bbc1171b` |
-| 2 | [PetalIris](../assets/Materials/PetalIris.xml) | 虹膜、眼白和眼神光。Iris 512² | `e6188901c768` |
-| 3 | [PetalSuit](../assets/Materials/PetalSuit.xml) | 服装和部分发束。Suit 4096²，SuitDetail 1024² | `54850fbf3ef0` |
-| 4 | [PetalGear](../assets/Materials/PetalGear.xml) | 灯具、护具和配饰。Gear、GearDetail 各 1024² | `67438ce1bf8f` |
-| 5 | [PetalBraid](../assets/Materials/PetalBraid.xml) | 棕色粗辫。Braid、BraidDetail 各 512² | `1e6c80d3c97c` |
-| 6 | [PetalTrim](../assets/Materials/PetalTrim.xml) | 镶边和小零件。颜色与粗糙度来自顶点，金属度来自 UV | `88e5c7425ba0` |
-| 7 | [PetalSilk](../assets/Materials/PetalSilk.xml) | 双面发片。Silk 2048×1024，SilkDetail 1024×512 | `82facceefba8` |
-| 8 | [PetalLash](../assets/Materials/PetalLash.xml) | 睫毛。Lash 512²，独立裁切并跟随眨眼 | `0e8c7fd08966` |
-| 头部挂件 | [Filament](../assets/Materials/Filament.xml) | Head 下的 PetalVeil，9 米内显示近景细发，独立于身体八槽 | `f757ae5c82cc` |
+| 1 | [PetalSkin](../assets/Materials/PetalSkin.xml) | 脸、颈、耳。Skin 2048²，SkinDetail 1024² | `703059cf0074` |
+| 2 | [PetalIris](../assets/Materials/PetalIris.xml) | 虹膜、眼白和眼神光。Iris 512² | `d082b41702cf` |
+| 3 | [PetalSuit](../assets/Materials/PetalSuit.xml) | 服装和部分发束。InkSuit 4096²，SuitDetail 1024² | `d5a5aec32604` |
+| 4 | [PetalGear](../assets/Materials/PetalGear.xml) | 灯具、护具和配饰。InkGear、GearDetail 各 1024² | `057f3752f89a` |
+| 5 | [PetalBraid](../assets/Materials/PetalBraid.xml) | 棕色粗辫。Braid、BraidDetail 各 512² | `271e3692b8ba` |
+| 6 | [PetalTrim](../assets/Materials/PetalTrim.xml) | 镶边和小零件。颜色与粗糙度来自顶点，金属度来自 UV | `47e30ea02503` |
+| 7 | [PetalSilk](../assets/Materials/PetalSilk.xml) | 双面发片。Silk 2048×1024，SilkDetail 1024×512 | `fde5cd368e0e` |
+| 8 | [PetalLash](../assets/Materials/PetalLash.xml) | 睫毛。Lash 512²，独立裁切并跟随眨眼 | `8541feda591d` |
+| 头部挂件 | [Filament](../assets/Materials/Filament.xml) | Bip001 Head 下的 PetalVeil 第一槽，9 米内显示近景细发 | `f757ae5c82cc` |
+| 头部挂件 | [PetalFringe](../assets/Materials/PetalFringe.xml) | PetalVeil 第二槽，刘海与鬓发。Sweep 768×640 | `a9d8b9ebf48e` |
 
-前六槽使用 [Petal.shader](../assets/Shaders/BLGL/Petal.shader)，后两槽使用 [PetalSilk.shader](../assets/Shaders/BLGL/PetalSilk.shader)。两者共用 [PetalHair.shaderinc](../assets/Shaders/BLGL/PetalHair.shaderinc)。单独的近景飞发用 [Filament.shader](../assets/Shaders/BLGL/Filament.shader)。[Pose.lua](../scripts/Game/Pose.lua) 只向角色传入眨眼、风摆、天气和手持光源等动态参数。
+前六槽使用 [Petal.shader](../assets/Shaders/BLGL/Petal.shader)，后两槽使用 [PetalSilk.shader](../assets/Shaders/BLGL/PetalSilk.shader)。两者共用 [Lustre.shaderinc](../assets/Shaders/BLGL/Lustre.shaderinc)。刘海与鬓发使用 [PetalLocks.shader](../assets/Shaders/BLGL/PetalLocks.shader)。单独的近景飞发用 [Filament.shader](../assets/Shaders/BLGL/Filament.shader)。[Pose.lua](../scripts/Game/Pose.lua) 只向角色传入眨眼、风摆、天气和手持光源等动态参数。
 
-## 伞盾剑与动作
+## 水墨武器与动作
 
-取芯时获得母亲的整套[伞盾剑](../assets/Prefabs/ParasolField.prefab)。剑身既是伞轴也是出鞘后的主武器。12 组伞骨和撑杆由同一滑套驱动。弓、伞和剑共用角色手部握点。
-
-[动作状态机](../scripts/FSM/Neris.fsm)的五层负责移动、交互、重心转移、上身攻防和支撑腿，共引用 33 段动作。披风、长辫和灯饰沿用原有物理设置，收起的伞另有背部碰撞约束。[看铁蟹战的反射动作](captures/M16/Keeper.jpg)。
+- **松燕伞盾剑**　灯室交接和主角使用同一套[伞盾剑预制体](../assets/Prefabs/ParasolField.prefab)。收拢时直接贴背，剑身插入中轴。展开后左手握盾柄，右手抽剑。38 根骨骼包括中轴、滑套和 12 组伞骨、撑杆、扣件。[ParasolCarry](../scripts/Game/ParasolCarry.lua) 处理背负与交接，[ParasolMotion](../scripts/Game/ParasolMotion.lua) 负责格挡、挥剑和反击。
+- **松翎弓**　[引缆弓预制体](../assets/Prefabs/InkBowField.prefab)用于巡灯架和角色手持。[InkBow](../scripts/Game/InkBow.lua) 驱动 7 骨弓身、两侧连杆、弦、箭筒和吊饰。筒内、搭弦和离弦三处共用 `InkArrow.mdl`。引缆弓仍可在非任务区域自由射击。
+- **角色绑定**　[五层状态机](../scripts/FSM/Neris.fsm)负责移动、交互、重心、上身攻防和支撑腿。33 段动画与 [3C 骨架](../assets/official-3c-shooter/Skeletons/VoxelMale_Skeleton.skeleton) 配套。[PetalRig](../scripts/Game/PetalRig.lua) 在握点和脚底解算时转换骨骼坐标。换装时应一起核对角色模型、动作、轴向表和场景中的物理约束。
+- **武器笔触**　[松翎弓](captures/M23/Arrow.webp)的墨线沿两段弓弦收向指尖，箭尾拖出飞白，打中实物才散墨。灯心保留青色确认，满弓点灯多一圈回墨。[松燕伞盾剑](captures/M23/Blade.webp)按剑尖的实际轨迹落笔，格挡和伞冲沿伞缘出墨，回光从伞柄连到镜灯。弦、箭迹和回光共用 [Brushstroke](../assets/Shaders/BLGL/Brushstroke.shader)，剑弧和伞缘用 [ParasolWake](../assets/Shaders/BLGL/ParasolWake.shader)。[水下与实战复核](captures/M23/Check.md)
 
 ## 四只机器兽与泡泡鱼
 
@@ -82,10 +90,11 @@
 
 ## 换版与核对
 
-1. 在项目根目录运行 `python -B tools/neris.py roster`。它只读主场景，核对小满预制体的 UUID、槽序和帆鹿预制体的绑定，列出模型、实例数、材质顺序、着色器和贴图。模型版本按 MDL 内容计算。材质版本合并 XML、着色器、直接引用的本地头文件、贴图与采样 XML 的内容摘要。动态灯色和动作不计入摘要。
-2. 日常改材质后重启 [Play.cmd](../Play.cmd)。仅重建雾灯时，准备本地 `docs/design/Seedwake/Foglight-Tripo/B-Petal/` 下的 `Foglight-Petal.glb`、`Textures/` 和 `.cache/verdant/atelier/Neris.glb`，按 [yulan.py](../tools/yulan.py) 配好 meshoptimizer，运行 `python -B tools/petal.py`。高模与制作缓存不随仓库分发。
-3. 需要重新换装时，在 [Diver.lua](../scripts/_proc/Diver.lua) 选择 `Petal`、`Yulan` 或 `Neris`，备好相应的 `.skin` 缓存和项目构建工具。前两版还需要同名 Veil 缓存。运行 `python -B tools/neris.py outfit` 同步主场景角色子树与预制体。只改预制体不会更新主游戏。
-4. 用 `.\Play.cmd --check-assets` 检查资源，`python -B tools/check_sampling.py` 核对实际贴图加载。复拍可用 `python -B tools/neris.py light --tag Review01 --only Front_Quarter_Sunward_Visage` 和 `python -B tools/neris.py ride --tag Ride01`。每次另取新标签，输出在 `.cache/verdant/`。
+1. 展开主场景和预制体中 `Trailblazer / Neris` 的角色子树，核对模型、身体 8 槽、头部挂件 2 槽和物理绑定。对照本机 `docs/petal-3c.json` 的模型、骨架和动作输出摘要，检查状态机及混合空间的引用。旧版 `roster` 命令在当前工具中不可用。
+2. 下列离线重建步骤用于旧版制作资料。重建后必须重新匹配 3C 骨架和动画，避免把旧的 119 骨模型与当前动作混用。
+3. 日常改材质后重启 [Play.cmd](../Play.cmd)。仅重建雾灯时，准备本地 `docs/design/Seedwake/Foglight-Tripo/B-Petal/` 下的 `Foglight-Petal.glb`、`Textures/` 和 `.cache/verdant/atelier/Neris.glb`，按 [yulan.py](../tools/yulan.py) 配好 meshoptimizer，运行 `python -B tools/petal.py`。高模与制作缓存不随仓库分发。
+4. 需要重新换装时，在 [Diver.lua](../scripts/_proc/Diver.lua) 选择 `Petal`、`Yulan` 或 `Neris`，备好相应的 `.skin` 缓存和项目构建工具。前两版还需要同名 Veil 缓存。运行 `python -B tools/neris.py outfit` 同步主场景角色子树与预制体。只改预制体不会更新主游戏。
+5. 用 `.\Play.cmd --check-assets` 检查资源，`python -B tools/check_sampling.py` 核对实际贴图加载。复拍可用 `python -B tools/neris.py light --tag Review01 --only Front_Quarter_Sunward_Visage` 和 `python -B tools/neris.py ride --tag Ride01`。每次另取新标签，输出在 `.cache/verdant/`。
 
 ## B-Petal 初次接入时的实测
 

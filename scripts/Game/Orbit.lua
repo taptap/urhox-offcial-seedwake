@@ -21,6 +21,11 @@ local obstacles=CollisionLayerStatic|CollisionLayerPlatform
 ---@field herb boolean
 ---@field shoulder number
 ---@field lead number
+---@field saddleReach number|nil
+---@field perched boolean|nil
+---@field followShot boolean|nil
+---@field bowZoom number|nil
+---@field bowKick number|nil
 ---@field swimReach number|nil
 ---@field swimArm Vector3|nil
 ---@field rounding boolean|nil
@@ -43,7 +48,8 @@ function M.new(scene,camera,actor)
         jog={offset=V(.54,1.365,0),distance=3.48,fov=57},
         sprint={offset=V(.62,1.245,0),distance=3.21,fov=64},
         slide={offset=V(.79,.694,0),distance=2.64,fov=65},
-        riderAim={offset=V(.93,3.22,.25),distance=4.72,fov=49.},
+        riderAim={offset=V(.826,2.84,.174),distance=2.55,fov=42.3},
+        perch={offset=V(.59,2.52,.06),distance=4.77,fov=51.},
         duel={offset=V(.86,1.95,0),distance=4.61,fov=62.},
         ride={offset=V(.52,2.197,0),distance=6.311,fov=60.1},
         gallop={offset=V(.34,2.3,.36),distance=7.109,fov=65},
@@ -135,6 +141,42 @@ local function swimEye(self,dt,centre,eye,freeSwim)
     return centre+offset
 end
 
+-- When looking uphill, a wing or the passing bridge tender can sit
+-- between the lens and the rider. Move up the sight line before it fills
+-- the screen. Ease out of cover, never rotate the player's aiming ray.
+function M:clearSaddle(g,dt)
+    local p=g.player
+    if not p.riding or p.mode~="riderAim" then self.saddleReach=nil return end
+    local cam=self.camera.node
+    local eye,axis=cam.worldPosition,cam.worldDirection
+    local centre=p:point()+V.UP*2.6
+    local extent=(centre-eye):DotProduct(axis)
+    local delta=g.herd[4].node.worldPosition+V.UP*1.38-eye
+    local side=delta:DotProduct(axis)
+    local separation=(delta-axis*side).length
+    local desired=extent
+    if side> -2.2 and side<extent-.12 and separation<1.78 then
+        local crop=math.sqrt(max(0.,1.78^2-separation^2))
+        desired=extent-max(0.,side+crop+.18)
+    end
+    local tilt=max(0.,axis.y-.105)
+    if tilt>0 then desired=min(desired,2.55-2.16*tilt) end
+    local distance=min(extent,max(1.25,desired))
+    if self.saddleReach and distance>self.saddleReach then
+        distance=distance-(distance-self.saddleReach)*math.exp(-dt*7.2)
+    end
+    self.saddleReach=distance
+    local pull=max(0.,extent-distance)
+    if pull>.005 then
+        local moved=eye+axis*pull
+        local offset=cam.worldRight*(min(.32,pull*.23))
+        local goal=moved-offset
+        cam.worldPosition=centre+clearArm(self,centre,goal-centre)
+        self.focus.position=cam.worldPosition+axis*max(1.2,distance)
+        self.distance=distance
+    end
+end
+
 ---@param p Vector3
 ---@param velocity Vector3
 function M:follow(dt,p,mode,velocity,impact)
@@ -173,12 +215,16 @@ function M:follow(dt,p,mode,velocity,impact)
     self.shoulder=self.shoulder+((study and 1. or 0.)-self.shoulder)*(1.-math.exp(-k*dt))
     local lens=study and (mode=="dive" and "aquatic" or "observe") or mode
     if mode=="aiming" and Meadow.cover(p) then lens="overlook" end
+    if mode=="ride" then
+        if self.followShot then lens="riderAim"
+        elseif self.perched then lens="perch" end
+    end
     if self.overview>.18 then lens="dial" end
     self.boom:SetMode(lens)
     self.timer=self.timer+dt
     local amp=self.jiggle*self.jiggle
     self.jiggle=max(0.,self.jiggle-1.92*dt)
-    local pitch=self.pitch
+    local pitch=self.pitch-(self.bowKick or 0.)
     if mode=="crouch" then pitch=max(13.2,pitch) end
     pitch=pitch+self.overview*max(0.,min(21.,34.-pitch))
     self.boom:Update(dt,self.target,self.yaw-25.4*self.shoulder+amp*math.sin(self.timer*69),pitch+amp*math.sin(self.timer*93))
@@ -194,7 +240,7 @@ function M:follow(dt,p,mode,velocity,impact)
         local turn=min(1.,(eye-view.position).length*.85)
         self.camera.node:LookAt(gaze:Lerp(p+V.UP*.94+view.direction*.94,turn))
     end
-    self.camera.fov=self.boom:GetCamera().fov
+    self.camera.fov=self.boom:GetCamera().fov-3.25*(self.bowZoom or 0.)+.87*(self.bowKick or 0.)
     self.distance=self.boom:GetCurrentDistance()
     local d=mode=="aiming" and 23. or self.distance+.425
     self.focus.position=eye+self.camera.node.worldDirection*d

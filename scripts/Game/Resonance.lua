@@ -294,7 +294,9 @@ function D:carry(g,q,dt)
     for k,i in ipairs(self.corals) do
         local a=g.age*2.2+k*2.094
         local at=q+V(1.03*math.cos(a),.36+.31*sin(a*1.5),sin(a))
-        if k==#self.corals and self.chime>0 then at=at:Lerp(fans[i],ease(self.chime/.9)) end
+        -- Join the orbit after this specific coral light reaches the strap.
+        -- A second pickup must not start the previous light moving again.
+        self.sparks[k].enabled=not g.gather:incoming("light",i+3)
         local orbit=lens+V(.95*math.cos(a),.95*sin(a),-.23)
         self.sparks[k]:SetWorldTransform(at:Lerp(orbit,approach),Q(57*sin(a),0,32),.19+.06*sin(a))
     end
