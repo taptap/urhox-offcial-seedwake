@@ -158,19 +158,20 @@ function A.draw(v,g,w,h)
     local x=w*.5
     if d.active then
         local broken=d.cleared and 3 or max(0,min(3,(d.phase or 1)-1))
-        local maxA=d.maxArmor or 90.
+        local maxA=d.maxArmor or 170.
         local cur=max(0.,min(1.,(d.armor or 0.)/maxA))
         banner(v,x,28,"封锁护甲    /    守灯铁蟹",P.sand,17)
         local segW,segH,gap=172,20,8
         local left=x-(segW*3+gap*2)*.5
+        local hitFlash=(d.armorHit or 0.)>.14
         for i=1,3 do
             local bx=left+(i-1)*(segW+gap)
             local isCur=i==broken+1 and not d.cleared and (d.phase or 1)<=3
             local fill=i<=broken and 0. or isCur and cur or 1.
-            local frameC=i<=broken and P.mist or isCur and (d.armorHit>0. and P.foam or P.sun) or P.sand
+            local frameC=i<=broken and P.mist or isCur and (hitFlash and P.foam or P.sun) or P.sand
             P.band(v,bx,50,segW,segH,P.oil,206,4)
             if fill>0. then
-                local c=isCur and (d.armorHit>0. and P.foam or P.sun) or P.sand
+                local c=isCur and (hitFlash and P.foam or P.sun) or P.sand
                 P.band(v,bx+3,53,(segW-6)*fill,segH-6,c,isCur and 246 or 118,2.5)
             end
             if i<=broken then
@@ -181,24 +182,21 @@ function A.draw(v,g,w,h)
             P.label(v,bx+segW*.5,81,i<=broken and "已破" or isCur and ("第 "..i.." 段") or "完好",13,
                 i<=broken and P.mint or isCur and P.sun or P.mist,P.mid,240,.4,isCur)
         end
-        if d.noticeTime>0 and d.notice then banner(v,x,118,d.notice,P.mint,16) end
-        -- Bow selected shows the real sight during the duel; no forced swap.
-        if d.slot==1 then sight(v,b,w,h,g.flowers) end
-        local _,key,hint=d:guide(g)
-        if (d.mode=="slam" or d.mode=="sweep") then
-            local at=d.mark
-            local eye=g.orbit.camera.node
-            if (at-eye.worldPosition):Normalized():DotProduct(eye.worldDirection)<.74 then
-                marker(v,g,w,h,at,"危险区",P.coral)
+        -- One feedback banner at most; otherwise just the bar, slots and bow sight.
+        if d.noticeTime>0 and d.notice and (g.journey.elapsed-(g.journey.confirmed or -10.))>=1.62 then
+            banner(v,x,112,d.notice,P.mint,16)
+        elseif (d.flash or 0.)>0 then
+            banner(v,x,112,d.parry and "精准格挡" or "格挡成功",P.mint,16)
+        end
+        if d.slot==1 and (not b.holstered or b.drawing or b.sighted) then sight(v,b,w,h,g.flowers) end
+        if (d.mode=="slam" or d.mode=="sweep") and (d.warn or 0.)>0 then
+            -- Keep the floor readable. Teach the universal dodge once.
+            local action=d.mode=="sweep" and "横扫" or d.chained and "追砸" or "重砸"
+            if d.phase==1 and d.attacks==1 and d.clock<5. then
+                action=action.."   ·   Shift 翻滚"
             end
+            banner(v,x,h-112,action,P.coral,17)
         end
-        local ink=d.warn>0 and P.coral or d.mode=="break" and P.mint or P.sand
-        banner(v,x,h-120,key.."    "..hint,ink,18)
-        if d.warn>0 then
-            P.band(v,x-111,h-94,222,4,P.oil,189)
-            P.band(v,x-111,h-94,222*d.warn,4,P.coral,246)
-        end
-        if d.flash>0 then banner(v,x,h-160,d.parry and "精准格挡 · 反击！" or "格挡成功",P.mint,16) end
         return
     end
     local touring=g.song.current or g.song.pin

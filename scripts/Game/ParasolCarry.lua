@@ -2,6 +2,7 @@
 -- The player receives the sword and canopy together at the submerged chart.
 local R=require "Game.ParasolRig"
 local rig=require "Game.PetalRig"
+local combatPose=require "Game.CombatPose"
 local V,Q=Vector3,Quaternion
 local C={}
 C.__index=C
@@ -39,6 +40,7 @@ function C:reset()
         assert(slot.sim:SetCapsuleLimit(slot.id,slot.limit))
     end
     self.lift,self.ready,self.blocking,self.cut,self.buffer=0.,false,false,false,0.
+    self.plungeQueued,self.plungeRequest,self.grounded=nil,false,true
     self.handoff=nil
     self.motion:play("Ready")
     self.travel,self.motion.split,self.motion.unbrace=0.,0.,nil
@@ -64,6 +66,17 @@ function C:tick(dt,journey,draw,guard,attack,manual,quick)
         self.view=view
     end
     self.ready,self.blocking,self.cut=false,false,false
+    if self.grounded~=nil then m.onGround=self.grounded end
+    if self.plungeRequest then
+        self.plungeQueued=.75
+        self.buffer=0.
+        attack=false
+    end
+    self.plungeRequest=false
+    if self.plungeQueued then
+        self.plungeQueued=self.plungeQueued-dt
+        if self.plungeQueued<=0. then self.plungeQueued=nil end
+    end
     if view~="owned" then
         if view=="case" then
             w.node:SetWorldTransform(journey.seed.worldPosition+V(1.05,-.47,.21),Q(-84,0,0))
@@ -96,7 +109,11 @@ function C:tick(dt,journey,draw,guard,attack,manual,quick)
     end
     local u=self.travel
     if draw then
-        u=math.min(1.,u+dt/(quick and .46 or manual and .76 or 1.07))
+        -- The guard takes the shorter inside line and needs a displayed
+        -- braced frame before contact. A strike winds farther out to the right.
+        local duration=manual and .76 or 1.07
+        if quick then duration=guard and self.buffer==0. and .185 or .17 end
+        u=math.min(1.,u+dt/duration)
     elseif u>0. then
         u=math.max(0.,u-dt/(manual and .67 or .77))
     else return end
@@ -105,6 +122,13 @@ function C:tick(dt,journey,draw,guard,attack,manual,quick)
     local split=math.max(0.,(u-.5)/.5)
     if m.split>0. and split==0. then w:dock() end
     m.split=split
+    -- Once the blade clears the runner, use the separation arc to wind
+    -- the sword or brace the shield. Neither action can connect in transit.
+    if not quick or not draw or self.plungeQueued then
+        m.drawInto=nil
+    elseif split>0. and u<1. and m.name=="Ready" and not m.drawInto then
+        m.drawInto=self.buffer>0. and "Sweep" or guard and "Guard" or nil
+    end
     if u==0. then
         w:fold(0.,0.,0.,m.clock)
         w:wake(0.,0.,false,m.clock)
@@ -112,9 +136,19 @@ function C:tick(dt,journey,draw,guard,attack,manual,quick)
         m.clock=m.clock+dt
     else
         self.ready=true
-        self.cut=m:tick(dt,guard,self.buffer>0.)
-        self.buffer=0.
-        self.blocking=guard and (m.name=="Guard" or m.name=="Block" or
+        local arrivingGuard=m.drawInto=="Guard"
+        if self.plungeQueued and (m.name=="Ready" or m.name=="Guard" or
+            (m.landed and (m.name=="Sweep" or m.name=="Lift") and m.age>.24)) then
+            m:play("Plunge")
+            self.plungeQueued=nil
+            self.buffer=0.
+            self.cut=false
+        else
+            self.cut=m:tick(dt,guard,self.buffer>0.)
+            self.buffer=0.
+        end
+        -- Give the fully braced pose one render step before it can block.
+        self.blocking=guard and not arrivingGuard and (m.name=="Guard" or m.name=="Block" or
             m.name=="Raise" and m.age>.11)
     end
 end
@@ -167,7 +201,8 @@ end
 
 function C:pose()
     if self.view~="owned" then return end
-    local w=self.weapon
+    local h,w=self.hero,self.weapon
+    local override=h.combatOverride
     local stowed=w.node.enabled and self.lift<=.32
     if self.stowed~=stowed then
         self.stowed=stowed
@@ -178,7 +213,15 @@ function C:pose()
     end
     if not w.node.enabled then return end
     local home,rot=w:socketOnBack(self.hero)
-    if self.handoff then
+    if override and override.skipWeapon then
+        if self.lift>=1. and w.node.enabled then
+            combatPose.weapon(h,self,self.motion)
+        else
+            w.node:SetWorldTransform(home,rot)
+            w:fold(0.,0.,0.,self.motion.clock)
+            w:wake(0.,0.,false,self.motion.clock)
+        end
+    elseif self.handoff then
         local arc=self.handoff
         local u=arc.time/1.04
         local sweep=math.sin(math.pi*u)

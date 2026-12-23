@@ -1,6 +1,7 @@
 -- The route describes where to work and what to face once there. Detour chooses
 -- the way back from an interruption. The ray controls its depth independently.
 local V,Q=Vector3,Quaternion
+local KeeperBody=require "Game.KeeperBody"
 local min,max,abs,cos,sin,rad=math.min,math.max,math.abs,math.cos,math.sin,math.rad
 local range=V(3,6,3)
 local function clamp(x,a,b) return min(b,max(a,x)) end
@@ -91,6 +92,8 @@ function A:reset()
     a.activity,a.progress,a.weight="",0.,0.
     a.listen,a.brace,a.strike=0.,0.,1.
     a.recoil,a.side=1.,0.
+    a.bash=nil
+    self.bodyBlocked=0.
     a.broadside,a.hammer=0.,0.
     a.portSheet,a.starboardSheet=0.,0.
     a.lastRoot,a.lastForward,a.feet=nil,nil,{}
@@ -216,6 +219,9 @@ function A:move(dt,nextPoint,look,speed,player,clearance)
             endpoint=separate(endpoint,player:point(),player.riding and 2.39 or 2.22,16.9*dt)
         end
         local nextLoc=self.nav:MoveAlongSurface(last,endpoint,range,18)
+        if id==3 and player then
+            nextLoc=KeeperBody.constrainCrabMove(self,last,nextLoc,self.heading,a:floor(nextLoc),player,dt)
+        end
         self.location=nextLoc
         self.meter=self.meter+(nextLoc-last).length
     end

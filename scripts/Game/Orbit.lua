@@ -4,6 +4,7 @@ local Meadow=require "Game.Meadow"
 local V,Q=Vector3,Quaternion
 local max,min,abs=math.max,math.min,math.abs
 local obstacles=CollisionLayerStatic|CollisionLayerPlatform
+local followSpeed=10.
 ---@class SurveyCamera
 ---@field camera Camera
 ---@field physics PhysicsWorld
@@ -48,6 +49,7 @@ function M.new(scene,camera,actor)
         jog={offset=V(.54,1.365,0),distance=3.48,fov=57},
         sprint={offset=V(.62,1.245,0),distance=3.21,fov=64},
         slide={offset=V(.79,.694,0),distance=2.64,fov=65},
+        roll={offset=V(.24,1.02,0),distance=4.58,fov=62.},
         riderAim={offset=V(.826,2.84,.174),distance=2.55,fov=42.3},
         perch={offset=V(.59,2.52,.06),distance=4.77,fov=51.},
         duel={offset=V(.86,1.95,0),distance=4.61,fov=62.},
@@ -60,7 +62,7 @@ function M.new(scene,camera,actor)
     }
     local boom=ThirdPersonCamera.Create(scene,{modes=modes,initialMode="normal",
         collisionMask=obstacles,nearClip=.083,farClip=12000,
-        minDistance=.398,collisionPadding=.241,transitionSpeed=10,collisionRecoverySpeed=6,collisionApproachSpeed=143})
+        minDistance=.398,collisionPadding=.241,transitionSpeed=followSpeed,collisionRecoverySpeed=6,collisionApproachSpeed=143})
     local target=scene:CreateChild("Viewer")
     target.position=actor.worldPosition
     local lens=camera.node:GetComponent("DepthOfField")
@@ -181,14 +183,15 @@ end
 ---@param velocity Vector3
 function M:follow(dt,p,mode,velocity,impact)
     if self.free or self.locked then return end
+    local rolling=mode=="roll"
     local running=mode=="jog" or mode=="sprint" or mode=="slide"
     if mode=="lift" then self.pitch=max(-9.,self.pitch) end
     -- Leave space ahead of a crossing runner without steering the player's view.
     local right=Q(self.yaw,V.UP)*V.RIGHT
     local side=running and max(-1.08,min(.56,velocity:DotProduct(right)*.22)) or 0.
-    local response=mode=="aiming" and 22. or 7.
+    local response=(rolling or mode=="aiming") and 22. or 7.
     -- The boom checks behind the shoulder. Pull that shoulder in first at railings.
-    if running or mode=="normal" or mode=="crouch" then
+    if rolling or running or mode=="normal" or mode=="crouch" then
         local wall=self.physics:SphereCast(Ray(p+V.UP*1.19,right),.44,1.36,obstacles)
         if wall.body and wall.distance-.70<side then
             side=wall.distance-.70
@@ -219,7 +222,22 @@ function M:follow(dt,p,mode,velocity,impact)
         if self.followShot then lens="riderAim"
         elseif self.perched then lens="perch" end
     end
-    if self.overview>.18 then lens="dial" end
+    if self.overview>.18 and not rolling then lens="dial" end
+    -- Open the tight bow view before the shoulder reaches the ground.
+    -- Ease back to the shoulder as the feet settle. Only the boom length,
+    -- offset and lens lag behind, never mouse rotation or the wall sweep.
+    if rolling then
+        if self.boom:GetMode()~="roll" then self.boom:SetTransitionSpeed(30.) end
+        self.rollReturn=.32
+    elseif self.rollReturn then
+        local k=self.rollReturn/.32
+        self.boom:SetTransitionSpeed(followSpeed-(mode=="aiming" and 5.8 or 4.)*k*k)
+        self.rollReturn=self.rollReturn-dt
+        if self.rollReturn<=0. then
+            self.rollReturn=nil
+            self.boom:SetTransitionSpeed(followSpeed)
+        end
+    end
     self.boom:SetMode(lens)
     self.timer=self.timer+dt
     local amp=self.jiggle*self.jiggle

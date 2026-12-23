@@ -133,6 +133,19 @@ function M:bow(kind,power)
     end
 end
 
+-- The cape turns to bridge planks, then the dry foundry floor.
+local function footstep(self,point,gain,pitch)
+    if point.z< -128.34 then
+        self:emit("reed",point,gain*.79,pitch*.93)
+        self:emit("wood",point,gain*.45,pitch*.78)
+    elseif point.z>167. and point.y<16. then
+        self:emit("wood",point,gain*.71,pitch*.82)
+        self:emit("clang",point,gain*.24,pitch*.68,.014)
+    else
+        self:emit("wood",point,gain,pitch)
+    end
+end
+
 function M:play(kind,point,id)
     if cues[kind] then self:emit(kind,nil,cues[kind])
     elseif kind=="release" then self:emit("string",point,.84)
@@ -172,7 +185,10 @@ function M:play(kind,point,id)
         elseif id==4 then self:emit("clang",point,.791,.745,.12) end
     elseif kind=="splash" then self:emit("plunge",point,.992)
     elseif kind=="damage" then self:emit("hoof",nil,.62,.57)
-    elseif kind=="land" or kind=="jump" or kind=="dismount" then self:emit("wood",point,.423,.89)
+    elseif kind=="land" then
+        local weight=id or 1.
+        footstep(self,point,.24+.28*weight,1.08-.29*weight)
+    elseif kind=="jump" or kind=="dismount" then footstep(self,point,.36,.97)
     elseif kind=="slide" then self:emit("reed",point,.679,.651)
     end
 end
@@ -252,7 +268,7 @@ function M:update(dt)
                 self:emit(atSurface and "paddle" or "stroke",hand,.075+.119*k,.892+.114*k+.031*arm)
                 if arm<0 then self.leftPull=self.leftPull+1 else self.rightPull=self.rightPull+1 end
             end
-        elseif p.speed>.91 and not p.jumping and p.slide<=0 and p.landing<=0 and p.stop<=0 and not p.didJump then
+        elseif p.speed>.91 and not p.roll and not p.jumping and p.slide<=0 and p.landing<=0 and p.stop<=0 and not p.didJump then
             local landed=false
             if g.hero.state=="Ground" then
                 -- Both boots pass under the hips a half-cycle apart. Trigger
@@ -272,8 +288,12 @@ function M:update(dt)
                 self.step=self.step%1.
             end
             if landed then
-                self:emit(p.riding and "hoof" or "wood",p:point(),p.riding and .443 or p.crouched and .084 or .194)
-                if q.z< -125 then self:emit("reed",p:point(),p.riding and .159 or .089,1.,.043) end
+                if p.riding then
+                    self:emit("hoof",p:point(),.443)
+                    if q.z< -125 then self:emit("reed",p:point(),.159,1.,.043) end
+                else
+                    footstep(self,p:point(),p.crouched and .084 or .194,1.)
+                end
             end
         end
         if g.hero.state~="Ground" or p.speed<=.91 then self.lastStep=nil end

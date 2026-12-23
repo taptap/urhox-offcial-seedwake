@@ -5,6 +5,7 @@
 -- are world space, matching Pose:ik.
 local V,Q=Vector3,Quaternion
 local solve=require("Game.Links").solve
+local sole=require("Game.Petal").sole
 local R=require "Game.ParasolRig"
 local min,max,abs,sin,cos,pi=math.min,math.max,math.abs,math.sin,math.cos,math.pi
 local function clamp(x,a,b) return max(a,min(b,x)) end
@@ -13,6 +14,7 @@ local function window(u,a,b,c,d)
     return smooth((u-a)/(b-a))*(1.-smooth((u-c)/(d-c)))
 end
 
+local M={}
 local legs={{"ThighL","ShinL","AnkleL"},{"ThighR","ShinR","AnkleR"}}
 local arms={{"ArmL","ForeL","HandL"},{"ArmR","ForeR","HandR"}}
 
@@ -83,70 +85,130 @@ local function collapsePose(h,w,fx,fz,extraDrop,snap)
     twobone(h,arms[2],snap.hr:Lerp(tbH,w),(sideWorld*.8+V(0.,.25,0.)-fallW*.2):Normalized(),snap.wr,rot)
 end
 
+-- Body pitch angle (0..360 deg around roll right axis) and pelvis height above
+-- ground (m) sampled as smooth keyframes for a continuous shoulder-over roll.
+local rollPitchKeys={{0,0},{.09,28},{.19,82},{.30,142},{.40,192},{.51,252},{.63,312},{.78,360},{1.,360}}
+-- Let the shoulder clearance carry the inverted hips, then settle onto the
+-- back before pushing up in one arc. A second apex here looks like a jump.
+local rollHipKeys={{0,.91},{.12,.56},{.20,.46},{.30,.64},{.40,.50},{.51,.29},{.60,.31},{.90,.91},{1.,.91}}
+local function evalKeys(keys,u)
+    if u<=keys[1][1] then return keys[1][2] end
+    for i=2,#keys do
+        local a,b=keys[i-1],keys[i]
+        if u<=b[1] then return a[2]+(b[2]-a[2])*smooth((u-a[1])/(b[1]-a[1])) end
+    end
+    return keys[#keys][2]
+end
+
 local function applyRoll(h,dt,cm,r)
-    local b,rot,root=h.bones,h.actor.worldRotation,h.actor.worldPosition
+    local b=h.bones
+    local basePos,baseActorRot=h.actor.worldPosition,h.actor.worldRotation
+    local basePelvisPos=b.Pelvis.position
+    local baseAnk={b.AnkleL.worldPosition,b.AnkleR.worldPosition}
+    local baseAnkQ={b.AnkleL.worldRotation,b.AnkleR.worldRotation}
+    local baseHandQ={b.HandL.worldRotation,b.HandR.worldRotation}
     local u=clamp((r.age or 0.)/(r.duration or .60),0.,1.)
-    local snap=snapshot(h)
-    local rollRot=Q(r.yaw or 0.,V.UP)
-    local dirW=rollRot*V.FORWARD
-    local rightW=rollRot*V.RIGHT
-    local localDir=(rot:Inverse()*dirW)
-    if localDir.lengthSquared<.0001 then localDir=V(0.,0.,1.) else localDir=localDir:Normalized() end
-    local fwdLocal=V(localDir.x,0.,localDir.z)
-    if fwdLocal.lengthSquared<.0025 then fwdLocal=V(0.,0.,1.) end
-    fwdLocal=fwdLocal:Normalized()
-    local pitchLocal=V.UP:CrossProduct(fwdLocal):Normalized() -- local right axis of the roll line
-    local lead=localDir.x>=.18 and 1. or -1. -- roll over the leading side shoulder
+    -- Lead shoulder and roll bearing are locked at roll start (never flip mid-turn).
+    local lead=r.lead==1 and 1. or -1.
+    local startYaw=r.startYaw or r.yaw or 0.
+    local yaw=r.yaw or startYaw
+    local bodyYaw=startYaw+((yaw-startYaw+180)%360-180)*smooth(u/.14)
+    local qYaw=Q(bodyYaw,V.UP)
+    local fwd=qYaw*V.FORWARD
+    local rightW=qYaw*V.RIGHT
 
-    local tilt=52.*window(u,0.,.18,.44,.93)+7.*window(u,0.,.08,.55,.86)
-    local sideRoll=38.*window(u,.03,.20,.46,.88)*lead
-    local drop=.46*window(u,0.,.16,.52,.90)
-    local fwdShift=.11*window(u,.04,.24,.52,.92)
-    local sideShift=.055*window(u,.06,.22,.48,.88)*lead
+    local theta=evalKeys(rollPitchKeys,u)
+    local sideAng=16.*lead*sin(pi*u) -- diagonal shoulder lead, zero at entry and exit
+    local qBody=qYaw*Q(sideAng,V.FORWARD)*Q(theta,V.RIGHT)
+    local env=smooth(u/.05)*(1.-smooth((u-.78)/.22))
 
-    b.Pelvis.position=b.Pelvis.position+fwdLocal*fwdShift+pitchLocal*sideShift+V(0.,-drop,0.)
-    b.Spine.rotation=Q(tilt*.38,pitchLocal)*Q(sideRoll*.34,fwdLocal)*b.Spine.rotation
-    b.Ribs.rotation=Q(tilt*.34,pitchLocal)*Q(sideRoll*.33,fwdLocal)*b.Ribs.rotation
-    b.Chest.rotation=Q(tilt*.28,pitchLocal)*Q(sideRoll*.33,fwdLocal)*b.Chest.rotation
-    b.Neck.rotation=Q(tilt*.14-8.*window(u,.05,.2,.5,.88),pitchLocal)*b.Neck.rotation
-    b.Head.rotation=Q(-tilt*.06,pitchLocal)*Q(-10.*lead*window(u,.06,.24,.48,.88),V.UP)*b.Head.rotation
+    -- All subsequent probes must share this frame's unrotated foot level.
+    -- The visual origin rises above the hips while the body is inverted.
+    local footY=basePos.y
+    local gy=h:support(basePos,footY)
+    local sideWin=window(u,.08,.22,.48,.86)
+    local hipTarget=V(basePos.x,gy+evalKeys(rollHipKeys,u),basePos.z)+rightW*(lead*.09*sideWin)
+    local rollActorPos=hipTarget-qBody*basePelvisPos
+    -- Rotate the visual skeleton around its tucked body path; physics root and
+    -- camera stay untouched and Pilot resets actor transform every frame.
+    h.actor:SetWorldTransform(basePos:Lerp(rollActorPos,env),baseActorRot:Slerp(qBody,env))
 
-    local hip=b.Pelvis.worldPosition
-    local tuckLeg=window(u,.07,.23,.50,.89)
-    local legW=window(u,0.,.12,.80,.98)
-    -- Opposite-side boot swings through to plant first, then lead boot lands.
+    -- Knee-to-chest curl and chin tuck in the rotated body frame.
+    local curl=window(u,0.,.12,.60,.92)
+    b.Spine.rotation=Q(18.*curl,V.RIGHT)*b.Spine.rotation
+    b.Ribs.rotation=Q(16.*curl,V.RIGHT)*b.Ribs.rotation
+    b.Chest.rotation=Q(12.*curl,V.RIGHT)*b.Chest.rotation
+    b.Neck.rotation=Q(26.*curl,V.RIGHT)*b.Neck.rotation
+    b.Head.rotation=Q(12.*curl,V.RIGHT)*b.Head.rotation
+
+    -- Clearance guard: tucking head and shoulders skim low without entering floor.
+    local wClear=window(u,0.,.08,.62,.90)
+    if wClear>.001 then
+        local lift=0.
+        local hp=b.Head.worldPosition
+        lift=max(lift,(h:support(hp,footY)+.17-hp.y)*wClear)
+        for _,key in ipairs({"ArmL","ArmR"}) do
+            local sp=b[key].worldPosition
+            lift=max(lift,(h:support(sp,footY)+.22-sp.y)*wClear)
+        end
+        if lift>.0001 then
+            h.actor:SetWorldTransform(h.actor.worldPosition+V(0,lift,0),h.actor.worldRotation)
+        end
+    end
+
+    local hipW=b.Pelvis.worldPosition
+    local rotA=h.actor.worldRotation
+    local tuckLeg=window(u,.05,.20,.54,.74)
+    local legW=window(u,0.,.10,.78,.99)*(1.-.45*(r.runOut or 0.))
+    local bootRoll=window(u,.17,.29,.62,.78)
     for i=1,2 do
         local side=i==1 and -1. or 1.
         local leadFoot=(side==-lead) and 1. or 0.
-        local stanceZ=leadFoot==1 and .19 or -.09
-        local base=root+rollRot*V(side*.14,0.,stanceZ)
-        local gy=groundAt(h,base)
-        local planted=V(base.x,gy+.107,base.z)
-        local tucked=hip+dirW*(.23-.03*leadFoot)+rightW*(side*.13)+V(0.,-.09+.05*leadFoot,0.)
-        local target=planted:Lerp(tucked,tuckLeg)
-        local cur=i==1 and snap.al or snap.ar
-        local q=i==1 and snap.ql or snap.qr
-        local pole=(dirW*.92+rightW*(side*.32)+V(0.,.38*tuckLeg,0.)):Normalized()
-        twobone(h,legs[i],cur:Lerp(target,legW),pole,q,rot)
+        local plantZ=leadFoot==1 and .20 or -.06
+        local base=basePos+qYaw*V(side*.14,0.,plantZ)
+        local planted=V(base.x,gy+.108,base.z)
+        local tucked=hipW+rotA*V(side*.13,-.26+.04*leadFoot,.26)
+        -- Blend from the solved ankle before rotating the visual root. Keep
+        -- the boot planted until toe-off and test its hull in the slope frame.
+        local target=baseAnk[i]:Lerp(planted:Lerp(tucked,tuckLeg),legW)
+        local pole=(rotA*V(side*.34,-.28,1.)):Normalized()
+        local localBoot=baseActorRot:Inverse()*baseAnkQ[i]
+        local orient=baseAnkQ[i]:Slerp(rotA*localBoot,bootRoll)
+        local floor,n=h:support(target,footY)
+        target.y=target.y+(floor-gy)*(1.-tuckLeg)*legW
+        if target.y<floor+.25 then
+            local ball=b[i==1 and "ToeL" or "ToeR"]
+            local a=Q(n,V.UP)*orient
+            local clearance=.0024-sole(a,a*ball.rotation,ball,side)
+            target.y=max(target.y,floor+clearance/max(.72,n.y))
+        end
+        twobone(h,legs[i],target,pole,orient,rotA)
     end
 
-    local chest=b.Chest.worldPosition
+    -- Front hand on the leading-shoulder side plants on the floor before the
+    -- shoulder/back rolls over; both arms tuck against the torso mid-inversion.
+    local supportIdx=lead>0 and 2 or 1
+    local supportW=window(u,.06,.125,.22,.285)
+    local armW=window(u,0.,.10,.64,.94)
     for i=1,2 do
         local s=i==1 and -1. or 1.
-        local target
-        if s==lead then
-            target=chest+dirW*.16-rightW*(lead*.05)+V(0.,.01,0.)
-        else
-            target=hip+dirW*.19+rightW*(s*.21)+V(0.,.11,0.)
+        local target=hipW+rotA*V(s*.12,.22,.24)
+        local pole=(rotA*V(s*.85,-.15,.35)):Normalized()
+        if i==supportIdx and supportW>.001 then
+            local shW=b[i==1 and "ArmL" or "ArmR"].worldPosition
+            local sb=V(shW.x,0.,shW.z)+fwd*.07
+            local groundP=V(sb.x,h:support(sb,footY)+.075,sb.z)
+            target=target:Lerp(groundP,supportW)
+            pole=(-rightW*(s*.85)-fwd*.25+V(0.,-.15,0.)):Normalized()
         end
-        local armW=window(u,0.,.13,.62,.94)
-        local cur=i==1 and snap.hl or snap.hr
-        local q=i==1 and snap.wl or snap.wr
-        local pole=(rightW*(s*.85)-dirW*.32+V(0.,-.52,0.)):Normalized()
-        twobone(h,arms[i],cur:Lerp(target,armW),pole,q,rot)
+        local curHand=b[i==1 and "HandL" or "HandR"].worldPosition
+        local localHand=baseActorRot:Inverse()*baseHandQ[i]
+        local handBlend=smooth((u-.60)/.30)
+        local handOrient=(rotA*localHand):Slerp(baseHandQ[i],handBlend)
+        twobone(h,arms[i],curHand:Lerp(target,armW),pole,handOrient,rotA)
     end
-    b.SashL0.rotation=Q(14.*tuckLeg,V.RIGHT)*b.SashL0.rotation
-    b.SashR0.rotation=Q(14.*tuckLeg,V.RIGHT)*b.SashR0.rotation
+    b.SashL0.rotation=Q(14.*curl,V.RIGHT)*b.SashL0.rotation
+    b.SashR0.rotation=Q(14.*curl,V.RIGHT)*b.SashR0.rotation
     h.combatOverride={mode="roll",skipWeapon=true}
 end
 
@@ -172,41 +234,49 @@ local function applyGait(h,dt,cm)
     local mx,mz=cm.moveLocalX or 0.,cm.moveLocalZ or 0.
     local speedNorm=clamp((cm.speed or 0.)/3.2,0.,1.)
     local gate=clamp(((cm.speed or 0.)-.30)/.8,0.,1.)
-    local lateral=clamp((abs(mx)*.95+max(0.,-mz)*1.2-.18)/.45,0.,1.)*gate
-    h.combatGaitPhase=((h.combatGaitPhase or 0.)+dt*(2.4+4.6*speedNorm))%1.
+    local lateral=(cm.fighting or cm.aiming) and clamp((abs(mx)*.95+max(0.,-mz)*1.2-.18)/.45,0.,1.)*gate or 0.
+    -- Full L+R cycle frequency from travel speed (max ~1.8 cycles/s = ~3.6 steps/s).
+    local vEff=clamp(cm.speed or 0.,0.,3.4)
+    local freq=clamp(.60+.36*vEff,.60,1.82)
+    h.combatGaitPhase=((h.combatGaitPhase or 0.)+dt*freq)%1.
 
+    local braking=1.-(cm.stopTime or 0.)/.28
+    local sw=window(braking,0.,.21,.29,1.)*(cm.stopPower or 0.)
+    local curL,curR=b.AnkleL.worldPosition,b.AnkleR.worldPosition
+    local qL,qR=b.AnkleL.worldRotation,b.AnkleR.worldRotation
     if lateral>.01 then
-        local snap=snapshot(h)
         local mLocal=V(mx,0.,mz)
         if mLocal.lengthSquared<.001 then mLocal=V(0.,0.,1.) end
         mLocal=mLocal:Normalized()
         local moveW=(rot*mLocal):Normalized()
-        for i=1,2 do
-            local side=i==1 and -1. or 1.
-            local phi=2.*pi*(h.combatGaitPhase+(i==2 and .5 or 0.))
-            local along=-cos(phi)
-            local lift=max(0.,sin(phi))*(.052+.035*speedNorm)
-            local strideA=(.17+.06*speedNorm)*speedNorm+.035
-            local base=root+rot*V(side*.12,0.,0.)+moveW*(strideA*along)
-            local target=V(base.x,groundAt(h,base)+.106+lift,base.z)
-            local cur=i==1 and snap.al or snap.ar
-            local q=i==1 and snap.ql or snap.qr
-            local pole=rot*V(side*.28,0.,1.)
-            twobone(h,legs[i],cur:Lerp(target,lateral),pole,q,rot)
-        end
-        b.Pelvis.position=b.Pelvis.position+V(mx*.022*lateral,-.026*lateral,0.)
+        local strideA=min(.22,max(.08,vEff/(4.*freq)*.72))
+        b.Pelvis.position=b.Pelvis.position+V(mx*.022*lateral,-.026*lateral-.042*sw,0.)
         local leanQ=Q(5.5*speedNorm*lateral,V.UP:CrossProduct(mLocal):Normalized())
         b.Spine.rotation=leanQ*b.Spine.rotation
         b.Ribs.rotation=leanQ*b.Ribs.rotation
         b.Chest.rotation=leanQ*b.Chest.rotation
+        for i=1,2 do
+            local side=i==1 and -1. or 1.
+            local phi=2.*pi*(h.combatGaitPhase+(i==2 and .5 or 0.))
+            local along=-cos(phi)
+            local lift=max(0.,sin(phi))*(.048+.024*speedNorm)
+            local base=root+rot*V(side*.12,0.,0.)+moveW*(strideA*along)
+            local target=V(base.x,groundAt(h,base)+.106+lift,base.z)
+            local cur=i==1 and curL or curR
+            local q=i==1 and qL or qR
+            local pole=rot*V(side*.28,0.,1.)
+            twobone(h,legs[i],cur:Lerp(target,lateral),pole,q,rot)
+        end
+    else
+        if sw>.001 then
+            b.Pelvis.position=b.Pelvis.position+V(0.,-.039*sw,-.027*sw)
+            b.Spine.rotation=Q(7.*sw,V.RIGHT)*b.Spine.rotation
+            twobone(h,legs[1],curL,rot*V(-.25,0.,1.),qL,rot)
+            twobone(h,legs[2],curR,rot*V(.25,0.,1.),qR,rot)
+        end
     end
 
-    local sw=(cm.stopTime or 0.)/.28*(cm.stopPower or 0.)
-    local pw=smooth((cm.pivotTime or 0.)/.32)
-    if sw>.001 then
-        b.Pelvis.position=b.Pelvis.position+V(0.,-.042*sw,0.)
-        b.Spine.rotation=Q(8.*sw,V.RIGHT)*b.Spine.rotation
-    end
+    local pw=window(1.-(cm.pivotTime or 0.)/.32,0.,.23,.31,1.)*cm.pivotPower
     if pw>.001 then
         local yaw=14.*(cm.pivotDir or 1.)*pw
         b.Spine.rotation=Q(0.,yaw,0.)*b.Spine.rotation
@@ -287,7 +357,9 @@ function M.apply(h,dt)
     dt=max(0.,dt or 0.)
     if cm.roll then applyRoll(h,dt,cm,cm.roll) return end
     if (cm.knockdown or 0.)>0. or (cm.getUp or 0.)>0. then applyCollapse(h,dt,cm) return end
-    if h.state=="Ground" and (cm.fighting or cm.guard or cm.aiming) then applyGait(h,dt,cm) end
+    if h.state=="Ground" and (cm.fighting or cm.aiming or cm.stopTime>0. or cm.pivotTime>0.) then
+        applyGait(h,dt,cm)
+    end
     if (cm.stagger or 0.)>.02 then applyStagger(h,cm) end
     if cm.motion=="Plunge" or (cm.landPulse or 0.)>0. then applyPlunge(h,cm) end
     if h.state=="Leap" and cm.motion~="Plunge" then applyAirborne(h,cm) end
@@ -300,18 +372,23 @@ function M.weapon(h,carry,m)
     local actor,b=h.actor,h.bones
     local wp=carry.weapon
     local rel=m and m.gripRel
+    -- U:draw takes world-space Vector3 palms and Quaternion orientations for
+    -- both dir and plate (same types as ParasolMotion's w:draw call).
     local right=b.GripR.worldPosition
     local swordQ=rel and (b.HandR.worldRotation*rel.swordInHand) or (actor.worldRotation*Q(0.,90.,0.))
     local dir=(swordQ*V.FORWARD):Normalized()
     local outward=(actor.worldDirection*.75+V.UP*.15):Normalized()
-    if dir:DotProduct(outward)<.18 then dir=(dir*.45+outward*.55):Normalized() end
+    if dir:DotProduct(outward)<.18 then
+        local newDir=(dir*.45+outward*.55):Normalized()
+        swordQ=Q(dir,newDir)*swordQ -- turn orientation to new bearing, keep blade roll/twist
+    end
     local plateQ=rel and (b.HandL.worldRotation*rel.plateInHand) or actor.worldRotation
     local pd=(plateQ*V.FORWARD):Normalized()
     if pd:DotProduct(actor.worldDirection)<.15 then
         local targetDir=(pd*.45+actor.worldDirection*.55):Normalized()
         plateQ=Q(pd,targetDir)*plateQ
     end
-    wp:draw(right,dir,b.GripL.worldPosition,plateQ,(rel and rel.withdraw) or R.withdraw,true,(rel and rel.socket) or R.support)
+    wp:draw(right,swordQ,b.GripL.worldPosition,plateQ,(rel and rel.withdraw) or R.withdraw,true,(rel and rel.socket) or R.support)
     wp:fold((rel and rel.open) or 1.,0.,0.,(m and m.clock) or h.elapsed)
     wp:wake(0.,0.,false,(m and m.clock) or h.elapsed)
 end

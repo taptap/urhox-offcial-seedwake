@@ -501,10 +501,11 @@ local function carry(self,g,c,dt)
     if snap(20.72,2712,2,true) then self.guardAt=t end
     if t>=20.72 and t<26.66 then c.aim=true end
     if self.guardAt and kit.blocking then
-        self.report(("VH/REST guard active=%.3f"):format(t-self.guardAt))
+        assert(d.guardLive and d.guarding==0., "The draw consumed the parry window")
+        self.report(("VH/REST guard active=%.3f live=%.3f"):format(t-self.guardAt,d.guarding))
         self.guardAt=nil
     end
-    if snap(21.95,2713,2,false) then assert(kit.blocking) end
+    if snap(21.95,2713,2,false) then assert(kit.blocking and d.guarding>.34) end
     if snap(26.38,2714,2,false) then assert(kit.blocking) c.weapon=0 end
     if snap(27.61,2715,2,true) then c.reset=true end
     if snap(28.16,2716,2,true) then c.weapon=0 end
@@ -859,6 +860,15 @@ function F:read(g,dt)
         c.jump=self:cross(5.34)
         c.aim=t>6.94 and t<8.
         c.scan=self:cross(8.08)
+        if self:cross(12.9) then
+            -- Give the last input half a second to settle. External frame
+            -- captures and performance passes own their own end condition.
+            local opts=require "Game.Options"
+            if opts.route=="walk" and not (opts.shot or opts.meter or opts.playfilm or opts.frame) then
+                self.report("VH/WALK complete")
+                g.exiting=true
+            end
+        end
     elseif name=="chester" or name=="pacer" then
         local ferry=g.herd[1].node.worldPosition
         if g.journey.step==1 then
@@ -905,6 +915,7 @@ function F:read(g,dt)
     elseif name=="brakes" then
         -- Restore only the entrance to the foundry. Drive the normal
         -- pressure controls, direct dual-weapon combat and the departure.
+        -- -vh-contact adds the shell-collision / whiff probe before the fight.
         local opts=require "Game.Options"
         local j,d=g.journey,g.duel
         assert(t<240.,"Keeper could not reach the next pad")
@@ -918,6 +929,12 @@ function F:read(g,dt)
             g.dial.received[1],g.dial.received[2]=true,true
             enter(g,12)
             self.encounter=require("_proc.JourneyTest").new(east and "express" or "tour",self.report,opts.proof)
+            if opts.contact then
+                self.frameProfile=function(probe,session)
+                    probe.encounter:sampleContact(session)
+                    if opts.profile then equipmentProfile(probe,session) end
+                end
+            end
             self.closest,self.samples=math.huge,0
             c.reset=true
         elseif j.step==12 then
@@ -929,6 +946,8 @@ function F:read(g,dt)
             end
             return self.encounter:read(g,dt)
         elseif j.step==13 then
+            -- Captures step13-only samples (957) for both T:read and brakes.
+            self.encounter:combatProofs(g)
             if j.timer<1.71 then
                 if self.encounter.reader or opts.fit then
                     self.encounter.clock=self.encounter.clock+dt
@@ -938,8 +957,32 @@ function F:read(g,dt)
                 assert(d.cleared and d.phase==4 and d.broken==3 and g.pressure.count==3 and g.herd[3].damage==0)
                 assert(not g.herd[3].defeated and not g.herd[3].wreck and g.herd[3].alert==-1)
                 assert(self.samples>0 and self.closest>1.8,"Keeper overlapped the player")
-                assert((d.bowHits or 0)>=3 and (d.swordHits or 0)>=3,"Both bow and sword must land real hits")
+                if opts.solo then
+                    assert(d.bowHits==0 and d.blockCount==0 and d.swordHits>0 and d.dodgeCount>0,
+                        "Basic route used a bow or shield, or missed a required action")
+                    local seen=self.encounter.telegraphs or {}
+                    assert(seen[1] and seen[2] and seen[3],"A whole phase passed without an attack warning")
+                    self.report(("VH/SOLO warnings=3 broken=%d swords=%d rolls=%d hp=%.0f"):format(
+                        d.broken,d.swordHits,d.dodgeCount,g.hp))
+                else
+                    assert((d.bowHits or 0)>=3 and (d.swordHits or 0)>=3,"Both bow and sword must land real hits")
+                end
                 assert(self.encounter.sawBlock or self.encounter.sawDodge,"Neither block nor dodge was shown")
+                if opts.tempo then
+                    assert(self.encounter.parried and self.encounter.chainSeen,"Missing parry or chained slam")
+                    self.report("VH/TEMPO parry=true chain=true")
+                end
+                if self.encounter.rollFilm then
+                    local strip=self.encounter.rollStrip
+                    assert(strip and strip.filmDone and strip.moving,"No completed lateral roll recording")
+                end
+                if opts.contact then
+                    assert(self.encounter.contactDone and self.encounter.contactStats,"-vh-contact probe did not finish")
+                    local cs=self.encounter.contactStats
+                    assert(cs.swapShot,"Missing in-flight weapon switch")
+                    self.report(("VH/CONTACT verified backCuts=%d skyShots=%d orbitDeg=%.1f clearMetric=%d minClear=%s"):format(
+                        cs.backCuts or 0,cs.skyShots or 0,cs.orbitDeg or 0,cs.clearMetric or 0,tostring(cs.minClear)))
+                end
                 self.report(("VH/CLEARANCE first=%d gap=%.3f samples=%d hp=%.0f bow=%d sword=%d blocks=%d dodges=%d"):format(
                     g.dial.first,self.closest,self.samples,g.hp,d.bowHits or 0,d.swordHits or 0,
                     d.blockCount or 0,d.dodgeCount or 0))

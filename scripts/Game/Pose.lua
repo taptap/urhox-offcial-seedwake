@@ -4,6 +4,7 @@ local petal=require "Game.Petal"
 local rig=require "Game.PetalRig"
 local bow=require "Game.BowRig"
 local links=require "Game.Links"
+local combatPose=require "Game.CombatPose"
 local solve=links.solve
 local sin,min,max,abs=math.sin,math.min,math.max,math.abs
 -- Align the hinge with the orbital plane. Closing on a global axis lifts the outer canthus.
@@ -190,6 +191,11 @@ function M:animate(dt,stance,speed,storm)
     self.wake=self.wake+(pressure-self.wake)*(1.-math.exp(-dt*8.))
     self.ripple=self.ripple+dt*(2.2+12.*self.wake)
     self.mesh:SetInstanceShaderParameter("billow",Vector2(self.ripple,self.wake))
+    -- Let the hem and plaits lag a turn, then settle during the braking step.
+    local gustTarget=not underwater and stance=="Ground" and not (self.combatMove and self.combatMove.roll)
+        and self.turn*min(1.,speed*.32) or 0.
+    self.crossDraft=(self.crossDraft or 0.)+(gustTarget-(self.crossDraft or 0.))*(1.-math.exp(-dt*9.))
+    local lateral=self.actor.worldRight*(-self.crossDraft)
     for i,joint in ipairs(self.sims) do
         joint:SetGravity(V(0,underwater and .46 or (i==2 and -8.5 or -3.27),0))
         -- The front locks and the embroidered apron are in the lee of the body.
@@ -205,6 +211,7 @@ function M:animate(dt,stance,speed,storm)
                 +V(x*(.11+.56*self.wake+.41*storm),lift,.011*sin(self.elapsed*2.1))
         end
         if i==3 then wind=V(x*.062,.003,0)+self.model.worldDirection*(.032+min(speed*.019,.117)) end
+        if not underwater then wind=wind+lateral*(i==2 and .104 or .023) end
         joint:SetSimpleExternalForce(wind)
     end
     self.wind=x
@@ -288,7 +295,12 @@ local planted=.0953
 local legs={{"ThighL","ShinL","AnkleL"},{"ThighR","ShinR","AnkleR"}}
 local arms={{"ArmL","ForeL","HandL"},{"ArmR","ForeR","HandR"}}
 ---@param point Vector3
-function M:support(point)
+---@param rootY? number Foot level before a visual root rotation.
+function M:support(point,rootY)
+    local baseY=rootY or self.actor.worldPosition.y
+    -- A rolling joint may be overhead. Probe its footprint at controller
+    -- height so the deck and terrain tests still select the walking surface.
+    if rootY then point=V(point.x,rootY,point.z) end
     if links.deck(point) and abs(point.y-links.deckY)<.82 then
         local sample=V(point.x,links.deckY+.245,point.z)
         local deck=self.solids:RaycastSingle(Ray(sample,V.DOWN),.49,CollisionLayerStatic)
@@ -298,7 +310,7 @@ function M:support(point)
     if point.z>160. and point.z<168.31 and abs(point.x+26.)<5.64 then
         -- The grating sits 68 mm above the SeaCave collision triangle,
         -- measured perpendicular to the belt. Keep the leading sole out of it.
-        local p=V(point.x,self.actor.worldPosition.y+1.04,point.z)
+        local p=V(point.x,baseY+1.04,point.z)
         local hit=self.solids:RaycastSingle(Ray(p,V.DOWN),2.12,CollisionLayerStatic)
         if hit.body and hit.body.node.name=="SeaCave" and hit.normal.y>.6 then
             local slope=hit.normal.y<.94
@@ -308,7 +320,7 @@ function M:support(point)
     end
     if point.z< -128 then
         local y=self.terrain:GetHeight(point)
-        if self.actor.worldPosition.y-y>.066 then
+        if baseY-y>.066 then
             local hit=self.solids:RaycastSingle(Ray(point+V(0,.462,0),V.DOWN),1.21,CollisionLayerStatic)
             if hit.body and hit.body.node.name=="SolidScree" and hit.position.y>y and hit.normal.y>.486 then
                 return hit.position.y,hit.normal
@@ -316,7 +328,7 @@ function M:support(point)
         end
         if abs(y-point.y)<.74 then return y,self.terrain:GetNormal(point) end
     end
-    return self.actor.worldPosition.y,V.UP
+    return baseY,V.UP
 end
 
 -- Surface samples picked from the sole in bind coordinates, including
@@ -658,7 +670,8 @@ function M:ik(w)
     local kit=self.ink
     local owned=self.archery and self.archery.armed
     if owned then
-        if kit.case.enabled then kit:belt(self,rotation) end
+        -- BowRig.draw reads the spare shaft during the reach to the quiver.
+        if kit.case.enabled and self.draw>.11 and self.draw<.77 then kit:belt(self,rotation) end
         bow.carry(self,rotation,twobone,arms,palm,gloveAxis)
     end
     if self.draw>.11 and (not self.archery or owned) then
@@ -671,8 +684,16 @@ function M:ik(w)
         if self.archery then self.archery.light:stow() end
         self.showing=false
     end
-    if (owned and kit.bow.enabled) or self.showing then
-        kit:hang(math.max(0.,self.elapsed-(kit.last or self.elapsed)))
+    local carried=owned and kit.bow.enabled and kit.bow.parent==kit.root
+    local gripBefore=carried and self.bones.GripL.worldRotation
+    combatPose.apply(self,self.armStep or 0.)
+    if owned and kit.case.enabled then kit:belt(self,self.actor.worldRotation) end
+    if carried and self.combatOverride and self.combatOverride.skipWeapon then
+        kit:refit(self,rotation,gripBefore)
+    end
+    -- Integrate both pendants once, after both final socket transforms.
+    if (carried or self.showing) and kit.last~=self.elapsed then
+        kit:hang(max(0.,self.elapsed-(kit.last or self.elapsed)))
         kit.last=self.elapsed
     end
 end

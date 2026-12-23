@@ -4,6 +4,7 @@ local Pilot=require "Game.Pilot"
 local Orbit=require "Game.Orbit"
 local Sentry=require "Game.Sentry"
 local Meadow=require "Game.Meadow"
+local KeeperBody=require "Game.KeeperBody"
 ---@class ArkSession
 ---@field scene Scene
 ---@field journey IslandVoyage
@@ -234,6 +235,7 @@ function G:update(dt)
     if p.submerged and self.signals.turbo>0 then p.tow=math.max(p.tow,1.97) end
     p:update(dt,c)
     if not p.locked and not self.suspended and not orbit.free then self:sentry(dt,c) end
+    KeeperBody.update(self,dt)
     local dive=p.active and p.submerged and not p.locked and self.hp>0
     self.puffers:update(self.age,dt,dive and p.root.position or nil,self)
     self.dial:turn(self.age)
@@ -288,7 +290,13 @@ function G:update(dt)
     deer.aimTrim=trim+(aimTrim-trim)*(1.-math.exp(-dt*9.))
     deer.portSheet=deer.portSheet+((self.signals.lit.gate1 and line or 0.)-deer.portSheet)*rate
     deer.starboardSheet=deer.starboardSheet+((self.signals.lit.gate2 and line or 0.)-deer.starboardSheet)*rate
-    if p.event~="" then self:effect(p.event,p:point()+V.UP*.49,V.ZERO,1) end
+    if p.event~="" then
+        local weight=p.event=="land" and (p.landWeight or 1.) or 1.
+        self:effect(p.event,p:point()+V.UP*.49,V.ZERO,weight)
+        if p.event=="land" and weight>.55 and p:point().z< -128.34 and not p.riding then
+            self.fx:burst("Scuff",p:point()+V.UP*.035,.6*weight)
+        end
+    end
     self.fx:update(dt,p,self.watchers[3])
     local j,bow=self.journey,self.signals
     if self.duel.active and self.duel.warn>0 then
@@ -343,6 +351,7 @@ function G:after(dt)
         self.fx:motion(a,at,dt)
     end
     p:settle()
+    KeeperBody.present(self,dt)
     if self.test and self.test.frameProfile then self.test:frameProfile(self) end
     self.signals.light:tick(self,dt)
     self.gather:update(self,dt)

@@ -10,7 +10,8 @@ local ROLL_DRIVE=.50
 local IFRAME_FROM,IFRAME_TO=0.,.28
 local ROLL_COOL=.98
 local GETUP_TIME=.42
-local TAP_TIME=.24
+local TAP_TIME=.18
+local BUFFER=.15
 
 local function clamp(x,a,b) return max(a,min(b,x)) end
 local function planar(v) return V(v.x,0.,v.z) end
@@ -55,7 +56,7 @@ function M.reset(d)
     d.combatMove=newState()
     d.dodge,d.cool=0.,0.
     d.evading=false
-    d.guard,d.guarding=false,0.
+    d.guard,d.guarding,d.guardLive=false,0.,false
 end
 
 local function stopRoll(d,s,p)
@@ -70,7 +71,12 @@ local function beginRoll(d,s,g,p,q,c,gear,b,rawFire)
     if dx==0 and dz==0 then dz=1. end
     local yaw=(g.orbit and g.orbit.yaw or 0.)+math.deg(math.atan(dx,dz))
     d.dodgeYaw=yaw
-    local r={yaw=yaw,age=0.,duration=ROLL_TIME,speed=rollSpeed(0.)}
+    -- Lock roll direction bearing and leading shoulder once at take-off.
+    local startYaw=p.yaw or yaw
+    local rel=delta(startYaw,yaw)
+    local lead=-1
+    if abs(rel)>22. then lead=sin(rad(rel))>=0 and 1 or -1 end
+    local r={yaw=yaw,startYaw=startYaw,lead=lead,age=0.,duration=ROLL_TIME,speed=rollSpeed(0.)}
     s.roll=r
     s.rollSword=d.melee and true or false
     s.pendingAttack=0.
@@ -88,7 +94,7 @@ local function beginRoll(d,s,g,p,q,c,gear,b,rawFire)
         b.takeShot=false
         b.snap=nil
     end
-    gear.buffer,gear.cut,gear.blocking=0.,false,false
+    gear.buffer,gear.cut,gear.blocking,gear.plungeQueued=0.,false,false,nil
     local m=gear.motion
     if m then
         m.suppressCut,m.queue=true,false
@@ -147,13 +153,11 @@ function M.step(d,g,c,dt)
             s.getUp=GETUP_TIME
             if gear.motion and gear.motion.name~="Ready" then gear.motion:play("Ready") end
         end
-        if s.getUp>0. then
-            s.getUp=max(0.,s.getUp-dt)
-            p.stagger=max(p.stagger or 0.,s.getUp)
-            if s.getUp<=0. then p.stagger=0. end
-        else
-            p.stagger=max(0.,(p.stagger or 0.)-dt)
-        end
+        if s.getUp>0. then s.getUp=max(0.,s.getUp-dt) end
+        -- One continuous countdown across knockdown and get-up, ending at 0.
+        local floor=kd>0. and (kd+GETUP_TIME) or s.getUp
+        p.stagger=max(floor,max(0.,(p.stagger or 0.)-dt))
+        if s.getUp<=0. and kd<=0. and p.stagger<.0005 then p.stagger=0. end
         incap=p.stagger>.02 or (p.knockdown or 0.)>0. or s.getUp>0.
         if incap and s.roll and not d.evading then stopRoll(d,s,p) end
     end
@@ -183,8 +187,16 @@ function M.step(d,g,c,dt)
     -- Shift input: combat or drawn sword taps roll on the press frame. Normal
     -- travel separates a short tap (roll on release) from a long hold (sprint).
     local combatShift=d.active or d.melee or (d.slot==2 and not (b and b.holstered))
-    local rollReady=(not s.roll) and (not disabled) and (not incap) and onGround and not river and d.cool<=0.
-    local wantRoll=false
+    local canRoll=not s.roll and not disabled and not incap and onGround and not river
+    local rollReady=canRoll and d.cool<=0.
+    -- A single early dodge edge can bridge the tail of cooldown. A held
+    -- button never repeats it, and changing equipment discards the intent.
+    if not canRoll or not combatShift or s.lastSlot~=d.slot then s.rollBuffer=nil end
+    if canRoll and combatShift and rawBurst and d.cool>0. and d.cool<=BUFFER then
+        s.rollBuffer=true
+    end
+    local wantRoll=rollReady and s.rollBuffer==true
+    if wantRoll then s.rollBuffer=nil end
     if s.roll then
         s.shiftHold=nil
     elseif not rollReady then
@@ -195,7 +207,13 @@ function M.step(d,g,c,dt)
         c.boost=false
     else
         if rawBurst then
-            if not rawBoost then wantRoll=true else s.shiftHold=0. end
+            -- Cancel an un-released string on Shift press so mouse release
+            -- during tap-vs-hold timing cannot loose an arrow before a roll.
+            if b and (b.down or b.snap or b.takeShot or (b.charge or 0.)>0.) then
+                b:lower()
+                b.takeShot,b.snap=false,nil
+            end
+            if not rawBoost then wantRoll=true else s.shiftHold=-dt end
         end
         if s.shiftHold~=nil and not wantRoll then
             s.shiftHold=s.shiftHold+dt
@@ -208,6 +226,8 @@ function M.step(d,g,c,dt)
                 c.boost=false
             end
         end
+        -- Mask triggers only during the brief tap/hold decision window.
+        if s.shiftHold~=nil and not wantRoll then c.fire,c.press=false,false end
     end
     if wantRoll and rollReady then
         beginRoll(d,s,g,p,q,c,gear,b,rawFire)
@@ -223,7 +243,7 @@ function M.step(d,g,c,dt)
         p.dodge=d.dodgeYaw
         d.dodge=max(0.,s.roll.duration-s.roll.age)
         d.evading=(s.roll.age>=IFRAME_FROM and s.roll.age<=IFRAME_TO) and true or false
-        if rawPress and s.roll.age>=s.roll.duration-.24 then s.pendingAttack=.26 end
+        if rawPress and d.slot==2 and s.roll.age>=s.roll.duration-BUFFER then s.pendingAttack=BUFFER end
         c.crouch,c.burst,c.boost,c.scan,c.jump=false,false,false,false,false
         c.aim=false
         c.press,c.fire=false,false
@@ -233,12 +253,28 @@ function M.step(d,g,c,dt)
         if d.dodge<=0. then d.dodge,d.evading=0.,false end
     end
 
-    -- Hold left button through a roll never fires the bow on release. Once the
-    -- physical button is released the guard clears.
-    if s.mouseGuard then
-        if not rawFire then s.mouseGuard=false else c.fire=false end
+    -- Hit stagger, knockdown and get-up also cancel un-released bow draws and
+    -- queued taps. Arrows already in flight live in flight state and are not
+    -- touched by lower(). Held or newly pressed inputs are masked here.
+    if incap then
+        if b then
+            if b.down or b.snap or b.takeShot or (b.charge or 0.)>0. or b.drawing then b:lower() end
+            b.takeShot=false
+            b.snap=nil
+        end
+        s.pendingAttack=0.
+        gear.buffer,gear.plungeQueued=0.,nil
+        if m then m.queue=false end
+        c.fire,c.press,c.aim,c.jump=false,false,false,false
     end
-    s.pendingAttack=max(0.,(s.pendingAttack or 0.)-dt)
+    -- Holding left button through a roll, stagger or get-up never fires the
+    -- bow on release. The guard clears only once the physical button releases.
+    if rawFire and (rolling or incap) then s.mouseGuard=true end
+    if not rawFire then s.mouseGuard=false end
+    if s.mouseGuard then c.fire=false end
+    if s.lastSlot~=nil and s.lastSlot~=d.slot then s.pendingAttack=0. end
+    s.lastSlot=d.slot
+    if rolling and not rawPress then s.pendingAttack=max(0.,s.pendingAttack-dt) end
 
     p.fighting=(d.melee and (not rolling or s.rollSword) and not p.submerged) and true or false
     if d.melee then
@@ -249,14 +285,17 @@ function M.step(d,g,c,dt)
     if rolling then c.jump=false end
 
     d.guard=(d.melee and c.aim and d.dodge==0. and not incap and hp>0.) and true or false
-    d.guarding=d.guard and ((d.guarding or 0.)+dt) or 0.
 
     -- Track time since landing for jump cleave / landing follow-up strikes.
     if not onGround then s.sinceLand=0. else s.sinceLand=(s.sinceLand or 1.)+dt end
 
-    local free=(hero.bowCarry or 0.)<=0. and (hero.freeHand or 0.)<=0. and (hero.draw or 0.)<=.001
-    local draw=(rolling and s.rollSword) or
-        (not rolling and d.melee and free and p.active and hp>0. and not c.reset)
+    -- Only a use-triggered draw can take over the relaxed wrist on its
+    -- way back to the belt. The outgoing bow still owns both hands until docked.
+    local docked=(hero.bowCarry or 0.)<=0. and (hero.draw or 0.)<=.001 and (hero.raise or 0.)<=0.
+    local quick=d.quickDraw and d.melee and docked and not rolling and not incap
+    local free=quick or (hero.freeHand or 0.)<=0.
+    local draw=docked and ((rolling and s.rollSword) or
+        (not rolling and d.melee and free and p.active and hp>0. and not c.reset))
     local attack=(d.melee and d.slot==2 and d.dodge==0. and not incap and not rolling and rawPress) and true or false
     -- A click buffered near the end of the roll fires once on its exit frame;
     -- gear.buffer carries it through a remaining draw.
@@ -272,7 +311,16 @@ function M.step(d,g,c,dt)
     gear.plungeRequest=plunge and true or false
     if m then m.onGround=onGround end
     local gearAttack=attack and (not p.submerged or d.choice==2) and true or false
-    gear:tick(dt,j,draw and true or false,d.guard,gearAttack,d.choice~=nil,d.quickDraw)
+    gear:tick(dt,j,draw and true or false,d.guard,gearAttack,d.choice~=nil,quick)
+    -- Start on the first defensible frame, never on the draw animation.
+    -- Holding the button through a counter cannot refresh a perfect block.
+    if not d.guard then
+        d.guardLive,d.guarding=false,0.
+    elseif d.guardLive then
+        d.guarding=d.guarding+dt
+    elseif gear.blocking then
+        d.guardLive,d.guarding=true,0.
+    end
     if rolling or incap or d.dodge>0. then gear.cut=false end
     if m then m.suppressCut=rolling end
     s.landPulse=max(0.,(s.landPulse or 0.)-dt)
@@ -282,6 +330,11 @@ function M.step(d,g,c,dt)
         if g.fx and g.fx.burst then g.fx:burst("Skid",q+V.UP*.06,.62) end
     end
     if gear.ready then d.quickDraw=false end
+    -- Let the wrist drop after the last plate. Any fresh input takes priority.
+    if (d.settle or 0.)>0. then
+        d.settle=(attack or d.guard or rolling or incap or not d.melee) and 0. or max(0.,d.settle-dt)
+    end
+    if m then m.restTime=d.settle or 0. end
     p.drawingKit=(d.melee and d.choice==2 and not d.active and d.dodge==0. and gear.travel<.79) and true or false
 
     -- Quick-stop and turn-around cues for procedural braking/pivot posing.
@@ -293,12 +346,18 @@ function M.step(d,g,c,dt)
             s.stopPower=clamp(((p.speed or 0.)-2.4)/3.5,.25,1.)
         elseif inMag>.3 and (s.prevInMag or 0.)>.3 and (p.speed or 0.)>1.6 then
             local dot=(inX*s.prevInX+inZ*s.prevInZ)/(inMag*s.prevInMag)
-            if dot<-.55 then
+            if dot<.24 then
+                s.pivotPower=clamp((.24-dot)/1.24,.18,1.)
                 s.pivotTime=.32
                 local cross=s.prevInZ*inX-s.prevInX*inZ
                 s.pivotDir=cross>=0 and 1. or -1.
             end
         end
+    end
+    if rolling or not onGround or incap then
+        s.stopTime,s.pivotTime=0.,0.
+    elseif inMag>.3 then
+        s.stopTime=0.
     end
     s.stopTime=max(0.,(s.stopTime or 0.)-dt)
     s.pivotTime=max(0.,(s.pivotTime or 0.)-dt)
@@ -319,6 +378,11 @@ function M.step(d,g,c,dt)
     cm.speed=p.speed or 0.
     cm.air=p.air or 0.
     cm.onGround=onGround
+    cm.stopTime=s.stopTime or 0.
+    cm.stopPower=s.stopPower or 0.
+    cm.pivotTime=s.pivotTime or 0.
+    cm.pivotDir=s.pivotDir or 1.
+    cm.pivotPower=s.pivotPower or 0.
     cm.landPulse=s.landPulse or 0.
     local k=planar(p.knock or V.ZERO)
     if k.lengthSquared>.01 then
@@ -327,7 +391,7 @@ function M.step(d,g,c,dt)
     else
         cm.knockX,cm.knockZ=0.,-1.
     end
-    cm.motion=mn
+    cm.motion=m and m.name or "Ready"
     cm.motionAge=(m and m.age) or 0.
     cm.quickBlock=(m and m.quickBlock) and true or false
     cm.blocking=gear.blocking and true or false

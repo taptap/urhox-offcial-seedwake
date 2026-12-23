@@ -1,6 +1,7 @@
 -- Signal arrows only address a visible receiver. They share the bow flight,
 -- beam and audio with the ink bow, never the wildlife damage resolver.
 local Relay=require "Game.Relay"
+local KeeperBody=require "Game.KeeperBody"
 local ReedWinch=require "Game.ReedWinch"
 local L=require "Game.Lampworks"
 local Keepsakes=require "Game.Keepsakes"
@@ -95,6 +96,8 @@ end
 function S:cancel()
     self.waitUp=self.down or false
     self:lower()
+    local hit=self.flight.pending
+    if hit and hit.code=="keeper" then hit.done=true end
     self.flight:clear()
     self.light:clear()
     self.turbo,self.power,self.hitTime,self.hitPower=0.,0.,0.,0.
@@ -328,6 +331,7 @@ function S:receive(g,a)
 end
 
 function S:update(g,c,dt)
+    if g.suspended then return end
     local j,p,r=g.journey,g.player,self.flight
     self.clock=self.clock+dt
     self.loose=max(0.,self.loose-dt)
@@ -344,11 +348,13 @@ function S:update(g,c,dt)
     r.age=r.age+dt
     r.cooldown=max(0.,r.cooldown-dt)
     if r.pending then
+        if r.pending.code=="keeper" and (c.reset or g.hp<=0) then r.pending.done=true end
         r.flight=r.flight-dt
         if r.flight<=0 then
             local hit=r.pending
             r.pending=nil
             if hit.lamp then self:receive(g,hit.lamp)
+            elseif hit.code=="keeper" then KeeperBody.bowArrive(g,hit)
             elseif hit.code=="stone" then
                 impact(self,g,hit.place,hit.normal)
             end
@@ -399,9 +405,17 @@ function S:update(g,c,dt)
         local cam=g.orbit.camera.node
         local a=self.focus
         local wall=p.physics:RaycastSingle(Ray(cam.worldPosition,cam.worldDirection),95.,mask)
-        self.snap={place=a and a.at or wall.body and wall.position or cam.worldPosition+cam.worldDirection*92.,
-            normal=wall.body and wall.normal or -cam.worldDirection,code=a and "lamp" or wall.body and "stone" or "air",
-            bone=-1,name=a and a.id or "none",lamp=a,axis=cam.worldDirection}
+        local kpt,knorm,kname
+        if not a then
+            kpt,knorm,kname=KeeperBody.aim(g,cam.worldPosition,cam.worldDirection,wall.body and wall.distance or 95.)
+        end
+        if kpt then
+            self.snap={place=kpt,normal=knorm,code="keeper",bone=-1,name=kname or "Keeper",axis=cam.worldDirection}
+        else
+            self.snap={place=a and a.at or wall.body and wall.position or cam.worldPosition+cam.worldDirection*92.,
+                normal=wall.body and wall.normal or -cam.worldDirection,code=a and "lamp" or wall.body and "stone" or "air",
+                bone=-1,name=a and a.id or "none",lamp=a,axis=cam.worldDirection}
+        end
         self.aimPoint=self.snap.place
     end
     -- A direct tap may begin and end in one input sample. Freeze its
@@ -416,6 +430,7 @@ function S:update(g,c,dt)
         hit.distance=(hit.place-origin).length
         self.power=self.charge
         if r:send(hit,origin,.5+.5*self.power) then
+            if hit.code=="keeper" then KeeperBody.bowLaunch(g,hit,origin,self.power) end
             self.loose,self.aimPoint=self.duration,hit.place
             g.orbit.jiggle=max(g.orbit.jiggle,.185+.26*self.power)
             if sdk and sdk.VibrateShort then sdk:VibrateShort("light") end

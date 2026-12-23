@@ -36,6 +36,7 @@ local species=require "Game.Species"
 ---@field strike number Seconds since release
 ---@field recoil number Seconds since a panel broke
 ---@field side number
+---@field bash table|nil Keeper combat impact recoil channel (KeeperBody)
 ---@field lean number
 ---@field nod number
 ---@field damage number
@@ -422,6 +423,43 @@ local function keeper(a,dt,hit)
     local rake=7+4*wake+15*brace-7*heave+5*settle
     b.RuffL.rotation=Q(-4+strokeAngle,-5,rake+strokeAngle+22*port)
     b.RuffR.rotation=Q(-7-strokeAngle,5,-rake+strokeAngle-22*starboard)
+    -- Player-hit recoil: directional shell shove, same-side rocker kick and a
+    -- windowed shiver that decays to exact zero. Feet solve IK afterwards, so
+    -- legs keep their planted shoes while the shell takes the blow.
+    local k=a.bash
+    if k then
+        k.age=k.age+dt
+        local dur=k.final and .92 or k.broken and .78 or (.5+.12*k.power)
+        if k.age>=dur then
+            a.bash=nil
+        else
+            local mag=(.62+.68*k.power)*(k.broken and 1.32 or 1)*(k.final and 1.12 or 1)
+            local s=k.scale or 1.
+            local atk=min(1.,k.age/.045)
+            atk=atk*atk*(3.-2.*atk)
+            local release=.045+(k.hold or 0.)
+            local progress=min(1.,max(0.,(k.age-release)/(dur-release)))
+            local rel=1.-progress
+            local push=atk*rel*rel
+            -- Settle the shoulder plates a beat after the hull takes the load.
+            local rebound=sin(pi*min(1.,progress*1.8))*rel
+            local su=(k.age-.025)/max(.05,dur-.025)
+            local tremble=(su>0 and su<1) and sin(k.age*(k.broken and 74 or 98))*sin(pi*su)*math.exp(-3.4*su) or 0.
+            local ms=mag*s
+            b.Hull.position=b.Hull.position+V(k.dx*.30*ms*push,-(k.broken and .142 or .062)*ms*push,k.dz*.30*ms*push)
+            local pitch=k.dz*10.5*push*ms-2.4*tremble*ms
+            local yaw=-k.side*7.*push*ms
+            local roll=k.dx*11.*push*ms+2.8*tremble*ms
+            b.Hull.rotation=Q(pitch,yaw,roll)*b.Hull.rotation
+            b.Mantle.rotation=Q(pitch*.3,yaw*.3,roll*.25)*b.Mantle.rotation
+            local wL=k.side<0 and 1 or k.side==0 and .5 or .18
+            local wR=k.side>0 and 1 or k.side==0 and .5 or .18
+            local lPitch=(-34*push+12*rebound)*wL*ms+9*tremble*wL*s
+            local rPitch=(-34*push+12*rebound)*wR*ms+9*tremble*wR*s
+            b.RuffL.rotation=Q(lPitch,6*push*wL*ms,0)*b.RuffL.rotation
+            b.RuffR.rotation=Q(rPitch,-6*push*wR*ms,0)*b.RuffR.rotation
+        end
+    end
     for j,leg in ipairs(a.spec.legs) do step(a,j,leg,moving,1,stride,dt) end
 end
 

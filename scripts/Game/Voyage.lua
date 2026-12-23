@@ -398,10 +398,12 @@ function J:guide(g,position)
             key,text="右键","瞄准左右风灯，左键点亮  "..g.signals:countPair("gate").." / 2"
         end
     elseif n==6 then
-        target=V(-25.9,10.91,-5.7)
+        target=q.z< -5.7 and V(-25.9,10.91,-5.7) or V(-26,.2,23)
         if p.riding then key,text="W","穿过闸门，桥头自动下鞍"
         elseif q.z< -14 then key,text="W","穿过闸门，跑向断桥尽头"
         elseif p.jumping then text="向着海面落下"
+        elseif q.z>3 and q.z<7.4 and q.y>3 and q.y<7 and p.walk.onGround then
+            key,text="空格","跳过断梁，沿斜面入海"
         else key,text="W","向前入海，也可以跳下去" end
     elseif n==7 then
         local d=g.dial

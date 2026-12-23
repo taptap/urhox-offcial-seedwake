@@ -140,6 +140,20 @@ function R:belt(hero,rotation)
     self.case:SetWorldTransform(hero.bones.Pelvis.worldPosition+rotation*V(side,-.019,-.149),belt)
 end
 
+-- Keep BowRig's solved angle in the moving socket frame. During a handoff
+-- the handle follows the same short belt-to-palm blend as BowRig.carry.
+function R:refit(hero,rootBefore,gripBefore)
+    local root=hero.actor.worldRotation
+    local grip=hero.bones.GripL
+    local w=hero.draw>.11 and 1. or math.min(1.,(hero.bowCarry or 0.)/.22)
+    w=w*w*(3.-2.*w)
+    local home=hero.bones.Pelvis.worldPosition+root*V(-.245,.035,-.177)
+    local angle=self.bow.worldRotation
+    local beltAngle=root*rootBefore:Inverse()*angle
+    local palmAngle=grip.worldRotation*gripBefore:Inverse()*angle
+    self.bow:SetWorldTransform(home:Lerp(grip.worldPosition,w),beltAngle:Slerp(palmAngle,w))
+end
+
 function R:hang(dt)
     local function place(node,parent,pos,last)
         local at=parent:LocalToWorld(pos)
