@@ -8,9 +8,12 @@ local function ease(x,y,t) return x+(y-x)*sat(t) end
 local function space(x) return "Ark."..x end
 local Sea,Life,Near,Far,Hall,Song=space("Surface"),space("Wildlife"),space("Gear"),space("Shore"),space("Vault"),space("Song")
 local cues={approach=.29,engage=.37,resolve=.48}
+local Finds=space("Finds")
+local archery={taut=true,nock=true,anchor=true,bowshot=true,strikebell=true,string=true}
+local pickup={drawn=true,wick=true,petals=true,locket=true,pearl=true}
 local function setup(camera,scene)
     audio:SetListener(camera.node:CreateComponent("SoundListener",LOCAL))
-    Voice.Init({scene=scene,voices={[Life]=14,[Near]=9,[Far]=7,[Song]=4},seed=17457})
+    Voice.Init({scene=scene,voices={[Life]=14,[Near]=9,[Far]=7,[Song]=4,[Finds]=8},seed=17457})
     local tone=AudioBiquadEffect()
     tone.frequency=19100
     local vault=AudioReverbEffect()
@@ -23,6 +26,8 @@ local function setup(camera,scene)
     assert(audio:AddBusEffect(Hall,vault))
     assert(audio:SetBusSend(Sea,Hall,.12))
     assert(audio:SetBusSend(Song,Hall,.158))
+    -- A separate, low send keeps the soft click above hoofbeats and the dive filter.
+    assert(audio:SetBusSend(Finds,Hall,.108))
     assert(audio:AddBusEffect("Master",comp))
     assert(audio:AddBusEffect("Master",AudioSoftClipEffect(.74)))
     assert(audio:AddBusEffect("Master",gain))
@@ -32,9 +37,9 @@ local function setup(camera,scene)
     for _,name in ipairs(Palette.names) do
         local k=name:sub(5)
         -- Keep confirmation notes clear of the underwater low pass and hoof pool.
-        local bus=(music[k] or cues[k]) and Song or far[k] and Far or near[k] and Near or Life
-        Voice.Register(name,{bus=bus,max=4,priority=near[k] and 7 or 4,nearDistance=5.,rolloff=.693,
-            wait=.16,pitchJitter=bus==Song and 0. or .032,gainJitter=.022})
+        local bus=(pickup[k] or archery[k]) and Finds or (music[k] or cues[k]) and Song or far[k] and Far or near[k] and Near or Life
+        Voice.Register(name,{bus=bus,max=4,priority=pickup[k] and 9 or near[k] and 7 or 4,nearDistance=5.,rolloff=.693,
+            wait=.16,pitchJitter=(bus==Song or bus==Finds) and 0. or .032,gainJitter=pickup[k] and 0. or .022})
     end
     Synth.SetFrameBudget(2.55)
     -- Prime the world once. Synthesis cannot block an arrow impact or a late camera cut.
@@ -54,6 +59,7 @@ end
 ---@field depth SoundPlayerLoop
 ---@field chamber SoundPlayerLoop
 ---@field tide SoundPlayerLoop
+---@field stringLoad SoundPlayerLoop
 ---@field motor SoundPlayerLoop[]
 ---@field cascades SoundPlayerLoop[]
 ---@field clock number
@@ -93,6 +99,7 @@ function M.new(g)
     end
     local self=setmetatable({g=g,filter=tone,trim=gain,harmony=layers,motor=motor,cascades=cascades,
         surf=loop("breakers"),rain=loop("rain"),depth=loop("depth"),tide=loop("tension"),
+        stringLoad=Voice.Loop("ark_taut",{gain=0.,smoothing=.035}),
         chamber=loop("turbine",V(-26,6,204)),clock=0.,wet=0.,text=0.,head=0.,floor=0.,
         thunder=0.,high=0.,step=0.,leftPull=0,rightPull=0,timer=0.,low=20000.,sounds=0,ambient=0,ready=false,
         mix={.39,.268,0.,0.}},M)
@@ -107,6 +114,36 @@ end
 function M:emit(name,point,gain,pitch,delay)
     local handle=Voice.Play("ark_"..name,{position=point,gain=gain,pitch=pitch,delay=delay})
     if handle then self.sounds=self.sounds+1 end
+    return handle~=nil and handle~=false
+end
+
+local bowNotes={
+    draw={"nock",.31,0.,1.,0.},anchor={"anchor",.32,0.,1.,0.},
+    loose={"bowshot",.39,.42,1.21,-.29},chime={"strikebell",.48,.35,1.12,-.16},
+    chip={"clang",.187,.33,1.36,-.34}
+}
+function M:bow(kind,power)
+    local spec=bowNotes[kind]
+    local gain,pitch=spec[2]+spec[3]*power,spec[4]+spec[5]*power
+    local ok=self:emit(spec[1],nil,gain,pitch)
+    if kind=="loose" then self:emit("string",nil,.23+.24*power,.91+.22*power) end
+    if self.g.test then
+        self.g.report(("VH/STRING t=%.4f name=%s power=%.3f cue=%s gain=%.3f pitch=%.3f accepted=%s"):format(
+            self.g.age,kind,power,spec[1],gain,pitch,tostring(ok)))
+    end
+end
+
+-- The cape turns to bridge planks, then the dry foundry floor.
+local function footstep(self,point,gain,pitch)
+    if point.z< -128.34 then
+        self:emit("reed",point,gain*.79,pitch*.93)
+        self:emit("wood",point,gain*.45,pitch*.78)
+    elseif point.z>167. and point.y<16. then
+        self:emit("wood",point,gain*.71,pitch*.82)
+        self:emit("clang",point,gain*.24,pitch*.68,.014)
+    else
+        self:emit("wood",point,gain,pitch)
+    end
 end
 
 function M:play(kind,point,id)
@@ -148,7 +185,10 @@ function M:play(kind,point,id)
         elseif id==4 then self:emit("clang",point,.791,.745,.12) end
     elseif kind=="splash" then self:emit("plunge",point,.992)
     elseif kind=="damage" then self:emit("hoof",nil,.62,.57)
-    elseif kind=="land" or kind=="jump" or kind=="dismount" then self:emit("wood",point,.423,.89)
+    elseif kind=="land" then
+        local weight=id or 1.
+        footstep(self,point,.24+.28*weight,1.08-.29*weight)
+    elseif kind=="jump" or kind=="dismount" then footstep(self,point,.36,.97)
     elseif kind=="slide" then self:emit("reed",point,.679,.651)
     end
 end
@@ -169,6 +209,10 @@ function M:update(dt)
     local q=g.orbit.camera.node.worldPosition
     local p,w=g.player,g.weather
     local frozen=g.suspended or g.orbit.free
+    local bow=g.signals
+    local held=1.-.65*sat((bow.fullAge or 0.)/1.25)
+    self.stringLoad:SetGain(not frozen and bow.down and (.045+.098*bow.charge)*held or 0.)
+    self.stringLoad:SetPitch(.76+.72*bow.charge)
     local cave=sat((q.z-89)/61.)
     local sea=sat(1.-abs(q.z+53)/204.)*(1.-cave)
     local sub=p.submerged and not g.orbit.free and sat((p.depth-.3)/1.24) or sat(-q.y*.829)
@@ -224,7 +268,7 @@ function M:update(dt)
                 self:emit(atSurface and "paddle" or "stroke",hand,.075+.119*k,.892+.114*k+.031*arm)
                 if arm<0 then self.leftPull=self.leftPull+1 else self.rightPull=self.rightPull+1 end
             end
-        elseif p.speed>.91 and not p.jumping and p.slide<=0 and p.landing<=0 and p.stop<=0 and not p.didJump then
+        elseif p.speed>.91 and not p.roll and not p.jumping and p.slide<=0 and p.landing<=0 and p.stop<=0 and not p.didJump then
             local landed=false
             if g.hero.state=="Ground" then
                 -- Both boots pass under the hips a half-cycle apart. Trigger
@@ -244,8 +288,12 @@ function M:update(dt)
                 self.step=self.step%1.
             end
             if landed then
-                self:emit(p.riding and "hoof" or "wood",p:point(),p.riding and .443 or p.crouched and .084 or .194)
-                if q.z< -125 then self:emit("reed",p:point(),p.riding and .159 or .089,1.,.043) end
+                if p.riding then
+                    self:emit("hoof",p:point(),.443)
+                    if q.z< -125 then self:emit("reed",p:point(),.159,1.,.043) end
+                else
+                    footstep(self,p:point(),p.crouched and .084 or .194,1.)
+                end
             end
         end
         if g.hero.state~="Ground" or p.speed<=.91 then self.lastStep=nil end

@@ -36,10 +36,12 @@ local species=require "Game.Species"
 ---@field strike number Seconds since release
 ---@field recoil number Seconds since a panel broke
 ---@field side number
+---@field bash table|nil Keeper combat impact recoil channel (KeeperBody)
 ---@field lean number
 ---@field nod number
 ---@field damage number
 ---@field rider boolean
+---@field aimTrim number|nil
 ---@field defeated boolean
 ---@field wreck WreckJoint[]|nil
 ---@field unclad table<number,boolean>
@@ -297,11 +299,12 @@ local function strider(a,dt,hit)
     b.Neck.rotation=Q(2.83*sin(t*1.65)+pace*9+beat*3*s+neck,5*sin(t*.9)+a.lean*9+12*sample,2*cos(t*.74))
     b.Skull.rotation=Q(2.95*cos(t*1.1)-pace*7+6*bow+6*listen+11*brace-16*reach-13*crop+6*pluck,
         8.1*sin(.77*t)+a.lean*9+crop*17*sin(8*u),2.37*sin(t*1.32)+12*listen-12*sample)
-    -- Reef around the shoulder shaft, independent of where the pilot is looking.
+    -- Reef around the shoulder shaft. The rider can dip the spars for a clear shot.
     local fold=max(pace,bow*.77,brace+reach,crop)
     a.bloom=a.bloom+(fold-a.bloom)*(1.-math.exp(-dt*4.8))
     local sweep=7*a.bloom+1.8*sin(2*t)-27*listen
-    local dip=-9*a.bloom+1.6*cos(t*1.83)+15*listen-4*brace
+    local shooting=a.rider and (a.aimTrim or 0.) or 0.
+    local dip=-9*a.bloom+1.6*cos(t*1.83)+15*listen-4*brace-19.5*shooting
     local trim=6*a.lean+1.9*sin(t*2.39)+8*hit*a.side
     -- Test the crosswind with the windward sail before opening the other.
     local port=wind*pulse(u,.32,.75)
@@ -420,6 +423,43 @@ local function keeper(a,dt,hit)
     local rake=7+4*wake+15*brace-7*heave+5*settle
     b.RuffL.rotation=Q(-4+strokeAngle,-5,rake+strokeAngle+22*port)
     b.RuffR.rotation=Q(-7-strokeAngle,5,-rake+strokeAngle-22*starboard)
+    -- Player-hit recoil: directional shell shove, same-side rocker kick and a
+    -- windowed shiver that decays to exact zero. Feet solve IK afterwards, so
+    -- legs keep their planted shoes while the shell takes the blow.
+    local k=a.bash
+    if k then
+        k.age=k.age+dt
+        local dur=k.final and .92 or k.broken and .78 or (.5+.12*k.power)
+        if k.age>=dur then
+            a.bash=nil
+        else
+            local mag=(.62+.68*k.power)*(k.broken and 1.32 or 1)*(k.final and 1.12 or 1)
+            local s=k.scale or 1.
+            local atk=min(1.,k.age/.045)
+            atk=atk*atk*(3.-2.*atk)
+            local release=.045+(k.hold or 0.)
+            local progress=min(1.,max(0.,(k.age-release)/(dur-release)))
+            local rel=1.-progress
+            local push=atk*rel*rel
+            -- Settle the shoulder plates a beat after the hull takes the load.
+            local rebound=sin(pi*min(1.,progress*1.8))*rel
+            local su=(k.age-.025)/max(.05,dur-.025)
+            local tremble=(su>0 and su<1) and sin(k.age*(k.broken and 74 or 98))*sin(pi*su)*math.exp(-3.4*su) or 0.
+            local ms=mag*s
+            b.Hull.position=b.Hull.position+V(k.dx*.30*ms*push,-(k.broken and .142 or .062)*ms*push,k.dz*.30*ms*push)
+            local pitch=k.dz*10.5*push*ms-2.4*tremble*ms
+            local yaw=-k.side*7.*push*ms
+            local roll=k.dx*11.*push*ms+2.8*tremble*ms
+            b.Hull.rotation=Q(pitch,yaw,roll)*b.Hull.rotation
+            b.Mantle.rotation=Q(pitch*.3,yaw*.3,roll*.25)*b.Mantle.rotation
+            local wL=k.side<0 and 1 or k.side==0 and .5 or .18
+            local wR=k.side>0 and 1 or k.side==0 and .5 or .18
+            local lPitch=(-34*push+12*rebound)*wL*ms+9*tremble*wL*s
+            local rPitch=(-34*push+12*rebound)*wR*ms+9*tremble*wR*s
+            b.RuffL.rotation=Q(lPitch,6*push*wL*ms,0)*b.RuffL.rotation
+            b.RuffR.rotation=Q(rPitch,-6*push*wR*ms,0)*b.RuffR.rotation
+        end
+    end
     for j,leg in ipairs(a.spec.legs) do step(a,j,leg,moving,1,stride,dt) end
 end
 

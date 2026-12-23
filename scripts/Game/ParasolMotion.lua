@@ -25,8 +25,13 @@ local brake=pose(.156,1.126,.329,6,14,-8,.67,.94,0,29,.63)
 local catching=pose(.117,1.166,.293,15,16,9,.37,.4,.42,0,0)
 local guard=pose(.036,1.118,.253,-2,6,12,.63,1,1,0,.12)
 local recoil=pose(.025,1.073,.179,-3,9,19,.94,1,1,-8,-.51)
-local ram=pose(.038,1.142,.312,0,6,-4,.83,1,1,6,1)
+local ram=pose(.286,1.142,.429,-5,5,-4,.76,1,1,6,1)
 local returnPose=pose(.341,1.139,.276,57,8,27,.43,.32,0,122,.32)
+-- Positive pitch tips the blade skyward; negative pitch cleaves down to ground.
+local plungeWind=pose(.20,1.30,.20,18,56,12,.28,0,1,0,-.1)
+local plungePeak=pose(.09,1.48,.16,6,76,8,.14,0,1,0,-.18)
+local plungeHit=pose(.05,.96,.48,2,-32,-6,.92,0,1,0,1.)
+local plungeLow=pose(.04,.86,.54,0,-40,-4,1.,0,1,0,.72)
 local function mix(a,b,t)
     t=smooth(t)
     local p={hand=a.hand:Lerp(b.hand,t)}
@@ -40,56 +45,60 @@ local clips={
     Prime={{0,ready},{.135,draw}},
     Sweep={{0,draw},{.105,pose(.23,1.125,.419,24,3,-1,.43)},{.22,across},{.31,across},{.56,ready}},
     Lift={{0,across},{.105,low},{.245,high},{.32,high},{.54,ready}},
-    Burst={{0,high},{.168,coil},{.28,strike},{.385,bloom},{.48,bloom},{.596,brake},{.825,returnPose},{1.10,ready}},
+    Burst={{0,high},{.15,coil},{.28,strike},{.335,bloom},{.42,bloom},{.53,brake},{.78,ready}},
+    Plunge={{0,plungeWind},{.10,plungePeak},{.19,plungeHit},{.28,plungeLow},{.56,ready}},
     Raise={{0,draw},{.095,catching},{.21,guard}},
     Guard={{0,guard}},
     Block={{0,guard},{.072,recoil},{.15,recoil},{.385,guard}},
-    Rush={{0,guard},{.09,recoil},{.227,ram},{.297,ram},{.438,brake},{.69,returnPose},{.955,ready}}
+    Rush={{0,guard},{.09,recoil},{.227,ram},{.297,ram},{.438,brake},{.62,returnPose},{.84,ready}}
 }
-local contacts={Burst=.353,Rush=.221}
--- The grip on the shield runs parallel to the sword and is offset below
--- the through-bore. Open it before bringing the left palm on to its rail.
-local catch=pose(.295,1.214,.279,-83,5,4,.39,1,1,0)
-local loaded=pose(.474,1.229,.195,-83,5,6,.45,1,1,0)
-local part=pose(.406,1.086,.234,-12,-24,12,.37,1,1,0)
+local contacts={Burst=.305,Rush=.225,Plunge=.205}
+-- The two hands meet just outside the tunic. Keep the tip pointing
+-- left until the sword clears the runner, then separate in one low arc.
+local sheathed=pose(.145,1.112,.328,-73,-12,-9,.32,0,1)
+local catch=pose(.257,1.177,.294,-79,-2,2,.41,1,1)
+local loaded=pose(.435,1.212,.192,-79,4,6,.44,1,1)
 local swordReady=pose(.325,1.048,.21,74,37,9,.12,1.,1,0)
-local function splitPose(p,name,u,age)
-    if u<=0. then return p,0.,0.,false end
+local function splitPose(p,name,u,age,exitPose)
+    if u<.31 then return mix(sheathed,catch,u/.31),0.,0.,true end
+    if u<.54 then
+        local k=(u-.31)/.23
+        return mix(catch,loaded,k),0.,R.withdraw*smooth(k),true
+    end
     if u<1. then
-        if u<.18 then return mix(ready,pose(.28,1.15,.282,13,12,9,.24,.22),u/.18),0.,0.,false end
-        if u<.39 then
-            local k=(u-.18)/.21
-            local out=mix(pose(.28,1.15,.282,13,12,9,.24,.22),catch,k)
-            out.open=.22+.78*smooth(k*1.48)
-            out.two=smooth((k-.23)/.77)
-            return out,0.,0.,true
-        end
-        if u<=.669 then
-            local k=(u-.39)/.279
-            return mix(catch,loaded,k),0.,R.withdraw*smooth(k),true
-        end
-        local k=(u-.669)/.331
-        local out=k<.51 and mix(loaded,part,k/.51) or mix(part,swordReady,(k-.51)/.49)
+        local k=(u-.54)/.46
+        local out=mix(loaded,exitPose or swordReady,k)
+        out.open,out.two=1.,1.
+        local sweep=sin(pi*smooth(k))
+        out.hand=out.hand+V(.063,-.053,.094)*sweep
+        out.pitch=out.pitch-32.*sweep
         return out,smooth(k),R.withdraw,true
     end
     if name=="Prime" then p=mix(swordReady,draw,age/.135) end
     local lined=name=="Guard" or name=="Block" or name=="Rush" or name=="Raise"
     if name=="Ready" then return mix(swordReady,swordReady,0.),1.,R.withdraw,true end
     if lined then
+        -- Guard tucks the sword outside the canopy. Once the recoil ends,
+        -- lead with the point past the right rim instead of striking sideways.
         local hold=p.two
+        if name=="Rush" then hold=hold*(1.-smooth((age-.08)/.136)) end
         p.hand=p.hand:Lerp(V(.337,1.068,.126),hold)
         p.yaw=p.yaw+(81-p.yaw)*hold
         p.pitch=p.pitch+(32-p.pitch)*hold
     else
         p.yaw=math.max(-16.,p.yaw)
     end
-    if name=="Burst" or name=="Rush" or name=="Lift" or name=="Sweep" then
+    if name=="Burst" or name=="Rush" or name=="Lift" or name=="Sweep" or name=="Plunge" then
         local endTime=clips[name][#clips[name]][1]
         p=mix(p,swordReady,(age-endTime+.18)/.18)
     end
     p.open,p.two=1.,1.
     return p,1.,R.withdraw,true
 end
+
+-- Match the exact first grip of the following action, including the
+-- off-hand constraint that moves the sword out of the shield's path.
+local drawExit={Sweep=draw,Guard=splitPose(mix(guard,guard,0.),"Guard",1.,0.)}
 
 local function evaluate(name,t)
     local keys=clips[name]
@@ -106,42 +115,94 @@ local Motion={}
 Motion.__index=Motion
 function Motion.new(hero,weapon)
     return setmetatable({hero=hero,weapon=weapon,field=true,name="Ready",age=0.,clock=0.,
-        split=0.,queue=false,landed=false},Motion)
+        split=0.,queue=false,landed=false,onGround=true,suppressCut=false,plungeHold=0.},Motion)
 end
 function Motion:play(name,quick)
     self.name,self.age,self.queue,self.landed=name,0.,false,false
+    self.drawInto=nil
+    self.hitPause=0.
     self.quickBlock=name=="Block" and quick
+    self.plungeHold=0.
+    if name~="Sweep" and name~="Lift" then self.edge=nil end
 end
 
-local impact={Sweep=.142,Lift=.17,Burst=.323,Rush=.225}
+-- Lower the live shield from its current pose, including a half-raised
+-- guard. Gameplay stops blocking on the input edge, before the arm settles.
+function Motion:lowerGuard()
+    local pose=splitPose(evaluate(self.name,self.age),self.name,self.split,self.age)
+    local held=self.name=="Raise" and smooth(self.age/.21) or 1.
+    self:play("Ready")
+    self.unbrace={pose=pose,held=held,progress=0.}
+end
+
+local impact={Sweep=.142,Lift=.17,Burst=.305,Rush=.225,Plunge=.205}
 function Motion:tick(dt,guarding,press)
     local n=self.name
-    self.age,self.clock=self.age+dt*(self.quickBlock and 2 or 1),self.clock+dt
-    if self.split<1 then
-        self.split=min(1.,self.split+dt/.59)
-        return false
+    -- Only a confirmed blade contact holds the wrist. Camera, dodge, guard
+    -- input, projectiles and the enemy warning clock continue in real time.
+    local held=min(dt,self.hitPause or 0.)
+    self.hitPause=(self.hitPause or 0.)-held
+    self.age,self.clock=self.age+(dt-held)*(self.quickBlock and 2 or 1),self.clock+dt
+    -- One follow-up edge. The blade's contact pause cannot eat a buffered
+    -- link. Quick Block still counts its actual elapsed time only once.
+    if press then
+        self.queue,self.queueTime=true,.15
+    elseif self.queue then
+        self.queueTime=(self.queueTime or 0.)-(dt-held)
+        if self.queueTime< -1e-6 then self.queue=false end
     end
-    if press then self.queue=true end
+    -- An airborne cleave holds its overhead wind-up until boots touch ground.
+    if n=="Plunge" and not self.onGround then
+        self.plungeHold=(self.plungeHold or 0.)+dt
+        if self.age>.095 and self.plungeHold<1.25 then self.age=.095 end
+    end
     local t=self.age
     local finish=clips[n][#clips[n]][1]
-    local cut=impact[n] and not self.landed and t>=impact[n]
-    if cut then self.landed=true end
+    local cut=impact[n] and not self.landed and not self.suppressCut and t>=impact[n]
+    if cut then
+        -- A slow frame can cross contact and the combo boundary together.
+        -- Keep this strike visible and let the contact query resolve it first.
+        self.landed,self.lastStrike=true,n
+        self.age=impact[n]
+        return true
+    end
     if n=="Ready" then
-        if self.queue then self:play("Prime") elseif guarding then self:play("Raise") end
+        if self.queue then
+            self:play(self.drawInto=="Sweep" and "Sweep" or "Prime")
+        elseif self.drawInto=="Guard" then
+            self:play("Guard")
+            if not guarding then self:lowerGuard() end
+        elseif guarding then self:play("Raise")
+        else self.drawInto=nil end
     elseif n=="Prime" then
         if t>=finish then self:play("Sweep") end
-    elseif n=="Guard" or n=="Block" or n=="Raise" then
+    elseif n=="Block" then
+        -- A buffered click after a block (especially a parry) answers with Rush.
+        if self.queue and t>=.12 then self:play("Rush")
+        elseif t>=finish then self:play(guarding and "Guard" or "Ready") end
+    elseif n=="Guard" or n=="Raise" then
         if n=="Guard" or t>=finish then
             if self.queue then self:play(guarding and "Rush" or "Prime")
             elseif not guarding then self:play("Ready")
             elseif n~="Guard" then self:play("Guard") end
         end
-    elseif self.queue and ((n=="Sweep" and t>=.255) or (n=="Lift" and t>=.285)) then
+    elseif n=="Plunge" then
+        if self.queue and self.landed and t>=impact.Plunge+.12 then self:play("Prime")
+        elseif t>=finish or (guarding and self.landed and t>impact.Plunge+.12) then
+            self:play(guarding and "Raise" or "Ready") end
+    elseif guarding and self.landed and (n=="Sweep" or n=="Lift") and t>=impact[n]+.045 then
+        -- Catch the returning blade at its actual pose before raising the canopy.
+        local outgoing=splitPose(evaluate(n,t),n,self.split,t)
+        self:play("Raise")
+        self.unbrace={pose=outgoing,held=0.,progress=0.}
+    elseif self.queue and ((n=="Sweep" and t>=.22) or (n=="Lift" and t>=.25)) then
         self:play(n=="Sweep" and "Lift" or "Burst")
+    elseif n=="Burst" and self.queue and self.landed and t>=impact.Burst+.14 then
+        self:play("Prime")
     elseif t>=finish or (guarding and self.landed and t>impact[n]+.12) then
         self:play(guarding and "Raise" or "Ready")
     end
-    return (cut and n~="Rush") or false
+    return false
 end
 
 local function basis(fwd,up)
@@ -161,6 +222,38 @@ local function place(upper,fore,endJoint,target,pole,orientation,frame)
     endJoint.worldRotation=orientation
 end
 
+-- Sample the solved blade, including locomotion and wrist corrections.
+-- Using world space keeps an old brush mark in place as the player turns.
+local function edgeStroke(self,strip,point,root,rot,fade)
+    local now=self.clock
+    local samples=self.edge or {}
+    local last=samples[#samples]
+    if last and (now-last.time>.12 or (point-last.at).length>2.1) then
+        samples={}
+    elseif last and now==last.time then
+        samples[#samples]=nil
+    end
+    samples[#samples+1]={time=now,at=point}
+    while #samples>2 and samples[2].time<now-.16 do table.remove(samples,1) end
+    self.edge=samples
+    strip.node.enabled=fade>.001 and #samples>1
+    if not strip.node.enabled then return end
+    strip.node:SetWorldTransform(root,rot)
+    strip:SetInstanceShaderParameter("pulse",Vector4(self.age,fade,2.,now))
+    local inv,j=rot:Inverse(),#samples
+    for i=0,4 do
+        local when=now-.04*i
+        while j>1 and samples[j-1].time>=when do j=j-1 end
+        local tip=samples[j].at
+        if j>1 then
+            local a,b=samples[j-1],samples[j]
+            tip=a.at:Lerp(b.at,(when-a.time)/(b.time-a.time))
+        end
+        tip=inv*(tip-root)
+        strip:SetInstanceShaderParameter("path"..i,Vector4(tip.x,tip.y,tip.z,0.))
+    end
+end
+
 -- An actual contact on GripR drives the weapon. The support hand blends on
 -- and off the second wrap. Neither hand is parented to the opening ribs.
 function Motion:apply()
@@ -168,7 +261,15 @@ function Motion:apply()
     local actor,b=h.actor,h.bones
     local rot,root=actor.worldRotation,actor.worldPosition
     local n,t,clock=self.name,self.age,self.clock
-    local p,apart,withdraw,rail=splitPose(evaluate(n,t),n,self.split,t)
+    local p,apart,withdraw,rail=splitPose(evaluate(n,t),n,self.split,t,drawExit[self.drawInto])
+    if n=="Ready" and self.split==1. and (self.restTime or 0.)>0. then
+        local relax=smooth((1.25-self.restTime)/.45)*smooth(self.restTime/.42)
+        p.hand=p.hand+V(.034,-.088,-.02)*relax
+        p.pitch=p.pitch-21.*relax
+        p.yaw=p.yaw+10.*relax
+    end
+    local relax=self.unbrace
+    if relax then p=mix(relax.pose,p,relax.progress) end
     local remaining=contacts[n] and t-contacts[n] or -1
     local firing=remaining>=0 and remaining<.47
     local raised=n=="Guard" or n=="Block" or n=="Raise" or (n=="Rush" and remaining<0)
@@ -217,20 +318,22 @@ function Motion:apply()
             end
         end
         place(shoulder,fore,hand,root+rot*wp,pole,rot*wrist,rot)
-        h:grip(side,weight)
+        h:grip(side,(s<0 and rail) and .29*weight or weight)
         return anchor.worldPosition
     end
     local right=arm(1,grip,1.,axis)
-    local braced=raised and 1. or (n=="Rush" and 1.-smooth((t-.24)/.34) or 0.)
+    local braced=(raised or self.drawInto=="Guard") and 1. or (n=="Rush" and 1.-smooth((t-.24)/.34) or 0.)
     if n=="Raise" then braced=smooth(t/.21) end
+    if relax then braced=braced+(relax.held-braced)*(1.-smooth(relax.progress)) end
     local lunge=n=="Rush" and p.drive or 0.
+    if n=="Rush" then braced=braced*(1.-.76*smooth((t-.07)/.12)) end
     local direction=rot*Q(-p.pitch,p.yaw,0)*Q(p.roll+apart*58,V.FORWARD)
     local socket=rail and R.shieldGrip(p.open) or R.support
     local plate=direction
     local displacement=socket-R.handle+V(0,0,withdraw)
     local second=right+direction*displacement
     if apart>0. then
-        -- The shield wrist stays on its own handle while the sword arcs
+        -- The shield wrist stays in the saddle while the sword arcs
         -- outside the front plane. Both objects keep their original spans.
         local initial=Q(-loaded.pitch,loaded.yaw,0)
         local set=V(-.363+.192*braced,1.027+.104*braced+breath,.308+.076*braced+.062*lunge)+delta
@@ -246,95 +349,79 @@ function Motion:apply()
     end
     self.supporting=p.two>.999
     w:draw(right,direction,left,plate,withdraw,apart>0.,socket)
+    -- Remember how the tools sit relative to each hand for roll/collapse holds.
+    local plateQ=apart>0. and plate or rot
+    self.gripRel={swordInHand=b.HandR.worldRotation:Inverse()*direction,
+        plateInHand=b.HandL.worldRotation:Inverse()*plateQ,open=p.open,withdraw=withdraw,socket=socket}
     self.supportError=self.supporting and (left-w.node:LocalToWorld(socket)).length or 0.
     w:fold(p.open,power,flash,clock)
     if n=="Sweep" or n=="Lift" then
-        local fade=(1.-smooth((t-.205)/.148))*smooth(t/.059)
-        local strip=w.spray
-        strip.node.enabled=fade>.001
-        strip.node:SetWorldTransform(root,rot)
-        strip:SetInstanceShaderParameter("pulse",Vector4(t,fade,2.,clock))
-        -- Four intervals through the authored tip path. Older samples fade
-        -- from line to droplets, so the water only covers the travelled arc.
-        for i=0,4 do
-            local trail=evaluate(n,max(0.,t-i*.032))
-            if apart>0 then trail.yaw=math.max(-16.,trail.yaw) end
-            local tip=trail.hand+V(0,breath-.055*trail.load,.118*trail.drive+.045*trail.load)
-                +Q(-trail.pitch,trail.yaw,0)*V.FORWARD*((apart>0 and R.tip or R.point)-R.handle.z)
-            if i==0 then tip=rot:Inverse()*(w.handle:LocalToWorld(V(0,0,apart>0 and R.tip or R.point))-root) end
-            strip:SetInstanceShaderParameter("path"..i,Vector4(tip.x,tip.y,tip.z,0.))
-        end
+        local fade=(1.-smooth((t-.223)/.16))*smooth(t/.069)
+        local tip=w.handle:LocalToWorld(V(0,0,apart>0 and R.tip or R.point))
+        edgeStroke(self,w.spray,tip,root,rot,fade)
     else
         w:wake(phase,raised and .89*power or flash,raised,clock,n=="Rush" and firing)
     end
 end
--- Live handoff in both directions. The left hand reaches over the clear
--- shoulder, sweeps the folded ribs around the hip and passes the sword
--- tang to the right palm. Ground locomotion is never paused or replaced.
+-- Reach from the belt, clear the left shoulder and pass the tang to
+-- the right hand. The same path also works for a mid-draw reversal.
 function Motion:transfer(u,home,stored)
     local h,w=self.hero,self.weapon
     local b,actor=h.bones,h.actor
     local root,rot=actor.worldPosition,actor.worldRotation
     local inv=rot:Inverse()
+    local delta=b.Pelvis.position-V(0.,.868,.032)
     local seat=inv*(home+stored*R.support-root)
-    local around=V(-.502,1.219,-.152)
-    local front=V(-.411,1.115,.318)
-    local pass=V(-.109,1.19,.406)
-    local above=Q(V.FORWARD,V(.062,-.994,.071):Normalized())
-    local level=Q(V.FORWARD,V(-.938,-.264,.086):Normalized())
-    local handoff=Q(-5,-61,0.)
-    local upright=Q(-ready.pitch,ready.yaw,0.)
-    local origin,orientation
-    local function socket(from,to,qa,qb,t)
-        local k=smooth(t)
-        orientation=qa:Slerp(qb,k)
-        origin=from:Lerp(to,k)-orientation*R.support
-    end
-    if u<=.20 then
-        orientation=inv*stored
-        origin=inv*(home-root)
-    elseif u<.42 then
-        socket(seat,around,inv*stored,above,(u-.20)/.22)
-    elseif u<.57 then
-        socket(around,front,above,level,(u-.42)/.15)
-    elseif u<.73 then
-        socket(front,pass,level,handoff,(u-.57)/.16)
-    else
-        local v=smooth((u-.73)/.27)
-        orientation=handoff:Slerp(upright,v)
-        local endPos=ready.hand+V(0,.008*sin(self.clock*2.8)-.055*ready.load,.045*ready.load)
-            +b.Pelvis.position-V(0,.868,.032)
-        local clearance=V(.042,.091,.129)*sin(pi*v)
-        origin=(pass-handoff*(R.support-R.handle)):Lerp(endPos,v)+clearance-orientation*R.handle
-    end
-    local left=smooth(u/.20)*(1.-smooth((u-.73)/.128))
-    local right=smooth((u-.54)/.19)
+    local left=smooth(u/.32)
+    local right=smooth((u-.27)/.70)
+    local k=smooth((u-.32)/.68)
+    local shaftEnd=Q(-sheathed.pitch,sheathed.yaw,0.)
+    local grip=sheathed.hand+V(0,.008*sin(self.clock*2.8)-.055*sheathed.load,.045*sheathed.load)+delta
+    local socket=R.support:Lerp(R.shieldGrip(0.),smooth((u-.52)/.45))
+    local turn=inv*stored
+    local low=Q(V.FORWARD,V(-.73,-.664,.105):Normalized())
+    local orientation=turn:Slerp(low,k):Slerp(low:Slerp(shaftEnd,k),k)
+    local endPos=grip+shaftEnd*(R.shieldGrip(0.)-R.handle)
+    local arc=V(-.855,1.185,.01)+delta
+    local point=seat:Lerp(arc,k):Lerp(arc:Lerp(endPos,k),k)
+    -- Clear the quiver and belt before letting the shaft fall alongside the thigh.
+    point=point+V(-.072,0.,-.036)*sin(2.*pi*k)
+    local origin=point-orientation*socket
     local function take(s,anchor,amount)
         if amount<=0 then return end
         local side=s<0 and "L" or "R"
         local shoulder,fore,hand=b["Arm"..side],b["Fore"..side],b["Hand"..side]
-        local socket=b["Grip"..side]
+        local joint=b["Grip"..side]
         local palm=origin+orientation*anchor
+        -- Intercept the hilt at the meeting point. Chasing the tang around
+        -- the back of the body used to drag the right elbow across the coat.
         local shaft=orientation*V.FORWARD
+        if s>0 then
+            local meet=smooth((u-.83)/.17)
+            palm=grip:Lerp(palm,meet)
+            shaft=shaftEnd:Slerp(orientation,meet)*V.FORWARD
+        end
         local pole=V(s*.83,-.88,-.48)
-        if s<0 then pole=pole:Lerp(V(-1.,.34,-.6),1.-smooth((u-.22)/.30)) end
+        if s<0 then
+            pole=V(-.87,-.55,-.7):Lerp(V(-1.,.32,-.59),left):Lerp(pole,smooth((u-.33)/.48))
+        end
         local out=palm-inv*(shoulder.worldPosition-root)-pole*.28
         local line=out-shaft*out:DotProduct(shaft)
         if line.lengthSquared<.0001 then line=V(-s,.25,0.) end
         local goal=basis(line,shaft)*handRest[s]
-        local wp=rot*(palm-goal*socket.position)+root
-        wp=hand.worldPosition:Lerp(wp,amount)+rot*V(s*.105,.036,.025)*sin(pi*amount)
+        local wp=rot*(palm-goal*joint.position)+root
+        local via=s<0 and V(-.122,.015,-.038) or V(.113,.012,.062)
+        wp=hand.worldPosition:Lerp(wp,amount)+rot*via*sin(pi*amount)
         place(shoulder,fore,hand,wp,pole,hand.worldRotation:Slerp(rot*goal,amount),rot)
-        h:grip(side,amount)
-        if amount>.999 and (s==1 or right<.999) and u>.20 then
-            origin=inv*(socket.worldPosition-root)-orientation*anchor
-        end
+        h:grip(side,s<0 and amount*(1.-.71*k) or smooth((u-.79)/.18))
+        if amount>=1. and u>.32 then origin=inv*(joint.worldPosition-root)-orientation*anchor end
     end
-    take(-1,R.support,left)
+    take(-1,socket,left)
     take(1,R.handle,right)
+    w.socket=socket
     w.node:SetWorldTransform(root+rot*origin,rot*orientation)
     w:fold(0,0,0,self.clock)
     w:wake(0,0,false,self.clock)
-    self.supporting=left>.999
+    self.supporting=left>=1.
 end
 return Motion

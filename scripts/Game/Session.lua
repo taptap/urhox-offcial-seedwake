@@ -4,12 +4,14 @@ local Pilot=require "Game.Pilot"
 local Orbit=require "Game.Orbit"
 local Sentry=require "Game.Sentry"
 local Meadow=require "Game.Meadow"
+local KeeperBody=require "Game.KeeperBody"
 ---@class ArkSession
 ---@field scene Scene
 ---@field journey IslandVoyage
 ---@field signals table
 ---@field duel table
 ---@field keeps table
+---@field gather table
 ---@field song table
 ---@field homeward ChannelCrossing
 ---@field flowers Wildflowers
@@ -35,6 +37,7 @@ local Meadow=require "Game.Meadow"
 ---@field sound CompositeAudio|nil
 ---@field test any
 ---@field arrival Arrival|nil
+---@field entryHeld ArkCommand|nil
 ---@field report any
 ---@field age number
 ---@field traceTime number
@@ -59,7 +62,8 @@ function G.new(scene,hero,weather,animals,opt,report,network)
     self.focus=require("Game.Focus").field(weather)
     for i,a in ipairs(animals) do self.watchers[i]=Sentry.new(scene,a,i) end
     self.puffers=require("Game.Puffers").new(scene)
-    self.fx=require("Game.Surge").new(scene,weather)
+    local works=require("Game.Lampworks").new(scene)
+    self.fx=require("Game.Surge").new(scene,weather,hero.ink:projectile(scene))
     self.damage=require("Game.Fracture").new(scene,animals,report)
     self.flowers=require("Game.Flora").new(scene)
     self.pressure=require("Game.Pressure").new(scene)
@@ -67,9 +71,13 @@ function G.new(scene,hero,weather,animals,opt,report,network)
     self.journey=require("Game.Voyage").new(scene,hero.actor.worldPosition)
     self.homeward=require("Game.Homeward").new(scene)
     self.homeward.intro=self.interactive or opt.hud or false
-    local works=require("Game.Lampworks").new(scene)
     self.signals=require("Game.Signals").new(self,works)
+    self.hero.archery=self.signals
+    report(("VH/WEAPONS sail=%s bones=%d bow=%s joints=%d avatar=%d"):format(
+        hero.carry.weapon.mesh.model.name,hero.carry.weapon.mesh.skeleton.numBones,
+        hero.ink.mesh.model.name,hero.ink.mesh.skeleton.numBones,hero.mesh.skeleton.numBones))
     self.duel=require("Game.Interlock").new(self,works)
+    self.gather=require("Game.Gather").new(works)
     self.keeps=require("Game.Keepsakes").new(self,works)
     self.song=require("Game.Songlines").new(self,works)
     self.sound=require("Game.Sound.Soundscape").new(self)
@@ -81,9 +89,9 @@ function G.new(scene,hero,weather,animals,opt,report,network)
     if opt.tilt then orbit.pitch=tonumber(opt.tilt) or 0 end
     if self.interactive or opt.hud or opt.route=="tour" or opt.route=="inspect" or opt.revisit then
         self.visor=require("Game.Interface.Console").new(self,opt)
-        self.arrival=require("Game.Interface.Arrival").new(self)
+        self.arrival=require("Game.Interface.Arrival").new(self,self.interactive and not opt.meter)
     end
-    if self.interactive then Command.cursor(false) end
+    if self.interactive then Command.cursor(self.arrival.menu) end
     return self
 end
 
@@ -97,7 +105,9 @@ end
 ---@param kind "approach"|"engage"|"resolve"
 ---@param point Vector3
 ---@param receipt? string
-function G:feedback(kind,point,receipt)
+---@param customSound? boolean
+---@param customVisual? boolean
+function G:feedback(kind,point,receipt,customSound,customVisual)
     local j=self.journey
     if kind=="approach" then
         if j.elapsed-j.arrived<1.1 then return end
@@ -108,7 +118,8 @@ function G:feedback(kind,point,receipt)
     local strength=kind=="resolve" and .48 or kind=="engage" and .34 or .19
     self.orbit.jiggle=math.max(self.orbit.jiggle,strength)
     local accepted=sdk and sdk.VibrateShort and sdk:VibrateShort(kind=="resolve" and "medium" or "light") or false
-    self:effect(kind,point,V.UP,1)
+    if not customVisual then self.fx:play(kind,point,V.UP,1) end
+    if not customSound and self.sound then self.sound:play(kind,point,1) end
     if self.test then
         self.report(string.format("VH/CUE %.3f step=%d %s haptic=%s %s",j.elapsed,j.step,kind,tostring(accepted),receipt or ""))
     end
@@ -116,8 +127,23 @@ end
 
 function G:actions(dt)
     if self.test then return self.test:read(self,dt) end
-    if self.interactive then return Command.read() end
-    return Command.neutral()
+    if not self.interactive then return Command.neutral() end
+    local c=Command.read()
+    local held=self.entryHeld
+    if held then
+        -- Consume only the title inputs that are still held. A new press can
+        -- skip the opening immediately after the mouse changes to relative mode.
+        if held.z~=0 and held.z==c.z then c.z=0 else held.z=0 end
+        held.fire=held.fire and c.fire and not c.press
+        held.aim=held.aim and c.aim
+        held.up=held.up and c.up and not c.jump
+        if held.fire then c.fire=false end
+        if held.aim then c.aim=false end
+        if held.up then c.up=false end
+        if self.visor.block>0 then return Command.neutral() end
+        if held.z==0 and not held.fire and not held.aim and not held.up then self.entryHeld=nil end
+    end
+    return c
 end
 
 ---@param c ArkCommand
@@ -167,7 +193,7 @@ function G:update(dt)
     end
     self.age=self.age+dt
     local c=self:actions(dt)
-    local acting=c.inspect or c.menu or c.free or c.press or c.fire or c.x~=0 or c.z~=0 or c.scan or c.aim or c.jump
+    local acting=c.weapon or c.wheel~=0 or c.inspect or c.menu or c.free or c.press or c.fire or c.x~=0 or c.z~=0 or c.scan or c.aim or c.jump
         or c.reset or c.botany or c.crouch or c.use or math.abs(c.dx)+math.abs(c.dy)>3
     if acting then self.homeward.intro=false end
     if self.arrival then
@@ -181,7 +207,7 @@ function G:update(dt)
     orbit:look(dt,c)
     if self.suspended or orbit.free then
         self.focus:update(dt)
-        self.fx:update(dt,p,self.watchers[3])
+        self.fx:update(dt,p,self.watchers[3],true)
         return
     end
     if c.reset then self.journey:recover(self) c=Command.neutral() c.reset=true end
@@ -203,18 +229,21 @@ function G:update(dt)
         p.resonating=1.1
         self:effect("scan",p:point()+V.UP,V.ZERO,1)
     end
+    p.bowAim=self.signals.drawing
     self.flowers:attend(self,c,dt)
     local letter=self.dial:swim(self,c,dt)
     if p.submerged and self.signals.turbo>0 then p.tow=math.max(p.tow,1.97) end
     p:update(dt,c)
     if not p.locked and not self.suspended and not orbit.free then self:sentry(dt,c) end
+    KeeperBody.update(self,dt)
     local dive=p.active and p.submerged and not p.locked and self.hp>0
     self.puffers:update(self.age,dt,dive and p.root.position or nil,self)
     self.dial:turn(self.age)
     self.focus:update(dt)
-    if self.hp>0 and not p.locked and not self.duel.melee and not self.signals.focus and not self.signals.down then
+    if self.hp>0 and not p.locked and not self.duel.active and not self.duel.melee and not self.signals.focus
+        and not self.signals.down and self.signals.loose<=0. then
         self.focus:observe(self,dt)
-    end
+    else self.focus.framed=nil end
     if p.active and self.hp>0 then
         self.duel:deck(self)
         if self.duel.active then self.duel:fight(self,dt) end
@@ -253,9 +282,21 @@ function G:update(dt)
     if wind>0 then deer.listen=math.sin(math.pi*wind) end
     local line=self.journey.step==5 and (1.-deer.listen) or 0.
     local rate=1.-math.exp(-dt*7.6)
+    -- Ease the sails down around the rider's line of sight. Leave the
+    -- independent release of each sheet and the gate stroke intact.
+    local aimTrim=p.riding and self.signals.drawing and wind==0 and
+        math.min(1.,.22+math.abs(self.hero.yaw)/47.+math.max(0.,orbit.pitch-6.)*.032) or 0.
+    local trim=deer.aimTrim or 0.
+    deer.aimTrim=trim+(aimTrim-trim)*(1.-math.exp(-dt*9.))
     deer.portSheet=deer.portSheet+((self.signals.lit.gate1 and line or 0.)-deer.portSheet)*rate
     deer.starboardSheet=deer.starboardSheet+((self.signals.lit.gate2 and line or 0.)-deer.starboardSheet)*rate
-    if p.event~="" then self:effect(p.event,p:point()+V.UP*.49,V.ZERO,1) end
+    if p.event~="" then
+        local weight=p.event=="land" and (p.landWeight or 1.) or 1.
+        self:effect(p.event,p:point()+V.UP*.49,V.ZERO,weight)
+        if p.event=="land" and weight>.55 and p:point().z< -128.34 and not p.riding then
+            self.fx:burst("Scuff",p:point()+V.UP*.035,.6*weight)
+        end
+    end
     self.fx:update(dt,p,self.watchers[3])
     local j,bow=self.journey,self.signals
     if self.duel.active and self.duel.warn>0 then
@@ -263,30 +304,38 @@ function G:update(dt)
     end
     -- Bring the bow back as the lift clears the shaft. The reveal and the
     -- hand-off to player aiming are separate beats. Only input releases a shot.
-    local ready=j.step==15 and j.timer>8.4 and not bow.ignited
+    local ready=j.step==15 and j.timer>8.4 and not bow.ignited and not bow.stowed
     local aiming=bow.drawing and self.hp>0
     local stance=p.stance
     self.hero.observing=p.aiming and not aiming and not self.duel.melee
     self.hero.bowFrame=aiming and Quaternion(orbit.pitch,orbit.yaw,0.) or
         ready and Quaternion(6.,p.yaw,0.) or nil
-    self.hero.charging=aiming and (.25+.75*bow.charge) or ready and .12 or 0.
-    if (aiming or ready) and not p.riding and not p.submerged then
+    bow.ready=ready
+    self.hero.charging=aiming and (.18+.82*bow.charge) or ready and .12 or 0.
+    -- Moving, airborne and seated poses keep their leg tracks. The
+    -- upper-body solver follows the same bow frame in every stance.
+    if (aiming or ready) and stance=="Ground" and (p.speed<.26 or j.up) then
         stance=bow.loose>0 and "Release" or "Draw"
-        if aiming and j.up then p.yaw=orbit.yaw end
     end
+    if aiming and j.up then p.yaw=orbit.yaw end
     self.hero:animate(dt,stance,p.speed,self.weather.storm)
+    self.hero.carry:wear(self.duel.slot)
 end
 
 function G:after(dt)
     if self.arrival and not self.arrival.ready then return end
     local p=self.player
     if self.sound then self.sound:update(dt) end
-    if self.suspended or self.orbit.free then return end
+    if self.orbit.free then self.keeps:present(self) return end
+    if self.suspended then return end
     -- Frame the floor while the wheel winds up without steering movement.
     local j,cam=self.journey,self.orbit
     local waiting=j.step==12 and j.progress~=nil and not p.aiming and not self.duel.active
     cam.overview=cam.overview+((waiting and 1. or 0.)-cam.overview)*(1.-math.exp(-5.4*dt))
+    cam.perched=p.riding and self.hero.rest>.76 and not p.jumping
+    cam.followShot=p.riding and self.signals.confirmed and self.signals.hitTime>.035
     p:position(dt)
+    cam:clearSaddle(self,dt)
     if self.homeward.filming then self.homeward:frame(self)
     elseif j.step==14 and p.hold>0 then cam:insert(j)
     elseif j.step==15 then
@@ -294,6 +343,7 @@ function G:after(dt)
         self.homeward:followSignal(self)
     end
     if self.duel.active then self.duel:frame(self,dt) end
+    self.keeps:present(self)
     if j.up then self.keeps:reunion(self) end
     local at=p:point()
     for _,a in ipairs(self.herd) do
@@ -301,6 +351,10 @@ function G:after(dt)
         self.fx:motion(a,at,dt)
     end
     p:settle()
+    KeeperBody.present(self,dt)
+    if self.test and self.test.frameProfile then self.test:frameProfile(self) end
+    self.signals.light:tick(self,dt)
+    self.gather:update(self,dt)
     self.fx:footfalls(self.hero,self.pressure)
     self.pressure:update(self,dt)
     Meadow.brush(dt,self.hero,self.herd)

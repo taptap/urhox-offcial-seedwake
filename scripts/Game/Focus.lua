@@ -20,6 +20,7 @@ local V,Q=Vector3,Quaternion
 ---@field studied boolean[]
 ---@field study number[]
 ---@field count integer
+---@field framed integer|nil
 local F={}
 F.__index=F
 
@@ -91,6 +92,7 @@ function F:resetJournal()
     self.studied={false,false,false,false}
     self.study={0.,0.,0.,0.}
     self.count=0
+    self.framed=nil
 end
 
 -- A sketch needs sustained framing, independent of the signal pulse.
@@ -98,15 +100,19 @@ end
 function F:observe(g,dt)
     local cam=g.orbit.camera.node
     local eye=cam.worldPosition
+    self.framed=nil
+    local best=.957
     for i=1,4 do
         local watch=g.watchers[i]
         local a=watch.animal
-        if not self.studied[i] and not a.rider and not a.defeated then
+        if not a.rider and not a.defeated then
             local at=a.node.worldPosition+V.UP*(a.spec.height*.5)
             local d=at-eye
             -- Pulling the camera back should not put a nearby subject out of range.
-            if g.player.aiming and (at-g.player:point()).lengthSquared<32^2 and d.length>.01
-                    and d:Normalized():DotProduct(cam.worldDirection)>.957 and watch:visible(eye,at) then
+            local dot=g.player.aiming and d.length>.01 and d:Normalized():DotProduct(cam.worldDirection) or -1.
+            local focused=dot>.957 and (at-g.player:point()).lengthSquared<32^2 and watch:visible(eye,at)
+            if focused and dot>best then best,self.framed=dot,i end
+            if focused and not self.studied[i] then
                 self.study[i]=math.min(1.,self.study[i]+dt*.61*(g.player.bonuses.sketch or 1.))
                 if self.study[i]>=1 then
                     self.studied[i]=true
@@ -116,12 +122,13 @@ function F:observe(g,dt)
                     g:feedback("resolve",at)
                     g.report("VH/OBSERVED "..a.kind.." total="..self.count)
                 end
-            else self.study[i]=math.max(0.,self.study[i]-dt*.15) end
+            elseif not self.studied[i] then self.study[i]=math.max(0.,self.study[i]-dt*.15) end
         end
     end
 end
 
 function F:clear()
+    self.framed=nil
     self.pulse=0.
     self.weather.pulseTime=99.
     for _,m in ipairs(self.marks) do m.remaining=0. m.node.enabled=false end

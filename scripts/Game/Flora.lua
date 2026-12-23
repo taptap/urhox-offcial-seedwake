@@ -33,6 +33,9 @@ end
 ---@field open number[]
 ---@field strength number[]
 ---@field saved boolean[]
+---@field gathered number[]
+---@field stamens table<number, Material>[]
+---@field bronze Material
 ---@field pollinated boolean[]
 ---@field seeds Node[]
 ---@field bloom number
@@ -54,7 +57,8 @@ function H.new(scene)
     local root=scene:GetChild("Herbarium")
     local lift=scene:GetChild("Lift",true)
     local self=setmetatable({flower={},gift={},lamps={},pigment={},radius={},open={},strength={},seeds={},
-        saved={},pollinated={},count=0,index=0,dist=0.,name="",track=false,pin=0,close=false,ready=false},H)
+        saved={},pollinated={},gathered={},stamens={},count=0,index=0,dist=0.,name="",track=false,pin=0,close=false,ready=false},H)
+    self.bronze=assert(cache:GetResource("Material","Materials/Copper.xml"))
     for i=1,5 do
         local n=root:GetChild("Plant"..i):GetChild("Petals")
         self.flower[i],self.gift[i]=n,lift:GetChild("Gift"..i)
@@ -63,8 +67,13 @@ function H.new(scene)
         local sm=n:GetComponent("StaticModel")
         local dye=cache:GetResource("Material","Materials/Sepal.xml"):Clone()
         self.pigment[i]=dye
+        self.stamens[i]={}
         for k=0,sm.numGeometries-1 do
-            if sm:GetMaterial(k).name=="Materials/Sepal.xml" then sm:SetMaterial(k,dye) end
+            local mat=sm:GetMaterial(k)
+            if mat.name=="Materials/Sepal.xml" then sm:SetMaterial(k,dye)
+            elseif mat.name=="Materials/Beam.xml" or mat.name=="Materials/Gold.xml" then
+                self.stamens[i][k]=mat
+            end
         end
     end
     self:clear()
@@ -91,6 +100,11 @@ function H:clear()
     self.count,self.index,self.track,self.ready,self.close,self.aquatic=0,0,false,false,false,false
     for i=1,5 do
         self.saved[i],self.pollinated[i],self.open[i]=false,false,0.
+        self.gathered[i]=0.
+        local sm=self.flower[i]:GetComponent("StaticModel")
+        for slot,mat in pairs(self.stamens[i]) do sm:SetMaterial(slot,mat) end
+        self.pigment[i]:SetShaderParameter("gathered",Variant(0.))
+        self.flower[i].rotation=Q(-7,15*i,7)
         self.gift[i].enabled=false
         self.flower[i].scale=V(.57,1.19,.57)*self.radius[i] --[[@as Vector3]]
         self.lamps[i].brightness=self.strength[i]*.57
@@ -183,14 +197,31 @@ function H:attend(g,c,dt)
             end
         end
         if d<71. then
-            local u=self.pollinated[i] and 1. or .0
-            self.open[i]=self.open[i]+(u-self.open[i])*min(1.,dt*3.1)
+            local target=self.pollinated[i] and 1. or .0
+            self.open[i]=self.open[i]+(target-self.open[i])*min(1.,dt*3.1)
             local s=self.open[i]
             local pulse=sin(g.age*2.51+i)*.047+.92
-            n.scale=V(.57+.43*s,1.19-.19*s,.57+.43*s)*self.radius[i] --[[@as Vector3]]
-            n.rotation=Q(-7+sin(g.age+i)*2.,15*i+60*s,7.+sin(g.age*1.78)*3.1)
-            self.lamps[i].brightness=self.strength[i]*(self.saved[i] and .13 or (.57+s)*pulse)
-            self.pigment[i]:SetShaderParameter("afterglow",Variant(self.saved[i] and .018 or (.049+s*.46)*pulse))
+            -- Let the pollen lift before the bloom settles into its picked pose.
+            local u=self.gathered[i]
+            local sleeping=u>=1.
+            if self.saved[i] and not sleeping then
+                local nextU=min(1.,u+dt/1.28)
+                if u<.39 and nextU>=.39 then
+                    local sm=n:GetComponent("StaticModel")
+                    for slot in pairs(self.stamens[i]) do sm:SetMaterial(slot,self.bronze) end
+                end
+                u=nextU
+                self.gathered[i]=u
+                self.pigment[i]:SetShaderParameter("gathered",Variant(rise((u-.15)/.85)))
+            end
+            local settle=rise((u-.15)/.85)
+            local width=.57+.43*s-.17*settle
+            n.scale=V(width,1.19-.19*s-.23*settle,width)*self.radius[i]
+            n.rotation=Q(-7+sin(g.age+i)*2.+22.*settle,15*i+60*s,7.+sin(g.age*1.78)*3.1)
+            if not sleeping then
+                self.lamps[i].brightness=self.strength[i]*(.57+s)*pulse*(1.-settle)
+                self.pigment[i]:SetShaderParameter("afterglow",Variant((.049+s*.46)*pulse*(1.-settle)))
+            end
         end
         if j.up and self.saved[i] and not self.gift[i].enabled then
             local phase=j.step==16 and 4. or (j.timer-9.26-.614*i)*.817
@@ -234,7 +265,8 @@ function H:attend(g,c,dt)
         g.hp=min(100.,g.hp+16.)
         local pos=self.flower[pick].worldPosition
         g:effect("remember",pos,V.UP,pick)
-        g:feedback("resolve",pos)
+        g:feedback("resolve",pos,nil,true)
+        g.gather:take(g,"flower",pick,pos+V.UP*(.39*self.radius[pick]))
         j:notify(self.name,3.73,pick)
         j.subtitle=journal[pick][2]
         j.line=5.53
@@ -246,6 +278,6 @@ function H:attend(g,c,dt)
             j:notify(p.riding and "先下鞍，再追踪野花" or self.count==5 and "五种花粉都已带回" or "附近没有未采集的花粉")
         end
     end
-    self:drift(g,p.submerged and (j.step==10 and 4 or (j.step==7 or j.step==8) and 3) or 0)
+    self:drift(g,p.submerged and (j.step==10 and 4 or (j.step>=7 and j.step<=9) and 3) or 0)
 end
 return H

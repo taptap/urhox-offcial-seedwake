@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ParticleSystem version="2" maxPoolSize="12">
+  <Emitter emitterName="Ink">
+    <Required material="Materials/InkSpatter.xml" emitterDuration="0.18" emitterLoops="1" emitterDelay="0" screenAlignment="Velocity" useLocalSpace="false" useMaxDrawCount="true" maxDrawCount="14" sortMode="ViewProjDepth" />
+    <Spawn>
+      <Rate type="Constant" constant="0" />
+      <BurstList>
+        <Burst count="14" time="0" />
+      </BurstList>
+    </Spawn>
+    <Modules>
+      <Module type="Lifetime_Seeded">
+        <Lifetime type="Uniform" min=".18" max=".46" />
+        <RandomSeedInfo randomSeeds="710" resetSeedOnEmitterLooping="false" />
+      </Module>
+      <Module type="Size_Seeded">
+        <StartSize type="Uniform" min=".043 .056 .04" max=".17 .27 .09" />
+        <RandomSeedInfo randomSeeds="781" resetSeedOnEmitterLooping="false" />
+      </Module>
+      <Module type="Velocity_Seeded">
+        <StartVelocity type="Uniform" min="-3.65 -1.6 -3.35" max="3.65 4.2 3.35" />
+        <RandomSeedInfo randomSeeds="852" resetSeedOnEmitterLooping="false" />
+      </Module>
+      <Module type="AccelerationConstant" acceleration="0 -9 0" alwaysInWorldSpace="true" />
+      <Module type="ColorOverLife">
+        <ColorOverLife type="ConstantCurve">
+          <Point inVal="0" outVal=".02 .02 .021" />
+          <Point inVal="0.54" outVal=".02 .02 .021" />
+          <Point inVal="1" outVal=".02 .02 .021" />
+        </ColorOverLife>
+        <AlphaOverLife type="ConstantCurve">
+          <Point inVal="0" outVal="1" />
+          <Point inVal="0.079" outVal="1" />
+          <Point inVal="0.22" outVal="0.87" />
+          <Point inVal="1" outVal="0" />
+        </AlphaOverLife>
+      </Module>
+    </Modules>
+  </Emitter>
+  <Emitter emitterName="Leaf">
+    <Required material="Materials/InkSpatter.xml" emitterDuration="0.18" emitterLoops="1" emitterDelay="0" screenAlignment="Velocity" useLocalSpace="false" useMaxDrawCount="true" maxDrawCount="8" sortMode="ViewProjDepth" />
+    <Spawn>
+      <Rate type="Constant" constant="0" />
+      <BurstList>
+        <Burst count="8" time="0" />
+      </BurstList>
+    </Spawn>
+    <Modules>
+      <Module type="Lifetime_Seeded">
+        <Lifetime type="Uniform" min=".18" max=".46" />
+        <RandomSeedInfo randomSeeds="1770" resetSeedOnEmitterLooping="false" />
+      </Module>
+      <Module type="Size_Seeded">
+        <StartSize type="Uniform" min=".018 .08 .02" max=".052 .27 .044" />
+        <RandomSeedInfo randomSeeds="1841" resetSeedOnEmitterLooping="false" />
+      </Module>
+      <Module type="Velocity_Seeded">
+        <StartVelocity type="Uniform" min="-4.5 -1.3 -4.6" max="4.5 4.2 4.6" />
+        <RandomSeedInfo randomSeeds="1912" resetSeedOnEmitterLooping="false" />
+      </Module>
+      <Module type="AccelerationConstant" acceleration="0 -9 0" alwaysInWorldSpace="true" />
+      <Module type="ColorOverLife">
+        <ColorOverLife type="ConstantCurve">
+          <Point inVal="0" outVal="3.1 1.68 .39" />
+          <Point inVal="0.54" outVal="3.1 1.68 .39" />
+          <Point inVal="1" outVal="3.1 1.68 .39" />
+        </ColorOverLife>
+        <AlphaOverLife type="ConstantCurve">
+          <Point inVal="0" outVal="1" />
+          <Point inVal="0.079" outVal="1" />
+          <Point inVal="0.22" outVal="0.87" />
+          <Point inVal="1" outVal="0" />
+        </AlphaOverLife>
+      </Module>
+    </Modules>
+  </Emitter>
+</ParticleSystem>

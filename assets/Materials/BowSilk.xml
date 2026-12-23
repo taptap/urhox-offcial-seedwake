@@ -1,0 +1,7 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/BowSilk.shader" />
+    <surfacetexture name="motif" texture="Textures/ParasolInk.png" />
+    <surfacetexture name="linen" texture="Textures/Tideforge/TideEnamel_orm.png" />
+    <cull value="none" />
+    <shadowcull value="none" />
+</material>

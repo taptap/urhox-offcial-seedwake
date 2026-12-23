@@ -1,6 +1,7 @@
 -- Cascade resources are immutable. Moving emitters live under their own nodes, so a
 -- shower drifts in world space and the simulation can finish when the explorer dives.
 local V,Q,C=Vector3,Quaternion,Color
+local Ink=require "Game.InkStroke"
 local Pressure=require "Game.Pressure"
 local Links=require "Game.Links"
 local max,min=math.max,math.min
@@ -14,7 +15,9 @@ local function mat(name) return assert(cache:GetResource("Material","Materials/"
 
 ---@class SurgeDisc
 ---@field node Node
----@field ink Material
+---@field ink Material|nil
+---@field brush number|nil
+---@field load number|nil
 ---@field time number
 ---@field radius number
 ---@field length number
@@ -30,6 +33,9 @@ local function mat(name) return assert(cache:GetResource("Material","Materials/"
 ---@field cursor Node
 ---@field warn Material
 ---@field shoal Material
+---@field power number|nil
+---@field justSent boolean|nil
+---@field arrow boolean
 ---@field trail Node
 ---@field tip Node
 ---@field send Vector3
@@ -62,25 +68,27 @@ end
 
 ---@param scene Scene
 ---@param w ArkWeather
-function S.new(scene,w)
+---@param arrow? Node
+function S.new(scene,w,arrow)
     local plane=PlaneGeometry(2,2,1,1):ToModel()
     local cursor=scene:CreateChild("Fault",LOCAL)
     cursor.rotation=Q(90,V.RIGHT)
     local warn=mat("Warning")
     glyph(cursor,plane,warn)
     cursor.enabled=false
-    local ray=scene:CreateChild("LightChord",LOCAL)
-    local tip=scene:CreateChild("Photon",LOCAL)
-    glyph(ray,CylinderGeometry(.019,.0027,1,9):ToModel(),mat("Beam"))
-    glyph(tip,OctahedronGeometry(.098,1):Scale(.66,2.78,.66):ToModel(),mat("Gold"))
-    ray.enabled,tip.enabled=false,false
+    local ray=arrow and Ink.new(scene,plane,"ArrowStroke") or scene:CreateChild("LightChord",LOCAL)
+    local tip=arrow or scene:CreateChild("Photon",LOCAL)
+    if not arrow then glyph(ray,CylinderGeometry(.019,.0027,1,9):ToModel(),mat("Beam")) end
+    if not arrow then glyph(tip,OctahedronGeometry(.098,1):Scale(.66,2.78,.66):ToModel(),mat("Gold")) end
+    ray.enabled=false
+    tip:SetDeepEnabled(false)
     local self=setmetatable({
         scene=scene,storm=w,effects={},active={},flashes={},rings={},plane=plane,cursor=cursor,warn=warn,shoal=mat("Shoal"),
-        trail=ray,tip=tip,send=V.ZERO,destination=V.ZERO,age=0.,duration=0.,time=0.,
+        trail=ray,tip=tip,arrow=arrow~=nil,send=V.ZERO,destination=V.ZERO,age=0.,duration=0.,time=0.,
         births=0,breath=0.,planted={false,false},soakedUntil=0.,hemUntil=0.,marks={}
     },S)
     for _,name in ipairs({"Blowout","Crack","Hiss","Spray","Rush","Wash","Gills","Noctiluca","Splice","Charge","Sand",
-        "Winnow","Relief","Sounding","Backwash","Scuff","Skid","Undertow","Slip","Footfall","Runoff","Slipway","Relay"}) do
+        "Winnow","Relief","Sounding","Backwash","Scuff","Skid","Undertow","Slip","Footfall","Runoff","Slipway","Relay","InkSpatter"}) do
         self.effects[name]=assert(cache:GetResource("CascadeParticleSystem","Effects/"..name..".effect"),name)
     end
     return self
@@ -128,14 +136,24 @@ function S:flash(point,hot,size,strength,duration)
 end
 
 ---@param p Vector3
-function S:disc(p,color,size,duration)
+---@param normal? Vector3
+function S:disc(p,color,size,duration,normal)
     local n=self.scene:CreateChild("Aftershock",LOCAL)
-    n:SetWorldTransform(p,Q(90,V.RIGHT))
+    n:SetWorldTransform(p,normal and Q(V.UP,normal) or Q(90,V.RIGHT))
     local ink=self.warn:Clone()
     ink:SetShaderParameter("impulse",Variant(1.0))
     ink:SetShaderParameter("spectrum",Variant(color))
-    glyph(n,self.plane,ink)
+    local mesh=glyph(n,self.plane,ink)
+    if normal and size>8. then mesh.drawDistance=950 end
     self.rings[#self.rings+1]={node=n,ink=ink,time=0.,radius=size,length=duration}
+end
+
+-- Weapon impacts share the disc lifetime and cleanup, but never modify
+-- the material or visibility of a warning, a sluice marker or a light path.
+function S:imprint(at,normal,radius,duration,kind,load)
+    local n=Ink.new(self.scene,self.plane,"InkBloom")
+    n:SetWorldTransform(at,Q(V.FORWARD,normal))
+    self.rings[#self.rings+1]={node=n,brush=kind,time=0.,radius=radius,length=duration,load=load}
 end
 
 ---@param pos Vector3
@@ -180,9 +198,11 @@ function S:play(kind,pos,target,value)
         self:burst("Hiss",pos,1)
     elseif kind=="release" then
         self.send,self.destination=pos,target
-        self.duration,self.time=value,0.
-        self.trail.enabled,self.tip.enabled=true,true
-        self:flash(pos,false,2.1,3.6,.154)
+        self.duration,self.time,self.justSent=value,0.,true
+        self.trail.enabled=false
+        self.tip:SetDeepEnabled(false)
+        local force=self.power or 0.
+        self:flash(pos,true,1.35+.74*force,1.25+2.8*force,.119).color=C(1.,.62,.24)
     elseif kind=="splash" then
         local ocean=self.storm.ocean
         local clock=ocean:GetTime()
@@ -228,19 +248,41 @@ function S:warnAt(position,radius,progress)
     self.warn:SetShaderParameter("energy",Variant(.84+.12*math.sin(self.age*9.46)))
 end
 
-function S:lights(dt)
-    self.age=self.age+dt
+function S:endShot()
+    self.trail.enabled=false
+    self.tip:SetDeepEnabled(false)
+    self.time,self.duration,self.justSent=0.,0.,false
+end
+
+function S:flight(dt)
     if self.time<self.duration then
-        self.time=min(self.duration,self.time+dt)
+        local force=self.power or 0.
+        if self.justSent then self.justSent=false else self.time=min(self.duration,self.time+dt) end
         local t=self.time/self.duration
-        local tip,endPoint=self.send:Lerp(self.destination,t),self.send:Lerp(self.destination,max(0.,t-.271))
-        local dir=tip-endPoint
-        if dir.length>.001 then
-            local rot=Q(V.UP,dir:Normalized())
-            self.trail:SetWorldTransform((tip+endPoint)*.5,rot,V(1,dir.length,1))
-            self.tip:SetWorldTransform(tip,rot)
+        local displacement=self.destination-self.send
+        local length=displacement.length
+        if length>.001 then
+            local axis=displacement:Normalized()
+            local tip=self.send+displacement*t
+            if not self.tip.enabled then self.tip:SetDeepEnabled(true) end
+            if self.arrow then
+                -- The brush is rolled toward the final camera in BowLight:tick.
+                self.tip:SetWorldTransform(tip,Q(V.FORWARD,axis))
+            else
+                local span=min(length*t+.82,1.68+min(length,48.)*(.095+.12*force))
+                local rot=Q(V.UP,axis)
+                local width=(.84+.68*force)*(.38+.62*min(1.,length*t/5.))
+                self.trail.enabled=true
+                self.trail:SetWorldTransform(tip-axis*(span*.5),rot,V(width,span,width))
+                self.tip:SetWorldTransform(tip,rot,.76+.53*force)
+            end
         end
-    elseif self.tip.enabled then self.tip.enabled,self.trail.enabled=false,false end
+    elseif self.tip.enabled then self:endShot() end
+end
+
+function S:lights(dt,holdShot)
+    self.age=self.age+dt
+    if not holdShot then self:flight(dt) end
     for i=#self.flashes,1,-1 do
         local f=self.flashes[i]
         f.age=f.age+dt
@@ -253,9 +295,17 @@ function S:lights(dt)
         if r.time>=r.length then r.node:Remove() table.remove(self.rings,i)
         else
             local u=r.time/r.length
-            r.node.scale=V.ONE*(r.radius*(1.-(1.-u)^2))
-            r.ink:SetShaderParameter("ratio",Variant(u))
-            r.ink:SetShaderParameter("energy",Variant((1.-u)^2))
+            if r.brush then
+                local echo=r.brush==Ink.echo
+                local v=echo and max(0.,(u-.13)/.87) or u
+                local radius=r.radius*(.17+.83*(1.-(1.-v)^3))
+                local opacity=(echo and .86 or 1.)*min(1.,v*16.)*(1.-v*v)
+                Ink.expand(r.node,radius,r.brush,v,opacity,r.load)
+            else
+                r.node.scale=V.ONE*(r.radius*(1.-(1.-u)^2))
+                r.ink:SetShaderParameter("ratio",Variant(u))
+                r.ink:SetShaderParameter("energy",Variant((1.-u)^2))
+            end
         end
     end
 end
@@ -422,8 +472,9 @@ end
 
 ---@param p ArkPilot
 ---@param watch WildSentry
-function S:update(dt,p,watch)
-    self:lights(dt)
+---@param holdShot? boolean
+function S:update(dt,p,watch,holdShot)
+    self:lights(dt,holdShot)
     local at=p:point()
     self.breath=p.submerged and (self.breath+dt*(.38+.28*min(1.,p.speed/5.)))%1. or 0.
     self:weather(at,p.orbit.camera.node,self.storm.storm,p.pose.touching and (p.speed>6. or p.slide>0),p.submerged and p.depth>1.01,p.pose)
@@ -457,7 +508,8 @@ function S:clear()
     self.storm.wetPass:SetShaderParameter("boot_count",Variant(0))
     self.storm.water:SetShaderParameter("entry",Variant(V(0,0,-10)))
     self.breath=0.
+    self:endShot()
     self:lights(10.)
-    self.cursor.enabled,self.trail.enabled,self.tip.enabled=false,false,false
+    self.cursor.enabled=false
 end
 return S

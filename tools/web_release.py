@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 import zlib
 
-from horizon import BUILDER, ROOT, SOURCE, source_file, verify
+from horizon import BUILDER, ROOT, SOURCE, source_file, tool_file, verify
 
 WASM = SOURCE / "build_agent_wasm/bin"
 
@@ -82,6 +82,8 @@ def stage_runtime(folder):
 
 def release(work):
     web_runtime()
+    tool_file(BUILDER)
+    tool_file(BUILDER.with_name("project_uploader.py"))
     for folder in ('.project', 'packages', 'scripts', 'assets'):
         shutil.copytree(ROOT / folder, work / folder,
                         ignore=shutil.ignore_patterns('*.py', '*.py.meta', '__pycache__', 'schedule-checks'))

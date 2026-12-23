@@ -1,6 +1,8 @@
 -- Signal arrows only address a visible receiver. They share the bow flight,
--- beam and audio with the Heliograph, never the wildlife damage resolver.
+-- beam and audio with the ink bow, never the wildlife damage resolver.
 local Relay=require "Game.Relay"
+local KeeperBody=require "Game.KeeperBody"
+local ReedWinch=require "Game.ReedWinch"
 local L=require "Game.Lampworks"
 local Keepsakes=require "Game.Keepsakes"
 local V,Q=Vector3,Quaternion
@@ -17,8 +19,16 @@ end
 
 function S.new(g,works)
     local self=setmetatable({works=works,lamps={},byId={},clock=0.},S)
+    self.light=require("Game.BowLight").new(g,works)
+    self.duration=.43
     self.flight=Relay.new(g.scene,g.herd,g.watchers,g.damage,g.report,
-        function(k,p,d,v) g:effect(k,p,d,v) end)
+        function(k,p,d,v)
+            if k=="release" then
+                g.fx.power=self.power
+                g.fx:play(k,p,d,v)
+                g.sound:bow("loose",self.power)
+            else g:effect(k,p,d,v) end
+        end)
     local function add(id,title,at,scale,first,last,side)
         local a=works:lamp(id,at,scale)
         a.title,a.first,a.last,a.side=title,first,last,side
@@ -28,10 +38,9 @@ function S.new(g,works)
     local rack=V(-31.35,22.6,-239.8)
     self.rack=rack
     self.stand=works:stand("PilotBowRest",rack)
-    self.bow=g.hero.lens:Clone(LOCAL)
-    self.stand:AddChild(self.bow)
-    self.bow:SetTransform(V(0,.84,-.12),Q(0,90,-12))
-    self.pole=works:line("ReedWinch","Alloy")
+    self.kit=g.hero.ink
+    self.bow=self.kit.bow
+    self.winch=ReedWinch.new(g.scene)
     self.leash=works:line("ReleaseLine","Amber")
     self.paths=require("Game.Wakes").new(g,works)
     self.casing=works:stand("KeeperLocker",g.journey.seed.worldPosition+V(1.05,-.78,.35))
@@ -39,7 +48,7 @@ function S.new(g,works)
     self.clasps={works:line("BrassDoor","Amber"),works:line("BrassDoor","Amber")}
     self.pennant=works:line("RedSailKnot","Zest")
     self.base=V(-30.7,20.,-226.7)
-    add("wind","风向灯",self.base+V.UP*4.13,1.04,2,3)
+    add("wind","风向灯",self.base+V.UP*ReedWinch.height,1.04,2,3)
     for i,side in ipairs({-1,1}) do
         add("gate"..i,i==1 and "左帆灯" or "右帆灯",
             g.damage.lock:LocalToWorld(V(side*2.52,4.12,-2.03)),1.12,5,5)
@@ -68,22 +77,38 @@ function S.new(g,works)
         local last=i<=2 and 4 or i==3 and 9 or i==4 and 10 or 14
         add("flower"..i,"野花 · "..g.flowers:observation(i)[1],
             flower.worldPosition+V(0,i==3 and 2.6 or 2.12,0),.54,first,last,true)
+        self.byId["flower"..i].flower=i
     end
     assert(#self.lamps==20)
     self:reset()
     return self
 end
 
-function S:cancel()
-    self.flight:clear()
-    self.focus=nil
+-- Opening a menu cancels a held string, never an arrow already in flight.
+function S:lower()
+    self.takeShot=false
+    self.focus,self.aimPoint,self.fullAge,self.snap=nil,nil,nil,nil
     self.down,self.drawing,self.charge,self.loose=false,false,0.,0.
-    self.chargeTime,self.turbo=0.,0.
+    self.sighted,self.ready,self.chargeTime=false,false,0.
+    self.light:stow()
+end
+
+function S:cancel()
+    self.waitUp=self.down or false
+    self:lower()
+    local hit=self.flight.pending
+    if hit and hit.code=="keeper" then hit.done=true end
+    self.flight:clear()
+    self.light:clear()
+    self.turbo,self.power,self.hitTime,self.hitPower=0.,0.,0.,0.
+    self.confirmed=false
+    self.stowed=true
 end
 
 function S:reset()
     self:cancel()
-    self.bow:SetDeepEnabled(true)
+    self.lowCarry,self.holstered=false,true
+    self.kit:rack(self.stand)
     self.lit,self.armed,self.required,self.optional={},false,0,0
     self.ignited,self.next,self.chartTime=nil,nil,nil
     self.paths:clear()
@@ -92,7 +117,8 @@ function S:reset()
     for _,line in ipairs(self.clasps) do line.enabled=false end
     self.flight.shots,self.flight.hits=0,0
     for _,a in ipairs(self.lamps) do L.show(a,false) end
-    self.leash.enabled,self.pole.enabled,self.column.enabled=false,false,false
+    self.winch:reset()
+    self.leash.enabled,self.column.enabled=false,false
 end
 
 function S:countPair(key)
@@ -135,7 +161,7 @@ function S:show(g)
         self.rack=above(g,self.rack.x,self.rack.z,22.6)
         self.base=above(g,self.base.x,self.base.z,20.)
         self.stand.position=self.rack
-        self.byId.wind.at=self.base+V.UP*4.13
+        self.byId.wind.at=self.base+V.UP*ReedWinch.height
         self.onLand=true
     end
     local eye=g.orbit.camera.node.worldPosition
@@ -164,7 +190,7 @@ function S:show(g)
     end
     local active=n<=3
     local lamp=self.byId.wind.at
-    L.span(self.pole,active and self.base,lamp,.077)
+    self.winch:show(self.base,n,self.lit.wind,t)
     L.span(self.leash,active and not self.lit.wind and lamp,g.herd[1].bone.Saddle.worldPosition,.028)
     for _,a in ipairs(self.lamps) do
         local id=a.id
@@ -225,6 +251,22 @@ function S:mark(g,id)
     g.report(("VH/LAMP %s required=%d optional=%d"):format(id,self.required,self.optional))
 end
 
+local function impact(self,g,point,axis,lamp)
+    local power=self.flight.charge*2.-1.
+    if axis.lengthSquared<.00001 then axis=-g.orbit.camera.node.worldDirection end
+    self.light:impact(g,point,axis,power,lamp)
+    self.hitTime,self.hitPower,self.confirmed=lamp and .29 or .18,power,lamp~=nil
+    g.sound:bow(lamp and "chime" or "chip",power)
+    if lamp then
+        g.orbit.jiggle=max(g.orbit.jiggle,.41+.27*power)
+    else
+        g.orbit.jiggle=max(g.orbit.jiggle,.14+.18*power)
+    end
+    if g.test then
+        g.report(("VH/STRIKE t=%.4f target=%s power=%.3f"):format(g.age,lamp and lamp.id or "stone",power))
+    end
+end
+
 function S:receive(g,a)
     local j,id=g.journey,a.id
     if self.lit[id] or not a.visible then return end
@@ -258,7 +300,7 @@ function S:receive(g,a)
             j.subtitle,j.line="这道弯绕开了断桥。妈，你画了条新航道。",5.
         end
     elseif kind=="memory" then
-        g.keeps:memory(g,i)
+        g.keeps:memory(g,i,a.at)
     elseif kind=="bell" then
         g.homeward:chime(g,i)
     elseif kind=="pump" then
@@ -267,9 +309,13 @@ function S:receive(g,a)
         j:notify("泵灯已亮  ·  顺流加速",2.3)
     elseif kind=="flower" then
         local f=g.flowers
-        if not f.saved[i] then f.pollinated[i]=true end
         dest=f.flower[i].worldPosition
-        j:notify(f:observation(i)[1].."  ·  花径显现",2.1)
+        if f.saved[i] then
+            j:notify("引路灯已点亮",2.1)
+        else
+            f.pollinated[i]=true
+            j:notify(f:observation(i)[1].."  ·  花径显现",2.1)
+        end
     elseif id=="home" then
         self.ignited=j.timer
         g.orbit.pitch=min(g.orbit.pitch,4.5)
@@ -280,20 +326,21 @@ function S:receive(g,a)
     if dest then self.paths:send(a,dest,self.clock,anchor) end
     self:mark(g,id)
     self.flight.hits=self.flight.hits+1
-    g.fx:flash(a.at,false,4.4,7.8,.4)
-    g:feedback("resolve",a.at)
-    if g.sound then g.sound:emit("spring",nil,.59,1.03+.055*(self.required%5)) end
+    g:feedback("resolve",a.at,nil,true,true)
+    impact(self,g,a.at,(g.orbit.camera.node.worldPosition-a.at):Normalized(),a)
 end
 
 function S:update(g,c,dt)
+    if g.suspended then return end
     local j,p,r=g.journey,g.player,self.flight
     self.clock=self.clock+dt
     self.loose=max(0.,self.loose-dt)
+    self.hitTime=max(0.,self.hitTime-dt)
     self.turbo=max(0.,self.turbo-dt)
     if j.step==2 and not self.armed and (p:point()-self.rack).length<3.8 then
         self.armed=true
-        self.bow:SetDeepEnabled(false)
-        g:feedback("resolve",self.rack+V.UP,"获得引缆弓")
+        g:feedback("resolve",self.rack+V.UP,"获得引缆弓",true)
+        g.gather:take(g,"gear",1,self.rack+V.UP*.84)
         j.subtitle,j.line="爸缠的红帆布还在。先把帆鹿救出来。",4.2
     end
     for i=1,2 do if g.homeward.lit[i] then self:mark(g,"bell"..i) end end
@@ -301,41 +348,100 @@ function S:update(g,c,dt)
     r.age=r.age+dt
     r.cooldown=max(0.,r.cooldown-dt)
     if r.pending then
+        if r.pending.code=="keeper" and (c.reset or g.hp<=0) then r.pending.done=true end
         r.flight=r.flight-dt
         if r.flight<=0 then
             local hit=r.pending
             r.pending=nil
             if hit.lamp then self:receive(g,hit.lamp)
-            elseif hit.code=="stone" then g:effect("stone",hit.place,hit.normal,1.) end
+            elseif hit.code=="keeper" then KeeperBody.bowArrive(g,hit)
+            elseif hit.code=="stone" then
+                impact(self,g,hit.place,hit.normal)
+            end
         end
     end
     self.next=self:target(g)
-    local enabled=self.armed and g.hp>0 and not c.reset and not g.duel.melee and g.hero.carry.lift==0.
-        and j.gust==0 and p.hold<=0
-        and (not p.locked or j.step==15 and self.next~=nil) and not p.jumping
-    self.focus=enabled and self:pick(g) or nil
-    self.paths:update(g,self)
-    if not enabled then
-        self.down,self.drawing,self.chargeTime,self.charge=false,false,0.,0.
+    -- A receiver selects what an arrow can activate. It never grants
+    -- permission to draw. The passenger can aim as soon as she stands.
+    local cut=g.homeward.filming or g.homeward.overChannel
+    local busy=p.hold>0. or (p.locked and (not j.up or p.stance=="Splice"))
+    local disabled=not self.armed or self.holstered or g.duel.slot~=1 or g.hp<=0 or g.duel.melee or c.reset or cut or busy
+    self.stowed=disabled or g.hero.carry.lift>0. or (self.lowCarry and (g.hero.freeHand or 0.)>0.)
+    if self.stowed then
+        -- Keep the first tap while reaching for the bow, including after
+        -- an automatic rest. Cancel, pause or another change discards it.
+        local tap=not disabled and (self.takeShot or c.press)
+        if not c.reset then self.waitUp=not tap and (c.fire or c.press) end
+        self:lower()
+        self.takeShot=tap
+        self.paths:update(g,self)
+        g.orbit.bowZoom,g.orbit.bowKick=0.,0.
         return
     end
-    if c.fire or c.press then
-        if not self.down and r.cooldown<=0 then self.down=true self.chargeTime=0. end
+    if self.takeShot then
+        c.press,self.takeShot=true,false
+    end
+    if self.waitUp then
+        self.waitUp=c.fire or c.press
+    elseif not self.snap and (c.fire or c.press) then
+        if not self.down and r.cooldown<=0 then
+            self.down,self.chargeTime,self.fullAge=true,0.,nil
+            g.sound:bow("draw",0.)
+        end
         if self.down then self.chargeTime=min(.68,self.chargeTime+dt) end
     end
     self.charge=self.down and self.chargeTime/.68 or 0.
-    if self.down and not c.fire then
-        self.down=false
+    if self.charge>=1. then
+        if not self.fullAge then
+            self.fullAge=0.
+            g.sound:bow("anchor",1.)
+        else self.fullAge=self.fullAge+dt end
+    else self.fullAge=nil end
+    self.focus=self:pick(g)
+    self.paths:update(g,self)
+    self.sighted=c.aim
+    if not self.snap and self.loose<.22 then self.aimPoint=self.focus and self.focus.at or nil end
+    if self.down and not c.fire and not self.snap then
         local cam=g.orbit.camera.node
-        local origin=g.hero.bones.GripL.worldPosition
         local a=self.focus
         local wall=p.physics:RaycastSingle(Ray(cam.worldPosition,cam.worldDirection),95.,mask)
-        local hit={place=a and a.at or wall.body and wall.position or cam.worldPosition+cam.worldDirection*92.,
-            normal=wall.body and wall.normal or -cam.worldDirection,code=a and "lamp" or wall.body and "stone" or "air",
-            bone=-1,name=a and a.id or "none",lamp=a}
-        hit.distance=(hit.place-origin).length
-        if r:send(hit,origin,.5+.5*self.charge) then self.loose=.29 end
+        local kpt,knorm,kname
+        if not a then
+            kpt,knorm,kname=KeeperBody.aim(g,cam.worldPosition,cam.worldDirection,wall.body and wall.distance or 95.)
+        end
+        if kpt then
+            self.snap={place=kpt,normal=knorm,code="keeper",bone=-1,name=kname or "Keeper",axis=cam.worldDirection}
+        else
+            self.snap={place=a and a.at or wall.body and wall.position or cam.worldPosition+cam.worldDirection*92.,
+                normal=wall.body and wall.normal or -cam.worldDirection,code=a and "lamp" or wall.body and "stone" or "air",
+                bone=-1,name=a and a.id or "none",lamp=a,axis=cam.worldDirection}
+        end
+        self.aimPoint=self.snap.place
     end
-    self.drawing=self.down or self.loose>0 or c.aim and (self.focus~=nil or self.next~=nil and (j.step~=12 or (p:point()-g.pressure.valves[1].center).length<5))
+    -- A direct tap may begin and end in one input sample. Freeze its
+    -- target and strength, then release from the first ready nock.
+    if self.snap and g.hero.draw>.94 and self.light.point.enabled then
+        local hit=self.snap
+        self.down,self.snap,self.fullAge=false,nil,nil
+        local origin=self.light.point.worldPosition
+        if (hit.place-origin):DotProduct(hit.axis)<.035 then
+            origin=hit.place-hit.axis*.035
+        end
+        hit.distance=(hit.place-origin).length
+        self.power=self.charge
+        if r:send(hit,origin,.5+.5*self.power) then
+            if hit.code=="keeper" then KeeperBody.bowLaunch(g,hit,origin,self.power) end
+            self.loose,self.aimPoint=self.duration,hit.place
+            g.orbit.jiggle=max(g.orbit.jiggle,.185+.26*self.power)
+            if sdk and sdk.VibrateShort then sdk:VibrateShort("light") end
+        end
+    end
+    self.drawing=self.down or self.loose>0 or self.sighted
+    local k=self.loose>0 and (self.duration-self.loose) or 1.
+    local impulse=k<.213 and sin(k*math.pi/.213)*math.exp(-k*5.2) or 0.
+    g.orbit.bowKick=(.52+1.56*self.power)*impulse
+    local zoom=g.orbit.bowZoom or 0.
+    local goal=self.down and self.charge or 0.
+    g.orbit.bowZoom=zoom+(goal-zoom)*(1.-math.exp(-dt*(self.down and 12. or 19.)))
 end
 return S

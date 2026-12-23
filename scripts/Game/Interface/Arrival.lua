@@ -1,5 +1,4 @@
--- Animated title while the renderer first draws the views used in the
--- crossing. A shader combination dump alone cannot prepare Vulkan pipelines.
+-- Prewarm the crossing first. Only a player-controlled session waits at the title.
 local P=require "Game.Interface.Pen"
 local Book=require "Game.Journal"
 local min=math.min
@@ -12,20 +11,31 @@ local V=Vector3
 ---@field tick number
 ---@field spark Light|nil
 ---@field ready boolean
+---@field menu boolean
+---@field title table|nil
 local A={}
 A.__index=A
 
 ---@param g ArkSession
-function A.new(g)
+function A.new(g,menu)
     local camera=g.orbit.camera.node
     return setmetatable({position=camera.worldPosition,rotation=camera.worldRotation,count=0,
-        reveal=0.,tick=0.,ready=false},A)
+        reveal=0.,tick=0.,ready=false,menu=menu},A)
 end
 
 ---@param g ArkSession
 function A:step(g,dt)
-    self.count=self.count+1
     self.tick=self.tick+min(.056,dt)
+    if self.title then
+        if g.sound then g.sound:update(min(.056,dt)) end
+        if self.title:update(dt) then
+            self.title=nil
+            self.ready=true
+            if g.sound then g.sound:emit("spring",nil,.29,1.) end
+        end
+        return
+    end
+    self.count=self.count+1
     local i=self.count
     local w,c=g.weather,g.orbit.camera.node
     if i==2 then
@@ -58,7 +68,9 @@ function A:step(g,dt)
     end
     if i>=2 and i<14 then w.zone:SetGBufferPostProcessEnabled(w.wetId,w.rainFX) end
     if i>=18 then
-        self.ready=true
+        if self.menu then
+            self.title=require("Game.Interface.Title").new(g)
+        else self.ready=true end
         if g.sound then g.sound:emit("spring",nil,.245,.92) end
         g.report("VH/SUNRISE warmed="..i.." ready="..tostring(g.player.coast:IsCollisionReady(g.player:point())))
     end
@@ -66,40 +78,53 @@ end
 
 function A:draw(v,w,h)
     local t=self.tick
-    local x,y=w*.246,h*.46
+    local x,y=w*.22,h*.5-174
     local f=min(1.,self.reveal/.71)
     local a=1.-f*f*(3.-2.*f)
     if a<=0 then return end
     nvgSave(v)
     nvgGlobalAlpha(v,a)
-    local span=math.max(w,min(h*16/9,w*1.21))*(1+.036*P.ease(t*.64))
+    -- Keep the fingertip and lantern together as the aspect ratio changes.
+    local span=math.max(w,min(h*16/9,w*1.29))*(1+.019*P.ease(t*.69)+.005*math.sin(t*.23))
     local height=span*9/16
-    local top=(h-height)*.38
+    local left,top=(w-span)*.91,(h-height)*.34
     P.band(v,0,0,w,h,P.oil)
-    P.painting(v,"Lamplight.jpg",(w-span)*.89,top,span)
+    P.painting(v,"Lamplight.jpg",left,top,span)
     if top>0 then
         P.fade(v,0,top,w,64,P.oil,255,0,true)
         P.fade(v,0,top+height-84,w,84,P.oil,0,255,true)
     end
-    P.fade(v,0,0,w*.52,h,P.oil,116,0)
+    P.fade(v,0,0,w*.53,h,P.oil,147,0)
+    P.fade(v,0,h-163,w,163,P.oil,0,165,true)
+    local light=.5+.5*math.sin(t*1.83)
+    local lx,ly=left+.876*span,top+.293*height
+    local r=height*.19
+    nvgBeginPath(v)
+    nvgCircle(v,lx,ly,r)
+    nvgFillPaint(v,nvgRadialGradient(v,lx,ly,r*.16,r,nvgRGBA(255,211,118,22+40*light),nvgRGBA(255,165,48,0)))
+    nvgFill(v)
     P.motes(v,w,h,t)
+    if self.title and self.title.page~="main" then nvgRestore(v) return end
     local k=P.ease(t*3.)
-    local size=min(574,w*.391)
-    P.rose(v,x,y-131,106)
+    local size=math.min(668,w*.49)
+    P.rose(v,x,y-134,78)
     P.print(v,"WakeTitle.png",x-size*.5,y-size*.1125+10*(1-k),size,size*.225,.5+.5*k)
-    P.title(v,x+6,y+96,Book.wordmark,23,P.sand,P.mid,12,255*k)
+    P.title(v,x+4,y+108,Book.wordmark,23,P.sand,P.mid,8,255*k)
     for sign=-1,1,2 do
-        P.line(v,x+sign*129,y+97,x+sign*(129+96*k),y+97,P.gold,162)
-        P.kite(v,x+sign*129,y+97,7,2,P.amber)
+        P.fade(v,x+(sign<0 and -229 or 171),y+108,58,1,P.gold,sign<0 and 0 or 196,sign<0 and 196 or 0)
+        P.kite(v,x+sign*168,y+108,5,2.3,P.amber)
     end
-    local progress=min(1,self.count/18)
-    P.fade(v,0,h-175,w,175,P.oil,0,209,true)
-    P.label(v,x,h-105,"春汛之夜，海峡最后一盏灯熄灭了。",18,P.paper,P.mid,241,1.7)
-    P.line(v,x-171,h-74,x+171,h-74,P.sand,84)
-    local endX=x-171+342*progress
-    P.line(v,x-171,h-74,endX,h-74,P.amber,245,1.4)
-    P.kite(v,endX,h-74,7,3,P.sand)
-    P.gleam(v,endX,h-74,2.43,P.amber,1.53)
+    if self.count<18 then
+        local progress=self.count/18
+        P.label(v,x,h-106,"春汛之夜，海峡最后一盏灯熄灭了。",18,P.paper,P.mid,241,1.7)
+        P.line(v,x-171,h-74,x+171,h-74,P.sand,84)
+        local endX=x-171+342*progress
+        P.line(v,x-171,h-74,endX,h-74,P.amber,245,1.4)
+        P.kite(v,endX,h-74,7,3,P.sand)
+        P.gleam(v,endX,h-74,2.43,P.amber,1.53)
+    elseif self.title then
+        P.label(v,x,h-50,"↑ ↓  选择      Enter  确认",16,P.sand,P.mid,203,1.2)
+    end
     nvgRestore(v)
 end
 

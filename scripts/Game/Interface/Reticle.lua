@@ -42,7 +42,7 @@ local function herb(v,g,w,h)
         local p=f.flower[i].worldPosition
         local x,y,inView=project(g.orbit.camera,p+V.UP*(f.close and 1.026 or .634),w,h)
         local label=f.name.."   "..string.format("%d m",max(1,floor(f.dist+.5)))
-        if f.close then label=f.aquatic and "靠近自动写生" or f.ready and "靠近收集" or "F   唤醒花朵" end
+        if f.close then label=f.aquatic and "靠近自动采粉" or f.ready and "靠近收集" or "F   唤醒花朵" end
         if not inView then return end
         x=clamp(x,78,w-78)
         y=cleared(x,y-22,w,49)
@@ -163,14 +163,17 @@ end
 ---@param g ArkSession
 local function sketch(v,g,w,h)
     local x,y=w*.5,h*.72
+    local i=g.focus.framed
     local text,progress="让机械兽留在画面中央",0.
-    for i,k in ipairs(g.focus.study) do
-        if k>progress and not g.focus.studied[i] then
-            text,progress="写生    /    "..g.herd[i].spec.title,k
-        end
-    end
+    if i then text,progress="写生    /    "..g.herd[i].spec.title,g.focus.study[i] end
     P.fade(v,x-165,y-21,165,42,P.oil,0,196)
     P.fade(v,x,y-21,165,42,P.oil,196,0)
+    if i and g.focus.studied[i] then
+        local title=g.herd[i].spec.title.."   ·   已写生"
+        P.checked(v,x-P.width(v,title,16,.71,true)*.5-14,y,10,P.mint)
+        P.label(v,x+9,y,title,16,P.mint,P.mid,255,.71,true)
+        return
+    end
     P.bearing(v,x-100,y,13,P.amber,progress*2*pi)
     P.label(v,x+9,y,text,16,P.foam,P.mid,255,.71,true)
     P.line(v,x-105,y+20,x-105+210*progress,y+20,P.amber,255,2)
@@ -188,9 +191,15 @@ function R.draw(v,g,w,h)
         return
     end
     herb(v,g,w,h)
-    if not g.duel.active and not g.signals.drawing and not g.signals.focus and
+    if not g.duel.active and not g.signals.drawing and not g.signals.focus and g.signals.hitTime<=.035 and
         (not g.signals.next or (g.journey.point-g.signals.next.at).length>.2) then beacon(v,g,w,h) end
-    if g.player.aiming and not g.duel.melee and not g.signals.drawing then sketch(v,g,w,h) end
+    -- Free aim shows a clean sight until a creature is actually framed.
+    if g.player.aiming and not g.duel.melee and not g.signals.focus and not g.signals.down
+        and not g.duel.active then
+        if not g.signals.armed or g.focus.framed then
+            sketch(v,g,w,h)
+        end
+    end
     if g.arrival then nvgRestore(v) end
 end
 return R

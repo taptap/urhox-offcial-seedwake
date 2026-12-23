@@ -1,0 +1,7 @@
+<texture>
+    <srgb enable="false" />
+    <mipmap enable="true" />
+    <filter mode="trilinear" />
+    <address coord="u" mode="clamp" />
+    <address coord="v" mode="clamp" />
+</texture>

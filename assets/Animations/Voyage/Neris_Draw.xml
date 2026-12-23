@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<animation>
+	<sharedskeleton skeleton="official-3c-shooter/Skeletons/VoxelMale_Skeleton.skeleton">
+		<additive type="none" />
+		<rootmotion enabled="false" forcerootlock="false" rootlock="referencepose" usenormalizedrootmotionscale="false" />
+	</sharedskeleton>
+</animation>

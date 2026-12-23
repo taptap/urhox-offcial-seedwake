@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='utf-8'?>
+<node id="1">
+    <attribute name="Name" value="InkEquipment" />
+    <node id="2">
+        <attribute name="Name" value="Bow" />
+        <component type="AnimatedModel" id="2">
+            <attribute name="Model" value="Model;Models/InkBow.mdl" />
+            <attribute name="Material" value="Material;Materials/Hose.xml;Materials/ParasolCoal.xml;Materials/ParasolMetal.xml;Materials/ParasolSilver.xml;Materials/BowSilk.xml" />
+            <attribute name="Cast Shadows" value="true" />
+            <attribute name="View Mask" value="1" />
+            <attribute name="Update When Invisible" value="true" />
+            <attribute name="Animation LOD Bias" value="0" />
+        </component>
+    </node>
+    <node id="3">
+        <attribute name="Name" value="Quiver" />
+        <component type="StaticModel" id="3">
+            <attribute name="Model" value="Model;Models/InkQuiver.mdl" />
+            <attribute name="Material" value="Material;Materials/ParasolCoal.xml;Materials/ParasolMetal.xml;Materials/BowSilk.xml;Materials/ParasolSilver.xml" />
+            <attribute name="Cast Shadows" value="true" />
+            <attribute name="View Mask" value="1" />
+        </component>
+    </node>
+    <node id="4">
+        <attribute name="Name" value="Arrow" />
+        <component type="StaticModel" id="4">
+            <attribute name="Model" value="Model;Models/InkArrow.mdl" />
+            <attribute name="Material" value="Material;Materials/BowShaft.xml;Materials/ParasolMetal.xml;Materials/ParasolSilk.xml;Materials/BowSilk.xml;Materials/ParasolSilver.xml;Materials/ParasolCoal.xml" />
+            <attribute name="Cast Shadows" value="true" />
+            <attribute name="View Mask" value="1" />
+        </component>
+    </node>
+</node>

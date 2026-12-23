@@ -11,15 +11,14 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 # A daily engine build is independent of the optional Python tools and manuals.
-SOURCE = Path(os.environ.get("URHOX_ENGINE", r"D:\urhox-engine")).expanduser().resolve()
+SOURCE = Path(os.environ.get("URHOX_ENGINE", r"D:\Engines\urhox-engine")).expanduser().resolve()
 BIN = SOURCE / "build_agent/bin"
 RUNTIME = BIN / "UrhoXRuntime.exe"
 # An explicitly selected editor checkout may still have a nested engine.
 DATA_ROOT = SOURCE / "bin"
 if not DATA_ROOT.is_dir() and (SOURCE / "engine/bin").is_dir():
     DATA_ROOT = SOURCE / "engine/bin"
-CHECKOUT = ROOT.parent.parent if ROOT.parent.name == ".cindy-worktrees" else ROOT
-TOOLS = Path(os.environ.get("URHOX_TOOLS", CHECKOUT.parent.parent / "UrhoXEditor")).expanduser().resolve()
+TOOLS = Path(os.environ.get("URHOX_TOOLS", r"D:\Engines\UrhoXEditor")).expanduser().resolve()
 BUILDER = TOOLS / "tools/project-tools/project_builder.py"
 KIT = TOOLS / "ai-dev-kit"
 TERRAIN = BIN / "WorldTerrainCLI.exe"

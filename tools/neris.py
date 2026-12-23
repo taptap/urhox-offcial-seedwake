@@ -1,10 +1,9 @@
 """Local player outfit export and repeatable Vulkan sittings.
 
-Run "roster" to inspect the current scene without rebuilding it. The editor prefab
+Run from the game root after Play.cmd --tailor --bake. The editor prefab
 uses the builder's UUIDs. Native Main.xml stays usable with a raw -p launch.
 """
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -56,8 +55,8 @@ def outfit():
     export_prefab()
 
 
-def prefab_data():
-    """Serialize the complete actor including the pose roots, secondary motion and
+def export_prefab():
+    """Write the complete actor including the pose roots, secondary motion and
     linked geometry. Only replace project references. Preserve stock resources."""
     actor, = [n for n in ET.parse(SCENE).getroot().findall('node')
               if n.find('attribute[@name="Name"][@value="Trailblazer"]') is not None]
@@ -87,11 +86,6 @@ def prefab_data():
     ET.indent(actor, space='    ')
     actor.tail = None
     data = ET.tostring(actor, encoding='utf-8', xml_declaration=True) + b'\n'
-    return data, refs, expected
-
-
-def export_prefab():
-    data, refs, expected = prefab_data()
     PREFAB.parent.mkdir(exist_ok=True)
     if not PREFAB.is_file() or PREFAB.read_bytes() != data:
         PREFAB.write_bytes(data)
@@ -99,73 +93,7 @@ def export_prefab():
     surface = ET.parse(PREFAB).find('.//component[@type="AnimatedModel"]')
     back = surface.find('attribute[@name="Material"]').get('value').split(';')[1:]
     assert [refs[key.removeprefix('uuid://')] for key in back] == expected[1:]
-    print('VH/PREFAB', PREFAB.name, len(refs), 'project UUIDs,', len(expected) - 1, 'body slots, 3 physics sets')
-
-
-def roster():
-    """Report the baked cast and material order, independent of file dates or the SDK."""
-    scene = ET.parse(SCENE)
-    if PREFAB.read_bytes() != prefab_data()[0]:
-        raise ValueError('Neris.prefab is out of sync with Trailblazer in Main.xml')
-    cast = {}
-    hashes = {}
-
-    def fingerprint(path):
-        if path not in hashes:
-            with (ASSETS / path).open('rb') as stream:
-                hashes[path] = hashlib.file_digest(stream, 'sha256').hexdigest()
-        return hashes[path]
-
-    def model(mesh):
-        path = mesh.find('attribute[@name="Model"]').get('value').split(';')[1]
-        slots = mesh.find('attribute[@name="Material"]').get('value').split(';')[1:]
-        return path, slots
-
-    def record(mesh):
-        path, slots = model(mesh)
-        if path in cast:
-            if cast[path]['materials'] != slots:
-                raise ValueError(f'Inconsistent material order for {path}')
-            cast[path]['instances'] += 1
-            return
-        cast[path] = dict(instances=1, materials=slots, sha256=fingerprint(path))
-
-    def node(name):
-        found, = scene.findall(f'.//node/attribute[@name="Name"][@value="{name}"]/..')
-        return found
-
-    hero = node('Neris').find('component[@type="AnimatedModel"]')
-    record(hero)
-    record(node('Filament').find('component[@type="StaticModel"]'))
-    for mesh in node('Menagerie').iterfind('node/component[@type="AnimatedModel"]'):
-        record(mesh)
-    for mesh in node('Chestnuts').iterfind('node/component[@type="StaticModel"]'):
-        record(mesh)
-    mount = ET.parse(ASSETS / 'Prefabs/Strider.prefab').find('component[@type="AnimatedModel"]')
-    path, slots = model(mount)
-    if path != 'Models/Strider.mdl' or cast.get(path, {}).get('materials') != slots:
-        raise ValueError('Strider.prefab does not match Main.xml')
-
-    surfaces = {}
-    for path in sorted({p for item in cast.values() for p in item['materials']}):
-        xml = ET.parse(ASSETS / path)
-        shader = xml.find('surfaceshader').get('name')
-        textures = {e.get('name'): e.get('texture') for e in xml.findall('surfacetexture')}
-        # Same filenames can represent different looks. Include the actual shader
-        # sources and sampler settings in each material's version fingerprint.
-        inputs = {path, shader, *textures.values()}
-        source = (ASSETS / shader).read_text('utf8')
-        for inc in re.findall(r'^\s*#include\s+"([^"/]+\.shaderinc)"', source, re.M):
-            inputs.add((Path(shader).parent / inc).as_posix())
-        for texture in textures.values():
-            sampler = Path(texture).with_suffix('.xml')
-            if (ASSETS / sampler).is_file():
-                inputs.add(sampler.as_posix())
-        version = hashlib.sha256()
-        for key in sorted(inputs):
-            version.update(f'{key} {fingerprint(key)}\n'.encode())
-        surfaces[path] = dict(shader=shader, textures=textures, sha256=version.hexdigest())
-    return dict(models=cast, materials=surfaces)
+    print('VH/PREFAB', PREFAB.name, len(refs), 'project UUIDs,', len(order), 'body slots, 3 physics sets')
 
 
 def ride(tag):
@@ -212,14 +140,12 @@ def capture(study, tag, only='', width=1920):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['roster', 'outfit', 'prefab', 'rig', 'cycle', 'light', 'turn', 'ride', 'trail'])
+    parser.add_argument('action', choices=['outfit', 'prefab', 'rig', 'cycle', 'light', 'turn', 'ride', 'trail'])
     parser.add_argument('--tag', default='Neris')
     parser.add_argument('--only', default='')
     parser.add_argument('--width', type=int, default=1920)
     options = parser.parse_args()
-    if options.action == 'roster':
-        print(json.dumps(roster(), indent=2))
-    elif options.action == 'prefab':
+    if options.action == 'prefab':
         export_prefab()
     elif options.action == 'outfit':
         outfit()

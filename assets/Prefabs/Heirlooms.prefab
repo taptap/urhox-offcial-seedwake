@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<node id="2" guid="5c128d52-785f-4ddd-879c-b0969fa153da">
+	<attribute name="Is Enabled" value="true" />
+	<attribute name="Name" value="Heirlooms" />
+	<attribute name="Tags" />
+	<attribute name="Position" value="0 0 0" />
+	<attribute name="Rotation" value="1 0 0 0" />
+	<attribute name="Scale" value="1 1 1" />
+	<attribute name="Variables" />
+	<node id="3" guid="e34d1d1c-7c6a-4f36-b20f-b8b956e7b9e1">
+		<attribute name="Is Enabled" value="false" />
+		<attribute name="Name" value="HeirloomKnot" />
+		<attribute name="Tags" />
+		<attribute name="Position" value="0 0 0" />
+		<attribute name="Rotation" value="1 0 0 0" />
+		<attribute name="Scale" value="1 1 1" />
+		<attribute name="Variables" />
+		<component type="StaticModel" id="1" guid="440e91a8-99ac-419e-bb44-88eef5c1403c">
+			<attribute name="Model" value="Model;Models/HeirloomKnot.mdl" />
+			<attribute name="Material" value="Material;Materials/RelicLacquer.xml;Materials/Zest.xml;Materials/Gold.xml" />
+			<attribute name="Cast Shadows" value="true" />
+			<attribute name="Draw Distance" value="78" />
+			<attribute name="Shadow Distance" value="18" />
+		</component>
+	</node>
+	<node id="4" guid="af7380d6-e5cd-40bb-ae35-b43547fe3c9c">
+		<attribute name="Is Enabled" value="false" />
+		<attribute name="Name" value="HeirloomStool" />
+		<attribute name="Tags" />
+		<attribute name="Position" value="0 0 0" />
+		<attribute name="Rotation" value="1 0 0 0" />
+		<attribute name="Scale" value="1 1 1" />
+		<attribute name="Variables" />
+		<component type="StaticModel" id="2" guid="5db01213-dddc-48fb-a12f-ac483ce31816">
+			<attribute name="Model" value="Model;Models/HeirloomStool.mdl" />
+			<attribute name="Material" value="Material;Materials/RelicLacquer.xml;Materials/Zest.xml;Materials/Gold.xml" />
+			<attribute name="Cast Shadows" value="true" />
+			<attribute name="Draw Distance" value="78" />
+			<attribute name="Shadow Distance" value="18" />
+		</component>
+	</node>
+	<node id="5" guid="215028bf-36b3-4354-8a84-655427dcd5bc">
+		<attribute name="Is Enabled" value="false" />
+		<attribute name="Name" value="HeirloomDrawing" />
+		<attribute name="Tags" />
+		<attribute name="Position" value="0 0 0" />
+		<attribute name="Rotation" value="1 0 0 0" />
+		<attribute name="Scale" value="1 1 1" />
+		<attribute name="Variables" />
+		<component type="StaticModel" id="3" guid="722626f0-3f56-4bfc-9668-490d007069c2">
+			<attribute name="Model" value="Model;Models/HeirloomDrawing.mdl" />
+			<attribute name="Material" value="Material;Materials/RelicLacquer.xml;Materials/Zest.xml;Materials/Gold.xml" />
+			<attribute name="Cast Shadows" value="true" />
+			<attribute name="Draw Distance" value="78" />
+			<attribute name="Shadow Distance" value="18" />
+		</component>
+	</node>
+	<node id="6" guid="2ef8b76e-e21d-4557-8a6f-066a4a8928fe">
+		<attribute name="Is Enabled" value="false" />
+		<attribute name="Name" value="HeirloomBadge" />
+		<attribute name="Tags" />
+		<attribute name="Position" value="0 0 0" />
+		<attribute name="Rotation" value="1 0 0 0" />
+		<attribute name="Scale" value="1 1 1" />
+		<attribute name="Variables" />
+		<component type="StaticModel" id="4" guid="f3d2776f-ccf1-4512-91df-e96af847ab78">
+			<attribute name="Model" value="Model;Models/HeirloomBadge.mdl" />
+			<attribute name="Material" value="Material;Materials/RelicLacquer.xml;Materials/Zest.xml;Materials/Gold.xml" />
+			<attribute name="Cast Shadows" value="true" />
+			<attribute name="Draw Distance" value="78" />
+			<attribute name="Shadow Distance" value="18" />
+		</component>
+	</node>
+</node>

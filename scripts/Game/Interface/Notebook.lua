@@ -22,10 +22,10 @@ local hints={
     {"泵站值班簿","射亮两盏压力灯，退圈排汽。西舷架盾，","东舷斩缆踏灯。过铁蟹再嵌芯。"}
 }
 local controls={
-    {"W A S D","移动，鼠标转向"},{"V","按住慢走"},{"C","蹲下或起身"},{"Shift","按住冲刺，跑动中点按滑铲"},
-    {"空格","跳跃，水中按住上浮"},{"Shift","水中按住下潜"},
-    {"E","上鞍、嵌芯，终章可回应"},{"F / Q","探灯唤花 / 手记追踪"},{"左键","松弦射箭、挥剑或反击"},
-    {"右键","瞄准、写生或举盾"},{"Shift","战斗中配合方向键闪避"},{"R","返回最近的落脚点"}
+    {"W A S D","移动，鼠标转向"},{"V","按住慢走"},{"C","蹲伏，跑动中滑铲"},{"Shift","点按翻滚，长按冲刺"},
+    {"空格","跳跃或上浮，Shift 下潜"},{"R","返回最近的落脚点"},
+    {"E","上鞍、嵌芯，终章可回应"},{"F / Q","探灯唤花 / 手记追踪"},{"左键","攻击时自动拔出，持弓长按蓄力"},
+    {"右键","举伞格挡 / 举弓瞄准"},{"X","收拔当前武器，脱战 5 秒自动收起"},{"1 / 2","松翎弓 / 伞盾剑　滚轮切换"}
 }
 local function achievements(v,g)
     local left,right=824,1194
@@ -65,7 +65,7 @@ local function instructions(v,g)
     P.fade(v,26,597,702,1,P.gold,143,0)
     P.envelope(v,39,636,25,P.gold,false)
     P.label(v,74,636,"海底的信会自动收好。开主阀后，退到圈外。"..tip,18,P.paper)
-    local extra=g.duel.active and "右键挡潮，松开再挥剑。站进金色地闸引锤，红圈出现后闪避。" or
+    local extra=g.duel.active and "弓和剑都能直接削甲：左键攻击，右键格挡或瞄准，点按 Shift 翻滚。" or
         "拾光册按 Q 跟随音符或追踪附近收藏。游戏中按 Q 可回到主线。"
     P.label(v,74,669,extra,18,P.gold)
     achievements(v,g)
@@ -119,12 +119,12 @@ local function thumbnail(v,g,i,selected,hover,bloom)
         P.fade(v,9,1,78,108,pigments[i],0,selected and 37 or 23*hover,true)
     end
     P.posy(v,i,48,40-5*hover,size,selected and 1 or .87+.13*hover)
-    if g.flowers.saved[i] then P.floret(v,82,17,8,P.gold) end
+    if g.flowers.saved[i] then P.checked(v,81,17,9,P.mint) end
     P.label(v,48,87,g.flowers:observation(i)[1],16,ink,P.mid,255,1.1,selected)
     if selected then P.line(v,9,109,9+78*bloom,109,P.gold,230,1.4) end
 end
 
-local M={}
+local M={bindings=controls}
 ---@param s ExpeditionConsole
 function M.open(s,panel)
     local g=s.g
@@ -193,10 +193,15 @@ function M.open(s,panel)
         elseif count==1 then memory[2]=g.dial.first
         else memory[2]=count==3 and 3 or 1 end
         local recent=g.journey.visible>0 and g.journey.plate
-        if g.flowers.track and g.flowers.index~=0 then memory[1]=g.flowers.index
-        elseif recent then memory[1]=recent end
+        if recent then memory[1]=recent
+        elseif g.flowers.track and g.flowers.index~=0 then memory[1]=g.flowers.index end
+        local notice=g.keeps:receipt(g)
         if g.song.current or g.song.pin then
             memory[4]=g.song.current and 5 or g.song.pin.page
+            flip(4)
+        elseif notice and not recent and not g.flowers.track
+            and not (g.journey.visible>0 and g.journey.mail) then
+            memory[4]=notice.page
             flip(4)
         else
             flip(not recent and not g.flowers.track and g.journey.step>=7 and count>0 and 2 or 1)
@@ -248,12 +253,16 @@ function M.open(s,panel)
             local f=P.ease((age-.045*j)/.32)
             P.label(v,x,378+36*(j-1)+9*(1-f),word,21,P.paper,P.left,255*f,1.2)
         end
-        if not canPin() then
+        if canPin() then
+            P.label(v,284,494,g.flowers.pollinated[i] and "已唤醒 · 待采集" or "未采集",16,P.mist,P.left,249,.7,true)
+        else
             local note
             if tab==1 then
-                note=saved and "花粉已收入手记" or
-                    g.player.riding and g.flowers:available(i,g.journey.step) and "下鞍后可追踪" or "当前区域无法追踪"
-            else note=saved and "已收入守灯手记" or i==3 and "在主轴下方按 E 装入灯芯" or "无需按键，信会自动收好" end
+                local lit=g.signals.lit["flower"..i]
+                note=saved and ("花粉已采集    /    "..(lit and "引路灯已点亮" or "引路灯未点亮")) or
+                    g.player.riding and g.flowers:available(i,g.journey.step) and "未采集    /    下鞍后可追踪" or "未采集    /    当前区域无法追踪"
+            else note=saved and (i==3 and "已交接    /    灯芯已嵌入主轴" or "已收入守灯手记")
+                or i==3 and "在主轴下方按 E 装入灯芯" or "无需按键，信会自动收好" end
             local y=tab==1 and 494 or 510
             if tab==2 and saved and i==3-g.dial.first and g.dial.passage~="" then
                 watermark(v,g.dial.passage,x+18,y,39,ink)

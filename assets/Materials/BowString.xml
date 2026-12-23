@@ -1,0 +1,5 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/Diode.shader" />
+    <parameter name="hue" value=".66 .55 .40" />
+    <parameter name="glow" value=".52" />
+</material>

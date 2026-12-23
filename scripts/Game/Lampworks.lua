@@ -117,8 +117,33 @@ function L:charm(name,colour)
     return n
 end
 
--- A polished bead takes one draw and emits no dynamic light. Reuse it
--- for moving pulses, instead of spawning a new particle system each frame.
+-- The jewel is gone. Leave a shallow, open brass setting with a jade notch.
+-- This uses one shared mesh, no collision, shadow or light source.
+local function emptyClasp()
+    local b=Prop.new()
+    hoop(b,"Alloy",.142,.022,0.,236,152)
+    hoop(b,"Copper",.136,.009,.018,226,157)
+    for side=-1,1,2 do
+        local q=Q(side*29,V.FORWARD)
+        add(b,"Copper",OctahedronGeometry(.034,0):Scale(.69,1.95,.72),
+            V(side*.127,.061,0.),q)
+    end
+    add(b,"Alloy",ChamferBoxGeometry(.075,.075,.039,.012),V(0,-.137,0),Q(45,V.FORWARD))
+    add(b,"Cerulean",OctahedronGeometry(.022,0):Scale(.85,1.46,.7),V(0,-.134,.027))
+    return b:Build()
+end
+
+function L:clasp(name)
+    if not self.emptyClasp then
+        self.mats.Copper=assert(cache:GetResource("Material","Materials/Copper.xml"))
+        self.emptyClasp=emptyClasp()
+    end
+    local n=self.scene:CreateChild(name,LOCAL)
+    attach(self,n,self.emptyClasp,nil,24)
+    n.enabled=false
+    return n
+end
+
 function L:flare(name,group)
     self.flarePrefab=self.flarePrefab or assert(cache:GetResource("XMLFile","Prefabs/Songlight.prefab"))
     local n=self.scene:InstantiateXML(self.flarePrefab:GetRoot(),V.ZERO,Q.IDENTITY,LOCAL)

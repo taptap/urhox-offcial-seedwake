@@ -99,7 +99,8 @@ function R:send(hit,origin,strength)
     if self.cooldown>0 or self.pending then return false end
     self.pending=hit
     self.charge=strength
-    self.flight=min(.37,max(.061,(hit.place-origin).length*.0082))
+    local power=max(0.,min(1.,strength*2.-1.))
+    self.flight=min(.44-.108*power,max(.106,(hit.place-origin).length/(61.+72.*power)))
     self.travel=self.flight
     self.cooldown=.526
     self.event="release"

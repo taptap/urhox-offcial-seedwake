@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<node id="2">
+    <attribute name="Is Enabled" value="false" />
+    <attribute name="Name" value="MemoryLight" />
+    <component type="StaticModel" id="1">
+        <attribute name="Model" value="Model;Models/Songlight.mdl" />
+        <attribute name="Material" value="Material;Materials/MemoryLight.xml" />
+        <attribute name="Draw Distance" value="82" />
+        <attribute name="Cast Shadows" value="false" />
+        <attribute name="View Mask" value="1" />
+    </component>
+    <component type="Light" id="2">
+        <attribute name="Color" value="1 0.49 0.121" />
+        <attribute name="Brightness Multiplier" value="5.72" />
+        <attribute name="Range" value="3.18" />
+        <attribute name="Draw Distance" value="34" />
+        <attribute name="Fade Distance" value="22" />
+        <attribute name="Cast Shadows" value="false" />
+        <attribute name="Volumetric Fog Intensity" value="0.32" />
+    </component>
+</node>

@@ -1,5 +1,5 @@
 <material>
     <surfaceshader name="Shaders/BLGL/Petal.shader" />
-    <surfacetexture name="pigment" texture="Textures/Petal/Suit.png" type="Texture2D" />
+    <surfacetexture name="pigment" texture="Textures/Petal/InkSuit.png" type="Texture2D" />
     <surfacetexture name="detail_tex" texture="Textures/Petal/SuitDetail.png" type="Texture2D" />
 </material>

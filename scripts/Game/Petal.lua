@@ -133,8 +133,8 @@ end
 -- These values are the input contract of Neris.fsm, not animation
 -- clocks. The gear owns hit timing; the FSM owns sampling and blends.
 local transfer={Off=0,Start=1,Stop=2,Bank=3,BankMirror=4,Pivot=5,PivotMirror=6}
-local action={Off=0,Ready=1,Prime=2,Sweep=3,Lift=4,Burst=5,Raise=6,Guard=7,Block=8,Rush=9}
-local drive={Ready=.33,Prime=.48,Sweep=.77,Lift=.77,Burst=1.,Raise=.84,Guard=.92,Block=1.,Rush=1.}
+local action={Off=0,Ready=1,Prime=2,Sweep=3,Lift=4,Burst=5,Plunge=5,Raise=6,Guard=7,Block=8,Rush=9}
+local drive={Ready=.33,Prime=.48,Sweep=.77,Lift=.77,Burst=1.,Plunge=1.,Raise=.84,Guard=.92,Block=1.,Rush=1.}
 local function weight(fsm,i,target,dt)
     local step=1.-math.exp(-dt*28.)
     local value=fsm:GetLayerWeight(i)
@@ -206,8 +206,12 @@ function M.drive(h,dt,listening)
     weight(f,2,grounded and not listening and strength*(active and .24 or 1.) or 0.,dt)
 
     assert(action[name],"Unknown carry action "..name)
+    -- Plunge shares the Burst FSM track; re-enter it only on its own start.
+    local fsmName=name=="Plunge" and "Burst" or name
     f:SetInt("combat",action[name])
-    f:SetBool("combatChanged",name~=f:GetCurrentState(3) or name~=f:GetCurrentState(4))
+    f:SetBool("combatChanged",fsmName~=f:GetCurrentState(3) or fsmName~=f:GetCurrentState(4)
+        or (name=="Plunge" and h.combatClip~="Plunge"))
+    h.combatClip=name
     local free=max(0.,min(1.,1.-h.speed/1.45))
     -- Both overlays stay in phase, even while the leg mask is at zero.
     -- The stance can therefore load mid-blow as the player brakes.
@@ -219,8 +223,11 @@ function M.drive(h,dt,listening)
             weight(f,3,0.,dt)
         end
     else
-        weight(f,3,name=="Ready" and .61 or 1.,dt)
-        weight(f,4,drive[name]*free*free*(3.-2.*free),dt)
+        -- Ease into and out of the combat stance as the ribs open.
+        local rise=min(1.,motion.split/.46)
+        rise=rise*rise*(3.-2.*rise)
+        weight(f,3,(name=="Ready" and .61 or 1.)*rise,dt)
+        weight(f,4,drive[name]*rise*free*free*(3.-2.*free),dt)
         if free==0. then f:SetLayerWeight(4,0.) end
     end
     -- Save only the constrained arm exit. The new FSM pose already

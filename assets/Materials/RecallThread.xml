@@ -1,0 +1,5 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/RecallThread.shader" />
+    <cull value="none" />
+    <shadowcull value="none" />
+</material>

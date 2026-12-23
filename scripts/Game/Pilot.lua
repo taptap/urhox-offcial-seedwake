@@ -36,6 +36,8 @@ local function decay(a,dt) return max(0.,a-dt) end
 ---@field age number
 ---@field depth number
 ---@field stagger number
+---@field knockdown number
+---@field roll table|nil
 ---@field resonating number
 ---@field hold number
 ---@field diveDelay number
@@ -44,6 +46,7 @@ local function decay(a,dt) return max(0.,a-dt) end
 ---@field approachGate boolean|nil
 ---@field bonuses table<string, number>
 ---@field fighting boolean
+---@field drawingKit boolean|nil
 ---@field dodge number|nil
 ---@field undertow number
 ---@field tow number
@@ -57,6 +60,7 @@ local function decay(a,dt) return max(0.,a-dt) end
 ---@field submerged boolean
 ---@field crouched boolean
 ---@field aiming boolean
+---@field bowAim boolean|nil
 ---@field jumping boolean
 ---@field locked boolean
 ---@field slid boolean
@@ -78,7 +82,7 @@ function P.new(scene,hero,orbit)
         platesPending=false,active=false,riding=false,submerged=false,locked=false,crouched=false,
         aiming=false,jumping=false,slid=false,didJump=false,falling=false,slideTap=0.,
         yaw=hero.actor.rotation.yawAngle,age=0.,speed=0.,slide=0.,heading=0.,stop=0.,air=0.,landing=0.,lock=0.,
-        surface=0.,wet=0.,fall=0.,depth=0.,stagger=0.,resonating=0.,hold=0.,bonuses={},
+        surface=0.,wet=0.,fall=0.,depth=0.,stagger=0.,knockdown=0.,resonating=0.,hold=0.,bonuses={},
         diveDelay=0.,waterTime=0.,dryBoost=false,tow=1.,updraft=false,swimPitch=0.,wade=0.,shoreOffset=V.ZERO,knock=V.ZERO,inertia=V.ZERO,stance="Ground",event="",mode="normal"
     },P)
     return self
@@ -113,6 +117,7 @@ function P:ground(point,riding)
     kcc.jumpSpeed=riding and 8.8 or 7.64
     kcc.fallSpeed=42
     kcc.gravity=V(0,-19.26,0)
+    kcc.gravityFactor=1.
     self.controller=kcc
     local walker=n:CreateComponent("CharacterComponent",LOCAL)
     self.walk=walker
@@ -122,6 +127,7 @@ function P:ground(point,riding)
     walker.enableWalkMode=false
     walker.autoRotateToMoveDir=false
     self.speed,self.slideTap=0.,0.
+    self.roll=nil
     self.air,self.landing,self.slide,self.fall=0.,0.,0.,0.
     self.prev,self.inertia,self.knock=point,V.ZERO,V.ZERO
     self.crouched,self.aiming,self.jumping=false,false,false
@@ -154,6 +160,7 @@ function P:water(at)
     self.submerged,self.crouched,self.aiming,self.jumping=true,false,false,false
     self.active=true
     self.speed,self.slide,self.waterTime=0.,0.,0.
+    self.roll,self.knockdown=nil,0.
     self.swimPitch,self.wade=0.,0.
     self.diveDelay=.59
     self.event="splash"
@@ -196,6 +203,7 @@ function P:lift()
     self:unlink()
     self.root=self.scene:CreateChild("Passenger",LOCAL)
     self.locked=true
+    self.roll,self.knockdown=nil,0.
     self.submerged,self.riding,self.aiming,self.jumping=false,false,false,false
     self.stance,self.mode,self.speed="Ground","lift",0.
     self.pose.touching=true
@@ -210,6 +218,7 @@ function P:reset(p)
     self.diveDelay,self.waterTime=0.,0.
     self.dryBoost,self.tow,self.updraft=false,1.,false
     self.undertow,self.fighting,self.dodge=0.,false,nil
+    self.roll,self.knockdown=nil,0.
     self.stop,self.orbit.jiggle=0.,0.
     local loc=p or self.checkpoint
     self:ground(loc)
@@ -228,7 +237,7 @@ end
 ---@param c ArkCommand
 function P:swim(dt,c)
     local p=self.hull.position
-    self.aiming=c.aim
+    self.aiming=c.aim or self.bowAim
     local sea,wave=self:wave(p)
     self.surface=damp(self.surface,sea,8,dt)
     self.depth=self.surface-p.y
@@ -315,18 +324,20 @@ function P:stride(dt,c)
     -- A render frame may see several physics steps or the same step twice.
     self.didJump=char.jumpStarted or (char.jumping and not self.jumping)
     local interact=self.hold>0 or self.stagger>.282
-    local aim=not ride and (c.aim or self.fighting) and not interact
-    self.aiming=aim or (ride and c.aim)
+    local sight=c.aim or self.bowAim
+    local aim=not ride and (sight or self.fighting) and not interact
+    self.aiming=aim or (ride and sight)
     local spin=self.orbit.yaw
     local heading=spin+math.deg(math.atan(c.x,c.z))
     if ride and c.z<0 then heading=spin-math.deg(math.atan(c.x,-c.z)) end
-    local sprint=c.boost and moving and not aim and not interact and not (ride and c.aim)
+    local sprint=c.boost and moving and not aim and not interact and not (ride and sight)
     -- Start accelerating on press. Only a quick release commits to a slide.
     local onFoot=not ride and ground and not interact
     if not onFoot or not moving or aim or c.jump or c.crouch or self.slide>0 then
         self.slideTap=0.
     elseif c.burst then
-        self.slideTap=(self.crouched or self.speed>3.52) and .18 or 0.
+        -- Shift tap is a roll (owned by CombatMove); C keeps the run slide.
+        self.slideTap=0.
         self.crouched=false
     else
         self.slideTap=decay(self.slideTap,dt)
@@ -344,6 +355,8 @@ function P:stride(dt,c)
     end
     if ground then
         if self.air>.274 then
+            -- Scale the same landing recoil by time airborne. No movement lock.
+            self.landWeight=ride and 1. or clamp(.32+(self.air-.274)*1.16,.32,1.)
             self.landing=landingTime
             self.event="land"
         end
@@ -360,10 +373,25 @@ function P:stride(dt,c)
         -- The reins take tension over the final stretch, even at full gallop.
         speed=min(speed,4.6+max(0.,-p.z-51.)*.68)
     end
-    if ride and c.aim then speed=3.24 end
+    if ride and sight then speed=3.24 end
     if not moving or interact then speed=0 end
-    if self.dodge then
+    if self.roll then
+        -- Keep the shoulder path fixed. From the first planted foot, blend
+        -- into the requested stride instead of coming to a dead stop.
+        local r=self.roll
+        local exit=clamp((r.age-.49)/.11,0.,1.)
+        local follow=moving and max(0.,math.cos(math.rad(delta(r.yaw,heading)))) or 0.
+        r.runOut=exit*exit*(3.-2.*exit)*follow
+        speed=r.speed+(min(3.4,speed)-r.speed)*r.runOut
+        heading,moving=r.yaw,speed>.05
+        self.heading=heading
+        self.slide,self.slideTap,self.stop=0.,0.,0.
+    elseif self.dodge then
         heading,moving,speed=self.dodge,true,11.8
+    end
+    if (self.knockdown or 0.)>0. then
+        moving,speed=false,0.
+        self.crouched=false
     end
     if ride and c.z<0 then speed=3.2 end
     if ride and self.approachGate and p.z>=-46. then
@@ -385,14 +413,22 @@ function P:stride(dt,c)
     local stride=ground and not (ride or aim or interact or self.crouched or c.jump or planted)
         and self.slide<=0 and self.stagger<=0 and self.wade<=0
     local previous,bearing=self.speed,self.yaw
-    local facing=aim and spin or heading
-    if moving or aim then
+    local facing=self.roll and self.roll.yaw or (aim and spin or heading)
+    if self.roll and self.fighting and self.roll.age>.445 then facing=spin end
+    -- Keep the reins independent of the lens. Only follow an over-the-
+    -- shoulder turn once the rider runs out of comfortable torso rotation.
+    local yawGap=delta(self.yaw,spin)
+    local align=ride and sight and not moving and abs(yawGap)>18.
+    if align then facing=spin-clamp(yawGap,-8.,8.) end
+    if moving or aim or align or self.roll then
         local turn=delta(self.yaw,facing)
-        local rate=ride and 189 or stride and 742 or 938
-        self.yaw=self.yaw+clamp(damp(0,turn,ride and 6. or 19.,dt),-dt*rate,dt*rate)
+        local rate=self.roll and 980. or (ride and 189 or stride and 742 or 938)
+        local turnRate=self.roll and 26. or (ride and 6. or 19.)
+        self.yaw=self.yaw+clamp(damp(0,turn,turnRate,dt),-dt*rate,dt*rate)
         if ride then self.mount.lean=damp(self.mount.lean,clamp(turn/39,-1.,1.),7.5,dt) end
     end
-    if self.dodge then self.speed=11.8
+    if self.roll then self.speed=speed
+    elseif self.dodge then self.speed=11.8
     elseif stride then
         -- Brake along the incoming track until the hips cross the turn.
         -- A new input can redirect the very next step, even during a pivot.
@@ -405,10 +441,16 @@ function P:stride(dt,c)
     else
         self.speed=damp(previous,speed,ride and 4.51 or 14.38,dt)
     end
-    self.pose:balance(dt,stride,self.speed-previous,self.yaw-bearing)
+    local balanceActive=stride or (ground and self.fighting and not sight and moving and not interact and
+        self.slide<=0 and self.stagger<=0 and not self.roll and (self.knockdown or 0.)<=0)
+    self.pose:balance(dt,balanceActive,self.speed-previous,self.yaw-bearing)
     if moving then self.heading=heading end
-    local axis=ride and (self.yaw+(c.z<0 and 180 or 0)) or self.heading
+    local axis=ride and (self.yaw+(c.z<0 and 180 or 0)) or (self.roll and self.roll.yaw or self.heading)
     local drive=angle(axis)*V(0,0,self.speed)+self.knock
+    if self.controller then
+        local plunging=not ground and self.pose.combatMove and self.pose.combatMove.motion=="Plunge"
+        self.controller.gravityFactor=plunging and 2.45 or 1.
+    end
     char.runSpeed=drive.length
     local controls=char.controls
     controls.yaw=math.deg(math.atan(drive.x,drive.z))
@@ -421,8 +463,10 @@ function P:stride(dt,c)
         or self.slide>0 and "slide" or self.crouched and "crouch"
         or self.speed>5.6 and "sprint" or self.speed>2.35 and "jog"
         or self.resonating>0 and p.z< -167 and not self.orbit.herb and "offering" or "normal"
-    if self.fighting then self.mode="duel" elseif ride and c.aim then self.mode="riderAim" end
-    self.stance=ride and "Saddle" or self.stagger>0 and "Hit" or self.slide>0 and "Slide"
+    if self.fighting then self.mode=self.drawingKit and "normal" or "duel"
+    elseif ride and sight then self.mode="riderAim" end
+    if self.roll then self.mode="roll" end
+    self.stance=ride and "Saddle" or ((self.knockdown or 0.)>0 and "Hit") or (self.roll and "Ground") or self.stagger>0 and "Hit" or self.slide>0 and "Slide"
         or self.jumping and "Leap"
         or planted and "Land" or self.hold>0 and "Splice"
         or self.crouched and "Crouch" or "Ground"
@@ -451,7 +495,7 @@ function P:update(dt,c)
     self.stop=decay(self.stop,dt)
     self.slide=decay(self.slide,dt)
     self.landing=decay(self.landing,dt)
-    self.stagger=decay(self.stagger,dt)
+    -- p.stagger and p.knockdown are decayed once per frame in CombatMove.step.
     self.hold=decay(self.hold,dt)
     self.resonating=decay(self.resonating,dt)
     self.diveDelay=decay(self.diveDelay,dt)
@@ -466,7 +510,7 @@ function P:update(dt,c)
     hero.pitch=self.orbit.pitch
     hero.yaw=delta(self.yaw,self.orbit.yaw)
     hero.offer=self.resonating
-    hero.impact=sin(math.pi*self.landing/landingTime)
+    hero.impact=sin(math.pi*self.landing/landingTime)*(self.landWeight or 1.)
 end
 
 -- Resolve actual physics results before the camera. Seat and rider share the final animated hull pose.

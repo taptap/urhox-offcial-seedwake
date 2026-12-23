@@ -79,6 +79,15 @@ function P.kite(v,x,y,w,h,c,a,thickness)
     nvgClosePath(v)
     if thickness then stroke(v,c,a,thickness) else fill(v,c,a) end
 end
+-- The same finished seal appears in the field and beside each recorded entry.
+function P.checked(v,x,y,r,c)
+    P.dot(v,x,y,r+1,P.oil,221)
+    P.arc(v,x,y,r,-1.32,4.43,c,223,1.2)
+    P.line(v,x-r*.51,y,x-r*.14,y+r*.36,c,255,1.95)
+    P.line(v,x-r*.19,y+r*.36,x+r*.56,y-r*.41,c,255,1.95)
+    P.kite(v,x,y-r,1.7,2.6,P.gold,248)
+end
+
 -- Engraved direction finder, shared by the instrument and the paper log.
 function P.bearing(v,x,y,r,c,a)
     nvgSave(v)

@@ -217,6 +217,7 @@ function J:again(g)
     g.player.checkpoint=self.initial
     g.signals:reset()
     g.duel:reset()
+    g.gather:clear()
     g.keeps:reset()
     g.song:reset()
     g.hero.carry:reset()
@@ -251,6 +252,7 @@ end
 function J:recover(g)
     local p=g.player
     g.signals:cancel()
+    g.gather:clear()
     g.song:release()
     g.duel:retry()
     g.hero.carry:reset()
@@ -335,7 +337,7 @@ function J:ascend(g)
             -46.*rise(4.84,7.55,t)+8.*rise(7.55,10.68,t)-10.1*settle
     end
     if self.step==15 and not fired and t>=11.6 then
-        self.label="右键瞄准，左键射亮新航道的首灯"
+        self.label=g.duel.slot~=1 and "按 1 取弓，射亮新航道的首灯" or "右键瞄准，左键射亮新航道的首灯"
     end
     if since>=6. and self.step==15 then self:stage(g,16) end
     self.point=q
@@ -396,10 +398,12 @@ function J:guide(g,position)
             key,text="右键","瞄准左右风灯，左键点亮  "..g.signals:countPair("gate").." / 2"
         end
     elseif n==6 then
-        target=V(-25.9,10.91,-5.7)
+        target=q.z< -5.7 and V(-25.9,10.91,-5.7) or V(-26,.2,23)
         if p.riding then key,text="W","穿过闸门，桥头自动下鞍"
         elseif q.z< -14 then key,text="W","穿过闸门，跑向断桥尽头"
         elseif p.jumping then text="向着海面落下"
+        elseif q.z>3 and q.z<7.4 and q.y>3 and q.y<7 and p.walk.onGround then
+            key,text="空格","跳过断梁，沿斜面入海"
         else key,text="W","向前入海，也可以跳下去" end
     elseif n==7 then
         local d=g.dial
@@ -453,7 +457,9 @@ function J:guide(g,position)
         elseif g.puffers.alongside and q.z<85 then
             key,text="","鱼群跟上了，停一拍可借力"
         end
-        if g.duel.melee and not g.duel.stem then
+        if g.duel.river and g.duel.slot~=2 then
+            key,text="2","切换伞盾剑，按住右键挡流"
+        elseif g.duel.river and not g.duel.stem then
             key,text="右键","按住举伞迎向逆流"
             if q.z>=83.5 then progress=clamp(g.duel.held/.68) end
         end
@@ -531,13 +537,23 @@ function J:guide(g,position)
             local dy=f.flower[f.index].worldPosition.y-q.y-.94
             if f.dist<15 and abs(dy)>2.6 then
                 key,text=dy>0 and "空格" or "Shift",dy>0 and "向花心上浮" or "向花心下潜"
-            elseif f.dist<8 then key,text="W","靠近花心，自动写生"
+            elseif f.dist<8 then key,text="W","靠近花心，自动采粉"
             else key,text="W",f.index==4 and "绕过巨屏，向东游" or "寻找桥桩下的青光" end
         elseif f.ready then key,text="W","靠近收集花粉"
         elseif f.pollinated[f.index] then key,text="W","靠近盛开的花朵"
         elseif f.dist<19.72 and p.resonating>0 then text="等待花朵绽放"
         elseif f.dist<19.72 then key,text="F","用探灯唤醒花朵"
         else key,text="W","跟随青色花标" end
+    end
+    if n==12 and not self.edge and not self.detour and pressure.pending==0 then
+        if g.duel.slot~=1 and pressure.count==0 and key=="右键" then
+            key,text="1","切换松翎弓，瞄准压力灯"
+        elseif g.duel.slot~=2 and pressure.count>0 and pressure.count<3 and (key=="左键" or key=="右键") then
+            key,text="2","切换伞盾剑，"..text
+        end
+    end
+    if (n==2 or n==5 or n==8) and key=="右键" and g.duel.slot==2 then
+        key,text="1","取出松翎弓，"..text
     end
     if self.edge or self.detour then progress=nil end
     local destination=self.detour and f.flower[f.index].worldPosition or target
@@ -650,7 +666,8 @@ function J:update(g,c,dt,answer)
         end
     elseif n==7 and answer then
         local d=g.dial
-        g:feedback("resolve",d.buoy[answer].worldPosition)
+        g:feedback("resolve",d.buoy[answer].worldPosition,nil,true)
+        g.gather:take(g,"letter",answer,d.buoy[answer].worldPosition)
         if d.received[1] and d.received[2] then
             self:stage(g,8)
             self:notify(d.passage~="" and "两封信收齐  ·  "..d.passage or "两封信收齐  ·  去灯室吧")
@@ -667,7 +684,8 @@ function J:update(g,c,dt,answer)
         self.seed.enabled=false
         for _,spark in ipairs(g.dial.sparks) do spark.enabled=false end
         g:effect("remember",self.seed.worldPosition,V.UP,1)
-        g:feedback("resolve",self.seed.worldPosition,"取回灯芯  ·  获得伞盾剑")
+        g:feedback("resolve",self.seed.worldPosition,"取回灯芯  ·  获得伞盾剑",true)
+        g.gather:take(g,"gear",2,self.seed.worldPosition)
         g.report("VH/KIT prism and parasol acquired")
         self:stage(g,10)
     elseif n==10 and q.z>104 and g.duel.stem then self:stage(g,11)

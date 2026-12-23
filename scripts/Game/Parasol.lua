@@ -12,16 +12,18 @@ function U.new(scene)
     local mesh=node:GetComponent("AnimatedModel")
     local sail=node:GetChild("Mainsail"):GetComponent("StaticModel")
     local spray=node:GetChild("Spray"):GetComponent("StaticModel")
-    local self=setmetatable({node=node,mesh=mesh,sail=sail,spray=spray,hinge={},brace={},bearing={}},U)
-    assert(mesh.skeleton.numBones==2+2*R.bays and mesh.numGeometries==5,"Parasol binding")
+    local self=setmetatable({node=node,mesh=mesh,sail=sail,spray=spray,hinge={},brace={},clip={},bearing={}},U)
+    self.lock=mesh.skeleton:GetBone("Shaft").node
+    self.pendant=assert(node:GetChild("GuardPendant"))
+    assert(mesh.skeleton.numBones==2+3*R.bays and mesh.numGeometries==4,"Parasol binding")
     self.runner=mesh.skeleton:GetBone("Runner").node
     self.handle=assert(node:GetChild("Sword"))
     self.rail=assert(node:GetChild("ShieldRail"))
-    self.mount=assert(node:GetChild("Scabbard"))
     self.socket=R.support
     for i=1,R.bays do
         self.hinge[i]=mesh.skeleton:GetBone("Rib"..i).node
         self.brace[i]=mesh.skeleton:GetBone("Brace"..i).node
+        self.clip[i]=mesh.skeleton:GetBone("Clip"..i).node
         self.bearing[i]=R.bearing(i)
     end
     self:fold(0,0,0,0)
@@ -32,7 +34,6 @@ function U:dock()
     self.socket=R.support
     self.handle.position=V.ZERO
     self.handle.rotation=Q.IDENTITY
-    self.mount.enabled=false
 end
 
 -- First translate the sword down its locked axis. Free rotation is allowed
@@ -50,8 +51,8 @@ function U:draw(palm,dir,offhand,plate,distance,free,socket)
     end
 end
 
--- Capture the torso after character animation and IK. The two pads of the
--- holster sit against the shoulder blades, independent of cape simulation.
+-- Measure the chest after animation and IK. This socket has no visible
+-- carrier and is independent of the moving hair and cloth chains.
 function U:socketOnBack(hero)
     local chest=hero.bones.Chest
     local spine=chest.worldRotation
@@ -62,19 +63,47 @@ function U:socketOnBack(hero)
     return pad-orient*V(0,0,R.packCentre),orient
 end
 
+-- The rosette turns with the runner and ribs. The knuckles follow a single
+-- common cam, so a reversal can sample exactly the same assembly in reverse.
 function U:fold(open,charge,burst,clock)
     local q=math.min(1.,math.max(0.,open))
     if q~=self.open then
-        local a,b,z=R.link(q)
+        local a,b,z,hub,crown,retract=R.link(q)
+        local root=V(hub,0,crown)
+        local shoe=V(0,0,-.031*retract)
+        local clocking=R.clock(q)
+        self.lock.rotation=clocking
+        self.sail.node.rotation=clocking
         self.runner.position=V(0,0,z)
         self.rail.position=self.runner.position
         for i=1,R.bays do
+            self.hinge[i].position=self.bearing[i]*root
             self.hinge[i].rotation=self.bearing[i]*a
+            self.clip[i].position=shoe
             self.brace[i].rotation=self.bearing[i]*b
         end
         self.open=q
     end
     self.sail:SetInstanceShaderParameter("sail_state",Vector4(q,charge,burst,clock))
+end
+
+-- Pendulum anchored to the same guard through carry, withdrawal and return.
+-- Limit the swing towards the blade so the silk always hangs outside the hub.
+function U:hang(clock)
+    local anchor=self.handle:LocalToWorld(V(.051,-.008,.108))
+    local radial=self.handle.worldRotation*V.RIGHT
+    local dt=math.min(.05,math.max(0.,clock-(self.lastTime or clock)))
+    local down=-V.UP
+    if self.lastPoint and dt>.0001 and (anchor-self.lastPoint).length<.25 then
+        local velocity=(anchor-self.lastPoint)*(1./dt)
+        down=down-velocity*math.min(.16,.69/math.max(.01,velocity.length))
+    end
+    local v=self.fall or down
+    v=v:Lerp(down,1.-math.exp(-dt*18.))
+    local inward=math.max(0.,.18-v:DotProduct(radial))
+    v=(v+radial*inward):Normalized()
+    self.fall,self.lastPoint,self.lastTime=v,anchor,clock
+    self.pendant:SetWorldTransform(anchor,Q(V.FORWARD,v))
 end
 
 function U:wake(phase,amount,hold,clock,rush)
@@ -91,7 +120,6 @@ function U:wake(phase,amount,hold,clock,rush)
 end
 
 function U:remove()
-    if self.mount.parent~=self.node then self.mount:Remove() end
     self.node:Remove()
 end
 return U
