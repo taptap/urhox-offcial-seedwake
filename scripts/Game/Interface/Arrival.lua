@@ -10,6 +10,7 @@ local V=Vector3
 ---@field reveal number
 ---@field tick number
 ---@field spark Light|nil
+---@field bridgeFov number|nil
 ---@field ready boolean
 ---@field menu boolean
 ---@field title table|nil
@@ -51,7 +52,18 @@ function A:step(g,dt)
         c:LookAt(V(-26,16,1))
         w:ping(V(-26,12,-59))
         g.fx:weather(V(-26,12,-66),c,1.,false,false)
+    elseif i==5 then
+        -- The mounted approach temporarily loses the last local light. Warm
+        -- that view behind the loading screen, without changing light flags.
+        self.bridgeFov=g.orbit.camera.fov
+        g.orbit.camera.fov=65
+        c.worldPosition=V(-20.64,15.74,-171.5)
+        c:LookAt(V(-23.92,13.96,-151.86))
     elseif i==6 then
+        if self.bridgeFov then
+            g.orbit.camera.fov=self.bridgeFov
+            self.bridgeFov=nil
+        end
         c.worldPosition=V(-31,2.14,1)
         c:LookAt(V(-14,2.3,37))
     elseif i==8 then

@@ -46,7 +46,11 @@ void compute() {
         } else if (species.w==3.) { // Anthozoa
             float bed=.5+.25*cos(pos.x*.69+pos.z*.38)+.25*sin(pos.z*.935-pos.x*.31);
             float bank=smoothstep(1.3,6.2,abs(pos.x+26.));
+            // All LODs and shadow draws share this colony's fan and cup weights.
+            float f=dice.w*.72+bed*.28;
             data.x=bed;
+            data.z=smoothstep(.24,.56,f)*(1.-smoothstep(.69,.79,f));
+            extra=smoothstep(.66,.84,f);
             data.w=.71+(.48+1.02*bank)*smoothstep(.15,.84,bed);
         } else if (species.w==4.) { // Marsh
             float neighborhood=.49+.217*sin(pos.x*1.31+pos.z*.521)+.18*cos(pos.z*2.53+pos.x*.215);

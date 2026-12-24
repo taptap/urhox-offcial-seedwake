@@ -8,18 +8,34 @@ uniform writeonly image2D displacement : format_rgba16f;
 uniform writeonly image2D slopes : format_rgba16f;
 uniform vec4 tick; // time, delta, valid history, 0 = gravity, 1 = capillary
 
+// Load each wave once per 8x8 group. All 64 pixels use the same
+// spectrum and unit directions. Keep the original summation order.
+shared vec4 waves[56];
+shared vec4 vectors[56];
+shared vec2 directions[56];
+
 void compute() {
     ivec2 id=ivec2(GLOBAL_INVOCATION_ID.xy);
     vec2 uv=(vec2(id)+.5)/512.;
     bool small=tick.w>.5;
     int lo=small ? 56 : 0, hi=small ? 104 : 56;
+    int lane=int(LOCAL_INVOCATION_INDEX);
+    if(lo+lane<hi) {
+        int idx=(lo+lane)*2;
+        vec4 k=spectrum[idx+1];
+        vec2 kh=k.xy/k.z;
+        waves[lane]=spectrum[idx];
+        vectors[lane]=k;
+        directions[lane]=kh;
+    }
+    barrier();
     vec3 D=vec3(0.), J=vec3(0.);
     vec2 s=vec2(0.);
-    for(int i=lo;i<hi;i++) {
-        vec4 w=spectrum[i*2], k=spectrum[i*2+1];
+    for(int i=0;i<hi-lo;i++) {
+        vec4 w=waves[i], k=vectors[i];
         float ph=6.28318530718*dot(w.xy,uv)+w.w-k.w*tick.x;
         float sn=sin(ph)*w.z, cs=cos(ph)*w.z;
-        vec2 kh=k.xy/k.z;
+        vec2 kh=directions[i];
         D.y+=cs;
         D.xz-=kh*sn*1.15;
         s-=k.xy*sn;

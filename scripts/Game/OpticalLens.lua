@@ -1,7 +1,33 @@
+-- Retain the engine's target formats and conditions, including the 2:1
+-- shadow filter ratio. Only publish a private path if both targets exist.
+local function cloudPath(path)
+    local xml=cache:GetResource("XMLFile","EngineRes/PostProcess/DeferredCloudLighting.xml")
+    if not xml then return end
+    local sizes={CloudShadowMap=384,CloudShadowFiltered=192}
+    local item=xml:GetRoot():GetChild("rendertarget")
+    local copy=path:Clone()
+    local count=copy:GetNumRenderTargets()
+    while item:NotNull() do
+        local size=sizes[item:GetAttribute("name")]
+        if size then
+            local target=RenderTargetInfo()
+            target:Load(item)
+            target.size=Vector2(size,size)
+            copy:RemoveRenderTarget(target.name)
+            if copy:GetNumRenderTargets()~=count-1 then return end
+            copy:AddRenderTarget(target)
+            sizes[target.name]=nil
+            if not next(sizes) and copy:GetNumRenderTargets()==count then return copy end
+        end
+        item=item:GetNext("rendertarget")
+    end
+end
+
 -- Multiply the two HDR inputs just before their sum, on the main view only.
 ---@param viewport Viewport
+---@param balanced boolean
 ---@return RenderPath|nil
-local function install(viewport)
+local function install(viewport,balanced)
     if GetPlatform()~="Windows" or not renderer:GetHDRRendering() then return end
     local api=graphics:GetApiName()
     if api~="Vulkan" and api~="D3D11" then return end
@@ -19,7 +45,11 @@ local function install(viewport)
             local bloom,scene=RenderPathCommand(),RenderPathCommand()
             bloom:Load(first)
             scene:Load(first:GetNext("command"))
-            local copy=path:Clone()
+            local copy=balanced and cloudPath(path)
+            if not copy then
+                if balanced then print("VH/LENS using default cloud shadow targets") end
+                copy=path:Clone()
+            end
             copy:InsertCommand(i,bloom)
             copy:InsertCommand(i+1,scene)
             viewport:SetRenderPath(copy)
@@ -59,8 +89,14 @@ end
 ---@param viewport Viewport
 ---@param zone Zone
 return function(viewport,zone)
+    -- Keep authored capture settings for the film, probes and asset studies.
+    local opt=require "Game.Options"
+    local balanced=GetPlatform()=="Windows" and graphics.apiName=="Vulkan"
+        and not (opt.director or opt.survey or opt.study)
+    renderer:SetWaterMediumHalfResolution(balanced)
+    if balanced then zone.ssrQuality=2 end
     local fit=lensFit(assert(cache:GetResource("Texture2D","Textures/OpticalVignette.png")))
-    local path=install(viewport)
+    local path=install(viewport,balanced)
     local active,diving
     return function(underwater)
         if not underwater then fit(graphics.width,graphics.height) end

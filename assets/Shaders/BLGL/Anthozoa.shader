@@ -7,13 +7,12 @@ varying vec3 bud;
 void vertex() {
     vec3 anchor=(MODEL_MATRIX*vec4(0.,0.,0.,1.)).xyz;
     float bed=INSTANCE_CUSTOM.x;
-    float f=INSTANCE_CUSTOM.z*.72+bed*.28;
+    float fan=INSTANCE_CUSTOM.z;
+    float cup=INSTANCE_COLOR.a;
     float branch=step(1.5,UV.x)-step(3.5,UV.x);
     float vent=step(3.5,UV.x)-step(5.5,UV.x);
     float reef=step(5.5,UV.x);
     float tissue=clamp(VERTEX.y,0.,1.);
-    float fan=smoothstep(.24,.56,f)*(1.-smoothstep(.69,.79,f));
-    float cup=smoothstep(.66,.84,f);
     float size=mix(1.3-.72*fan-.68*cup,.18+1.09*fan,branch);
     size=mix(size,.09+1.11*cup,vent);
     // The old limestone banks rise above the scoured central channel.

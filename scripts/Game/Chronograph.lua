@@ -7,6 +7,7 @@
 ---@field ticket ComputeReadback
 ---@field picture Texture2D
 ---@field time number
+---@field batched boolean
 
 ---@class ArkDial
 ---@field cs ComputeDispatch
@@ -29,7 +30,8 @@ local C={}
 C.__index=C
 
 ---@param texture Texture2D
-function C.new(texture,report)
+local function reader(texture,report)
+    if not texture then return end
     local c=ComputeDispatch:new()
     report(string.format("VH/REEL source=%dx%d format=%d rgba=%d srgb=%s filter=%d mips=%d",
         texture.width,texture.height,texture.format,Graphics:GetRGBAFormat(),tostring(texture.sRGB),
@@ -39,7 +41,13 @@ function C.new(texture,report)
        not c:SetTexture("transmission",texture) then report("VH/REEL "..c:GetLastError()) return end
     local angles=c:CreateBuffer("chronograph",360)
     if not angles then report("VH/REEL "..c:GetLastError()) return end
-    return setmetatable({cs=c,angles=angles,source=texture,report=report,pages={},spare={},pending={},
+    return {cs=c,angles=angles,source=texture}
+end
+
+function C.new(texture,report)
+    local input=reader(texture,report)
+    if not input then return end
+    return setmetatable({cs=input.cs,angles=input.angles,source=texture,report=report,pages={},spare={},pending={},
         scores={},last=-1.,ready=0,reads=0,rejects=0,phase=0.,complete=false,failure=""},C)
 end
 
@@ -80,7 +88,9 @@ function C:receive(t)
             self.pages[index+1]=item.picture
             self.ready=self.ready+1
             if self.ready==180 then
-                self.phase=(index/30.+t-item.time)%6.
+                -- Batched clips start at different points in the film. A late
+                -- readback after an early seek must follow the main player.
+                self.phase=(item.batched and t or index/30.+t-item.time)%6.
                 self.complete=true
                 self.spare,self.pending={},{}
                 self.report(string.format("VH/REEL full=180 native=1280x720 30fps samples=%d phase=%.3f",self.reads,self.phase))
@@ -91,11 +101,8 @@ function C:receive(t)
     end
 end
 
-function C:record(t)
-    self:receive(t)
-    if self.complete or self.failure~="" or #self.pending>=6 or math.abs(t-self.last)<.009 then return end
-    self.last=t
-    local cs=self.cs
+function C:capture(stream,t,batched)
+    local cs=stream.cs
     local page=table.remove(self.spare)
     if page then
         if not cs:SetImage("page",page) then self.failure=cs:GetLastError() return end
@@ -107,17 +114,35 @@ function C:record(t)
         page:SetAddressMode(COORD_V,self.source:GetAddressMode(COORD_V))
     end
     if not cs:DispatchThreads(1280,720) then self.failure=cs:GetLastError() return end
-    self.pending[#self.pending+1]={ticket=self.angles:RequestReadback(),time=t,picture=page}
+    self.pending[#self.pending+1]={ticket=stream.angles:RequestReadback(),time=t,picture=page,batched=batched}
+end
+
+function C:record(t,helpers,take)
+    self:receive(t)
+    if self.complete or self.failure~="" or take==false then return end
+    if #self.pending+1+(helpers and #helpers or 0)>6 or (not helpers and math.abs(t-self.last)<.009) then return end
+    self.last=t
+    self:capture(self,t,helpers~=nil)
+    if not helpers then return end
+    for _,part in ipairs(helpers) do
+        if self.failure~="" then return end
+        if part.player:IsReady() then
+            if part.stream==nil then part.stream=reader(part.player:GetTexture(),self.report) or false end
+            if part.stream then self:capture(part.stream,t,true) end
+        end
+    end
 end
 
 ---@param screen any
-function C:advance(screen,dt)
+---@param displayPhase number|nil Normal-speed clock during offscreen preparation.
+function C:advance(screen,dt,displayPhase,helpers,take)
     if self.complete then
         self.phase=(self.phase+dt)%6.
     else
-        self:record(screen:GetCurrentTime())
+        self:record(screen:GetCurrentTime(),helpers,take)
         if not self.complete then return end
         screen:Pause()
+        if displayPhase then self.phase=displayPhase end
     end
     local index=math.floor(self.phase*30.)+1
     if self.shown~=index then

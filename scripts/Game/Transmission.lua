@@ -1,9 +1,45 @@
 -- The silent six-second film is carried by a VideoScreen3D. The backup is decoded
 -- from that very MP4, so offline renders have a frame-addressable copy of the signal.
 local Screen=require "urhox-libs/Video/VideoScreen3D"
-local useLoop=require("Game.Options").loopcache~="0"
+local options=require "Game.Options"
+local useLoop=options.loopcache~="0"
 local V,Q=Vector3,Quaternion
 local film="Transmission/Seedbank.mp4"
+local splitRate=.32
+
+-- Read three keyframe-aligned sections of the same silent film together.
+-- This groups the native texture uploads into fewer Vulkan frames.
+local function releaseParts(parts)
+    if parts then
+        for _,part in ipairs(parts) do part.player:Stop() end
+    end
+end
+
+local function openPart(file,async)
+    local player=VideoPlayer:new()
+    if async then
+        if not player.AsyncLoad or not player:AsyncLoad(file,1280,720) then return end
+    elseif not player:Load(file,1280,720) then return end
+    player:SetMuted(true)
+    player:SetVolume(0.)
+    player:SetLoop(not async)
+    player:SetPlaybackRate(splitRate)
+    return {player=player}
+end
+
+local function prepareParts()
+    local parts={}
+    for i=2,3 do
+        local file="Transmission/Seedbank-P"..i..".mp4"
+        local part=cache:Exists(file) and openPart(file,false)
+        if not part then
+            releaseParts(parts)
+            return nil
+        end
+        parts[#parts+1]=part
+    end
+    return parts
+end
 
 ---@class SeedTransmission
 ---@field screen any
@@ -18,6 +54,10 @@ local film="Transmission/Seedbank.mp4"
 ---@field decoder boolean
 ---@field native boolean
 ---@field parked boolean
+---@field prerollStart number|nil
+---@field parts table[]|nil
+---@field batchSlot integer|nil
+---@field checkedFirst boolean|nil
 ---@field phase number
 ---@field confirm number
 ---@field key Node
@@ -59,6 +99,10 @@ function T.new(scene,report,forceAtlas)
         key=key,berth=key.position,tried=false,decoder=video,native=false,parked=video,phase=0.,time=0.,confirm=0.,
         sheet=-1.,slices=0,tick=-1.,report=report},T)
     report("VH/ARCHIVE signal="..film.." video="..tostring(video).." fallback=90x640x360")
+    if video and useLoop and GetPlatform()=="Windows" and graphics.apiName=="Vulkan"
+        and screen.player_.SetPlaybackRate and not options.camera then
+        self.parts=prepareParts()
+    end
     self:update(0.)
     return self
 end
@@ -99,26 +143,92 @@ function T:atlas(t)
     self.feed:SetShaderParameter("iris",Variant(1.52+.15*math.sin(t*math.pi)))
 end
 
+-- The muted display is still outside the draw distance. Pace the decoder so
+-- a long frame need not skip a page and force another lap of texture uploads.
+-- Keep the lamps and the visible film on the original six-second clock.
+local function finishPreroll(self,phase)
+    releaseParts(self.parts)
+    self.parts=nil
+    self.screen.player_:SetPlaybackRate(1.)
+    local ready=self.cacheLoop and self.cacheLoop.ready or 0
+    self.report(string.format("VH/PREROLL pages=%d elapsed_ms=%d phase=%.3f",
+        ready,(Time:GetSystemTime()-self.prerollStart)%4294967296,phase))
+    self.prerollStart=nil
+    if not (self.cacheLoop and self.cacheLoop.complete) then
+        self.screen:Seek(phase)
+    end
+end
+
+-- The short clips loop every 60 pages. If a hitch skipped pages in the
+-- first section, read it once more without seeking the live player or
+-- waiting for the full film to wrap. Playback stays on the original clock.
+local function retryFirstSection(self)
+    self.checkedFirst=true
+    for i=1,60 do
+        if not self.cacheLoop.pages[i] then
+            local part=openPart(film,true)
+            if part then
+                part.player:Play()
+                self.parts[#self.parts+1]=part
+            end
+            return
+        end
+    end
+end
+
 ---@param camera Camera|nil
 function T:update(dt,lock,camera)
     self.time=lock or self.time+dt
-    -- The player's clock starts on approach, never in the middle of the
-    -- startup warm-up. An uninterrupted lap during the slow approach through
-    -- the dunes keeps video uploads away from the gate and the dive.
-    -- Play from frame zero: no seek, no synchronisation on a frustum edge.
+    -- Start far enough out to finish caching before the display is visible.
     if self.parked and camera and not lock then
         local d=(self.display.node.worldPosition-camera.node.worldPosition).length
         if d<(useLoop and 313. or self.display.drawDistance+16.) then
             self.parked=false
             self.time=0.
+            if useLoop and d>self.display.drawDistance+32. and GetPlatform()=="Windows"
+                and graphics.apiName=="Vulkan" and self.screen.player_.SetPlaybackRate then
+                self.screen.player_:SetPlaybackRate(self.parts and splitRate or .5)
+                self.prerollStart=Time:GetSystemTime()
+            end
+            if self.prerollStart and self.parts then
+                for _,part in ipairs(self.parts) do
+                    part.player:Play()
+                end
+            elseif self.parts then
+                releaseParts(self.parts)
+                self.parts=nil
+            end
             self.screen:Play()
             self.confirm=1.12
             self.report(string.format("VH/ARCHIVE start=0 range=%.3f",d))
         end
     end
-    if not self.parked then self.screen:Update() end
+    local displayPhase,take
+    if self.prerollStart then
+        local elapsed=(Time:GetSystemTime()-self.prerollStart)%4294967296
+        displayPhase=(elapsed%6000)*.001
+        if lock or not camera or elapsed>=24000 or
+            (self.display.node.worldPosition-camera.node.worldPosition).length<=self.display.drawDistance+32. then
+            finishPreroll(self,displayPhase)
+            displayPhase=nil
+        elseif self.parts then
+            -- Wait one media tick for all decoders to prime. Pull each stream
+            -- only once per tick; readbacks still drain on intervening frames.
+            local slot=math.floor(elapsed*splitRate*30/1000)
+            -- Allow all 60 pages plus decoder startup and GPU readback latency.
+            if not self.checkedFirst and slot>=68 and self.cacheLoop then
+                retryFirstSection(self)
+            end
+            take=slot>0 and slot~=self.batchSlot
+            self.batchSlot=slot
+            if take then
+                for _,part in ipairs(self.parts) do part.player:Update() end
+            end
+        end
+    end
+    if not self.parked and take~=false then self.screen:Update() end
     local live=self.decoder and not self.parked and self.screen:IsReady() and self.screen:GetVideoWidth()>0 and
-        self.screen:GetCurrentTime()>.015 and lock==nil
+        (self.prerollStart or self.screen:GetCurrentTime()>.015) and lock==nil
     if live and not self.native then
         self.display:SetMaterial(self.screen.material_)
         self.report("VH/ARCHIVE decoded="..self.screen:GetVideoWidth().."x"..self.screen:GetVideoHeight()..
@@ -135,7 +245,7 @@ function T:update(dt,lock,camera)
             self.cacheLoop=require("Game.Chronograph").new(self.screen.player_:GetTexture(),self.report)
         end
         if self.cacheLoop then
-            self.cacheLoop:advance(self.screen,dt)
+            self.cacheLoop:advance(self.screen,dt,displayPhase,self.parts,take)
             if self.cacheLoop.failure~="" then
                 self.report("VH/DIAL use stream "..self.cacheLoop.failure)
                 self.cacheLoop=nil
@@ -143,12 +253,15 @@ function T:update(dt,lock,camera)
                 self.phase=self.cacheLoop.phase
             end
         end
+        if self.prerollStart and (not self.cacheLoop or self.cacheLoop.complete) then
+            finishPreroll(self,displayPhase)
+        end
     end
     if self.confirm>0. then
         self.confirm=self.confirm-dt
         if self.confirm<=0. then self.report(self:check()) end
     end
-    local t=(self.cacheLoop and self.cacheLoop.complete and self.phase or
+    local t=(displayPhase or self.cacheLoop and self.cacheLoop.complete and self.phase or
         self.native and self.screen:GetCurrentTime() or self.time)%6.
     if not self.native and (lock or not self.parked or self.sheet<0) then self:atlas(t) end
     local sweep=math.sin(t*math.pi/3)
@@ -175,6 +288,8 @@ function T:check()
         #self.spots,self.spots[1].lamp.brightness/self.spots[1].brightness,tostring(self.parked),self.cacheLoop and self.cacheLoop.ready or 0)
 end
 function T:close()
+    releaseParts(self.parts)
+    self.parts=nil
     self.screen:Destroy()
 end
 return T
