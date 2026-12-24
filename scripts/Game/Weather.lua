@@ -57,6 +57,7 @@ local seasons={dusk={17.12,0,0},storm={16.58,1,0},dive={15.2,.67,1},night={22.3,
 ---@field elapsed number
 ---@field clockRate number
 ---@field wind number
+---@field spectrumWind number|nil
 ---@field appliedHour number|nil
 ---@field appliedStorm number|nil
 ---@field appliedWet number|nil
@@ -133,7 +134,6 @@ function W.new(scene,camera,opts)
         self.pools[i]=V(impact.x,.68,impact.y)
         set(self.water,id,impact)
     end
-    renderer:SetWaterMediumHalfResolution(false)
     set(self.water,"caustics_enabled",0.0) -- use the receiver-space HDR light function instead
     set(self.water,"wind_direction",Vector2(.951,-.309))
     self:choose(opts.mode or "dusk",true)
@@ -317,13 +317,21 @@ function W:update(dt)
         self.appliedStorm=st
     end
     if math.abs(self.wind-speed)>.35 or (st==self.targetStorm and self.wind~=speed) then
+        self.wind=speed
+    end
+    -- Keep the sail and wake clock above unchanged. Only rebuild the native
+    -- spectrum on a larger step, and always land on the exact final wind.
+    local reached=st==self.targetStorm
+    local remaining=math.abs(self.targetStorm-st)*7.7
+    if not self.spectrumWind or (reached and self.spectrumWind~=speed)
+        or (math.abs(self.spectrumWind-speed)>1.05 and remaining>.35) then
         self.waves:SetWindSpeed(speed)
         -- The displacement bound is a guaranteed extent, not a sample of the
         -- current wave. Keep half a metre of headroom like the engine example.
         local domain=self.body:GetBounds()
         local peak=self.waves:GetHeight()+self.waves:GetDisplacementBound()+.5
         self.body:SetBounds(domain.min,V(domain.max.x,peak,domain.max.z))
-        self.wind=speed
+        self.spectrumWind=speed
     end
     local tide=self.ocean:GetTime()
     self.sunset:update(tide)

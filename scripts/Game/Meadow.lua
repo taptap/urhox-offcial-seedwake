@@ -28,7 +28,13 @@ end
 ---@field x number
 ---@field z number
 ---@field box BoundingBox
----@type table<number,SeedCell[]>
+---@class SeedPatch
+---@field cells SeedCell[]
+---@field minX number
+---@field maxX number
+---@field minZ number
+---@field maxZ number
+---@type table<number,SeedPatch>
 local coverage={}
 local plants={
     {"Rush",263,V(.223,.743),V(.0029,.0074),.362,1.33,0,0},
@@ -131,6 +137,16 @@ function M.init(scene)
         end
     end)
 end
+-- Reject distant patches using the same radius as the individual cell test.
+local cellRange=132
+local function indexPatch(cells)
+    local x0,x1,z0,z1=math.huge,-math.huge,math.huge,-math.huge
+    for _,cell in ipairs(cells) do
+        x0,x1=math.min(x0,cell.x),math.max(x1,cell.x)
+        z0,z1=math.min(z0,cell.z),math.max(z1,cell.z)
+    end
+    return {cells=cells,minX=x0-cellRange,maxX=x1+cellRange,minZ=z0-cellRange,maxZ=z1+cellRange}
+end
 ---@param scene Scene
 function M.readBounds(scene)
     local coast=scene:GetChild("Caldera")
@@ -142,8 +158,6 @@ function M.readBounds(scene)
             local list={}
             ---@type SeedCell[]
             local trail={}
-            coverage[layer(i,j,false)]=list
-            if i==3 then coverage[layer(i,j,true)]=trail end
             for row=0,15 do
                 local flags=tonumber(data:sub(row*4+1,row*4+4),16) or 0
                 for col=0,15 do
@@ -159,21 +173,29 @@ function M.readBounds(scene)
                     end
                 end
             end
+            coverage[layer(i,j,false)]=indexPatch(list)
+            if i==3 then coverage[layer(i,j,true)]=indexPatch(trail) end
         end
     end
 end
 
----@param cells SeedCell[]
+---@param patch SeedPatch
 ---@param x number
 ---@param z number
 ---@param view Frustum
-local function intersects(cells,x,z,view)
-    for _,cell in ipairs(cells) do
+local function intersects(patch,x,z,view)
+    if x<patch.minX or x>patch.maxX or z<patch.minZ or z>patch.maxZ then return false end
+    local cells=patch.cells
+    for i,cell in ipairs(cells) do
         local dx,dz=x-cell.x,z-cell.z
         local r=dx*dx+dz*dz
         -- The padded cell radius is <20 m. Always admit the full trample area
         -- and potential shadow casters (29 m), even behind the camera.
-        if r<76*76 or (r<132*132 and view:IsInside(cell.box)~=OUTSIDE) then return true end
+        if r<76*76 or (r<cellRange*cellRange and view:IsInside(cell.box)~=OUTSIDE) then
+            -- Test the last hit first next time, never reuse an old visibility result.
+            if i>1 then cells[1],cells[i]=cell,cells[1] end
+            return true
+        end
     end
     return false
 end
@@ -183,8 +205,8 @@ function M.cull(camera)
     local p=camera.node.worldPosition
     local mask=math.floor(camera.viewMask)
     local view=camera.frustum
-    for bit,cells in pairs(coverage) do
-        if intersects(cells,p.x,p.z,view) then mask=mask|bit else mask=mask&(~bit) end
+    for bit,patch in pairs(coverage) do
+        if intersects(patch,p.x,p.z,view) then mask=mask|bit else mask=mask&(~bit) end
     end
     if mask~=camera.viewMask then camera.viewMask=mask end
 end

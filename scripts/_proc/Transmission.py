@@ -4,6 +4,7 @@ All paths and line samples are periodic. Decode a portable 15 Hz fallback from t
 from functools import lru_cache
 from math import sin,cos,tau
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import sys
 import subprocess as sp
 from PIL import Image, ImageFont, ImageDraw, ImageFilter, ImageChops
@@ -137,6 +138,27 @@ def plate(k):
     bloom=im.resize((640,360)).filter(ImageFilter.GaussianBlur(3.01)).resize((W,H))
     return ImageChops.add(im,bloom,1.23)
 
+def prepare_segments(video):
+    """Split on existing keyframes. The first two seconds come from the full film."""
+    scratch=Path(__file__).resolve().parents[2]/".cache"
+    scratch.mkdir(exist_ok=True)
+    ff=["ffmpeg","-v","error","-nostdin"]
+
+    def frames(path):
+        result=sp.check_output(ff+["-i",str(path),"-map","0:v:0","-fps_mode","passthrough","-f","framemd5","-"])
+        return [line.split(b",")[-1].strip() for line in result.splitlines() if line and not line.startswith(b"#")]
+
+    with TemporaryDirectory(dir=scratch,prefix="seedbank-") as temp:
+        pattern=Path(temp)/"Seedbank-P%d.mp4"
+        sp.run(ff+["-n","-i",str(video),"-map","0:v:0","-c:v","copy","-f","segment",
+                   "-segment_frames","60,120","-reset_timestamps","1","-segment_start_number","1",str(pattern)],check=True)
+        parts=[Path(temp)/f"Seedbank-P{i}.mp4" for i in (1,2,3)]
+        source=frames(video)
+        if len(source)!=180 or any(frames(p)!=source[i*60:(i+1)*60] for i,p in enumerate(parts)):
+            raise RuntimeError("Video segments must reproduce all 180 original frames in order")
+        for part in parts[1:]:
+            part.replace(video.parent/part.name)
+
 def make():
     dest.mkdir(parents=True,exist_ok=True)
     ff=["ffmpeg","-v","error","-y"]
@@ -153,6 +175,7 @@ def make():
     finally:
         proc.stdin.close()
         if proc.wait(): raise RuntimeError("Seedbank film encode failed")
+    prepare_segments(video)
     sp.run([*ff,"-i",str(video),"-vf","fps=15,scale=640:360:flags=lanczos,tile=5x6",
             "-frames:v","3","-start_number","1",str(dest/"Seedbank%d.png")],check=True)
     for i in range(1,4):
