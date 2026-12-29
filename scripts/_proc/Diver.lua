@@ -1,4 +1,4 @@
--- Choose Petal, Yulan or Neris at bake time, then run tools/neris.py outfit.
+-- The public project ships the baked Petal outfit only. Yulan and Neris need private skin caches.
 local outfit="Petal"
 local shared=outfit=="Petal"
 local axes=require "Game.PetalRig"

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 import zlib
 
-from horizon import BUILDER, ROOT, SOURCE, source_file, tool_file, verify
+from horizon import BUILDER, PROJECT, ROOT, SOURCE, source_file, tool_file, verify
 
 WASM = SOURCE / "build_agent_wasm/bin"
 
@@ -106,7 +106,7 @@ def release(work):
     version = latest['version']
     folder = dist / version
     client = json.loads((folder / f"manifest-{latest['client']}.json").read_bytes())
-    if (client['project_id'] != 'verdant-horizon' or client['target'] != 'client'
+    if (client['project_id'] != PROJECT or client['target'] != 'client'
             or client['entry'] not in {f['fs_path'] for f in client['files']}):
         raise ValueError('Invalid Web client manifest or missing entry point')
     stage_runtime(folder / 'web-runtime')
@@ -147,7 +147,7 @@ def export(work, directory):
             if name.endswith('.lua') and not data.startswith(b'TNND'):
                 raise ValueError(f'Unexpected Lua payload: {name}')
 
-    output = ROOT / '.amp/in/artifacts' / f"verdant-horizon-web-{version}-{latest['client']}"
+    output = ROOT / '.amp/in/artifacts' / f"{PROJECT}-web-{version}-{latest['client']}"
     output.parent.mkdir(parents=True, exist_ok=True)
     if directory:
         # Keep this tree separate: the editor clears its version folder on every rebuild.

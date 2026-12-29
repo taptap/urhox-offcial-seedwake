@@ -14,21 +14,23 @@
 
 沿途景色　[双帆开闸](docs/captures/M6/VoyageGate.png) · [西站借泡](docs/captures/M6/VoyageWest.png) · [东站借光](docs/captures/M6/VoyageEast.png) · [侧廊借力](docs/captures/M7/TideRelay.jpg) · [暗河出口](docs/captures/M6/VoyageRise.png) · [东舷踏灯](docs/captures/M7/TideStep.jpg) · [闪灯回应](docs/captures/M6/VoyageReply.png)
 
-**Windows 源码版**　准备支持 Vulkan 的显卡与 Python 3.12。默认使用独立 engine 仓每日编译的 Windows Release `D:\Engines\urhox-engine\build_agent\bin\UrhoXRuntime.exe`。仓库已有完整脚本、场景和烘焙资源。引擎根目录由 `URHOX_ENGINE` 覆盖，构建脚本和文档可单独用 `URHOX_TOOLS` 指定，详见[本地开发指引](LOCAL-DEV.md)。
+## 运行
 
-双击 [Play.cmd](Play.cmd) 或 [启动源码版.cmd](启动源码版.cmd) 启动游戏。首次编译着色器需要一点时间。出现「开始游戏」后点击或按 Enter，红帆开场后进入「白穗测风」。在标题页用 ↑ ↓ 或 W、S 选择，Enter 或空格确认。可先看「操作指南」，按 Esc 返回。旧快捷方式 `Play-beta79.cmd` 和参数 `--beta79` 会提示已切换，始终运行同一源码版。普通启动和截图无需主仓工具。
+**需要**　Windows 10/11、支持 Vulkan 的显卡、Python 3.12，以及一份 UrhoX 引擎源码版 Windows Release（`build_agent/bin/UrhoXRuntime.exe`）。仓库已包含完整脚本、场景和烘焙资源，普通游玩不需要重新制作任何内容。
 
-M6 的[海岸植被与披风](docs/captures/M6/M6Bound_Levee.png)和[逆光发丝](docs/captures/M6/M6Bound_Sunward.png)已并入根目录工程。日常修改使用 `scripts/`、`assets/` 和 `tools/`；[迭代记录](docs/captures/M6/GroveAB.json)、历史视频和已构建的 Web 包不参与本地场景加载。
+**指定引擎**　启动器按以下顺序查找引擎根目录：环境变量 `URHOX_ENGINE`；项目根目录下的 `urhox.local.json`（不纳入版本管理）；与本项目同级的 `urhox-engine/` 目录。构建器和文档的位置用 `URHOX_TOOLS` 或同一文件的 `tools` 字段指定，普通游玩和截图不需要。
 
-运行 `.\Play.cmd --doctor` 核对工具和资源路径，`.\Play.cmd --build` 构建本地预览索引并检查场景，`.\Play.cmd --check-assets` 只读检查游戏资产。修改运行时纹理配方后重启游戏即可。地表和断桥的离线贴图按[程序化制作入口](#程序化制作入口)分别重烘。
+```json
+{ "engine": "C:/UrhoX/urhox-engine", "tools": "C:/UrhoX/UrhoXEditor" }
+```
 
-**在 Windows 上用浏览器试玩**：如果拿到的是 Web 候选 ZIP，请完整解压到空目录，双击其中的 `PlayWeb.cmd`。需要 Python 3、网络和支持 WebGPU 的桌面 Chrome 或 Edge，不需要编辑器。保持命令窗口打开，等场景预热约一分钟。看到望船岬后点击画面，按 W 前进，跟随当前版本的画面提示。退出时关闭命令窗口。
+双击 [Play.cmd](Play.cmd) 启动游戏。首次编译着色器需要一点时间。出现「开始游戏」后点击或按 Enter，红帆开场后进入「白穗测风」。在标题页用 ↑ ↓ 或 W、S 选择，Enter 或空格确认。可先看「操作指南」，按 Esc 返回。
 
-工程目录的 [PlayWeb.cmd](PlayWeb.cmd) 用源码构建器准备预览，要求同仓 `build_agent_wasm/bin` 已生成配套 Web Runtime，缺失时停止。本次 Windows 环境缺此构建。浏览器目标仍需联网获取官方播放器、清单模板及平台依赖。下列 Web 操作均需先满足这些条件。
+运行 `.\Play.cmd --doctor` 核对引擎和资源路径，`.\Play.cmd --build` 构建本地预览索引并检查场景，`.\Play.cmd --check-assets` 只读检查游戏资产。修改运行时纹理配方后重启游戏即可。地表和断桥的离线贴图按[程序化制作入口](#程序化制作入口)分别重烘。更多参数见[本地开发指引](LOCAL-DEV.md)。
 
-**在自己的 Tailscale 网络里试玩**：主机连上已启用 HTTPS 的 Tailscale 后，在工程根目录运行 `python -B -u -X utf8 tools\web_preview.py --tailnet`。等终端显示 `Available within your tailnet`，复制 `Private playtest` 后的完整网址，在有权访问主机 8443 端口的设备上打开。只提供客户端和网页运行时，不上传到发行平台。主机和命令需保持运行，按 Ctrl+C 停止。修改资产后重启命令会重新构建；保留本机 `.amp/in/vh-playtest.key` 即可沿用同一网址。请勿公开此文件或链接。
+**浏览器试玩**　[PlayWeb.cmd](PlayWeb.cmd) 用源码构建器准备本机 Web 预览，需要同一引擎仓已生成的 `build_agent_wasm/bin` Web Runtime、联网获取的官方播放器，以及支持 WebGPU 的桌面 Chrome 或 Edge。保持命令窗口打开，等场景预热约一分钟，看到望船岬后点击画面开始。
 
-**准备 Web 构建目录**：运行 `python -B -X utf8 tools\web_release.py --directory`。脚本检查资源完整性，输出包含 `.project/project.json` 和 `dist/` 的独立目录，供官方上传器读取。保留其中的 `web-runtime/`，编辑器重新构建会清空版本目录并换回未修复的引擎入口。省略 `--directory` 则生成本机试玩 ZIP。两种方式均不上传。
+**准备 Web 构建目录**　运行 `python -B -X utf8 tools\web_release.py --directory`。脚本检查资源完整性，输出包含 `.project/project.json` 和 `dist/` 的独立目录，供官方上传器读取。省略 `--directory` 则生成本机试玩 ZIP。两种方式均不上传。
 
 | 动作 | 键鼠 |
 |---|---|
@@ -158,8 +160,6 @@ Windows Vulkan 游玩时，水下介质使用半分辨率，云影贴图与滤�
 
 三版均为 60 fps。观看成片不需要安装引擎。新版导演版《三声回响》用 13 个机位重演引航主线：从泡泡鱼与灯鳐的水下近景切到白穗测风、双帆开闸，再随雾灯跃海，穿过双站取回灯芯。鱼群的三声回响在东舷踏灯与片尾百灯中重现。片名在升灯后出现，片中不插播白模或拆甲演示。导演版按镜头调度角色，不是连续操作录像。
 
-使用本地雾灯面部素材录制的版本仅供个人学习研究和本地审片。文件名中的 `Share` 仅指压缩规格，不代表已取得传播授权。
-
 - **重新录制**　双击启动后按 Tab，点「录制实机 PV」，或在根目录运行 `.\Play.cmd --record-pv`。录制会结束当前游玩，读取本地场景和资产。请保留启动器窗口，让录制、转码和检查一并完成。所有版本检查通过后才开始替换文件。缺少部分版本、缺少记录或旧成片的 SHA-256 已变时会暂停。
 - **所需空间**　C 盘预留 121 GB 可用空间。4,500 帧原生 3840×2160 无损帧占约 112 GB。录制成功会清理该次缓存。固定步长为 1/60 秒，实际耗时随机器而变。
 - **制作环境**　使用本地源码版 Runtime、Python 3.12、NumPy、SciPy、psutil 和 PATH 中的 FFmpeg 9.0、ffprobe。程序从 SoundSynth 导出分轨，每帧对应 800 个 48 kHz 采样点。竖屏版重新选取焦点，保留原始纵向视野，另编 15 秒配乐。
@@ -167,11 +167,9 @@ Windows Vulkan 游玩时，水下介质使用半分辨率，云影贴图与滤�
 
 ## 程序化制作入口
 
-游玩和重新录制时，小满默认穿戴雾灯 B-Petal 整装。[主场景](assets/Scenes/Main.xml)和[角色预制体](assets/Prefabs/Neris.prefab)直接加载 [Petal.mdl](assets/Models/Petal.mdl) 和近景发丝。当前 Petal 使用 134 根骨骼，动作和武器挂点须与新版 3C 骨架匹配。旧版 119 骨动作仅适用于原骨架。实机采用 [Petal 五层状态机](scripts/FSM/Neris.fsm)，由移动、交互、重心转移、近战上身与支撑腿共同驱动。动作与机械伞引用本地 Petal、Voyage 和 ParasolField 资源，正常开局不会预先解锁装备。头部和贴图使用 GymBundleBoysandGirls 的 `SK_GYMGIRLS_HEAD_02`，对外分发前须核对素材许可。
+游玩和重新录制时，小满穿戴雾灯 B-Petal 整装。[主场景](assets/Scenes/Main.xml)和[角色预制体](assets/Prefabs/Neris.prefab)直接加载 [Petal.mdl](assets/Models/Petal.mdl) 和近景发丝。Petal 使用 134 根骨骼，与 3C 共用骨架和 33 段动作配套。实机采用 [Petal 五层状态机](scripts/FSM/Neris.fsm)，由移动、交互、重心转移、近战上身与支撑腿共同驱动。动作与伞盾剑、松翎弓引用 Petal、Voyage、ParasolField 和 InkBowField 资源，正常开局不会预先解锁装备。角色模型与贴图以烘焙成品随仓库提供，角色的原始制作文件不随仓库分发。
 
-仅重做雾灯时，准备本地 `docs/design/Seedwake/Foglight-Tripo/B-Petal/` 下的 `Foglight-Petal.glb` 和 `Textures/`、`--tailor` 生成的 `.cache/verdant/atelier/Neris.glb`，并按 [yulan.py](tools/yulan.py) 文件头安装 meshoptimizer。运行 `python -B tools/petal.py` 生成蒙皮和贴图，再运行 `python -B tools/neris.py outfit`。后一步只换主角并同步预制体，不重建世界。要换回玉兰或原版，将 [Diver.lua](scripts/_proc/Diver.lua) 的 `outfit` 改为 `"Yulan"` 或 `"Neris"`，备好对应的 `.skin` 缓存后再运行后一步。
-
-下列操作会重建对应的项目文件，仅在修改制作源时执行。所有命令均从根目录运行，脚本位于 [scripts/_proc](scripts/_proc)。角色重绑需要 Pillow、Numba、Blender 5.2 和未随仓库分发的 `.cache/tripo/Neris_Tripo_H35.glb` 原件。首次 `--bake` 如果没有 `Neris.skin` 缓存，也会触发重绑并检查原件的 SHA-256。
+下列操作会重建对应的项目文件，仅在修改制作源时执行。所有命令均从根目录运行，脚本位于 [scripts/_proc](scripts/_proc)。场景烘焙脚本仍按早期角色骨架做校验，换用当前 Petal 角色重新烘焙前需要先更新 [Bake.lua](scripts/_proc/Bake.lua) 中的角色检查。
 
 | 制作内容 | 入口与次序 |
 |---|---|
@@ -180,36 +178,12 @@ Windows Vulkan 游玩时，水下介质使用半分辨率，云影贴图与滤�
 | 断桥与机械兽的金属、釉面 | 修改 [Tideforge.lua](scripts/_proc/Tideforge.lua) 后运行 `python -B tools/tideforge.py`，用源码版 TextureBaker Graph 和 Pillow 写入 [九张贴图](assets/Textures/Tideforge)，并用同仓构建器补齐元数据。机械兽按自身 UV 读取釉面和铜材，磨损会随关节运动。无需重烘场景，游戏直接读取成图 |
 | 榕树、棕榈和林下蕉叶 | `python -B tools/tideforge.py --bark` 用源码版生成树皮与地衣。`python -B scripts/_proc/Foliage.py` 用 NumPy、SciPy 和 Pillow 生成叶色、法线、透光和粗糙度贴图。两步可独立执行，重启游戏即可。只有修改 [树形](scripts/_proc/Woodland.lua) 时才需要按下方场景流程重建模型和林地边界 |
 | 星空、体积云、粒子、展厅影像 | 分别运行 `scripts/_proc/` 中的 `SkyNoise.py`、`Westerly.py`、`Squall.py`、`Transmission.py` |
-| 人物与动作 | `.\Play.cmd --tailor --bake` 从 H3.5 原件生成原版分区 PBR、119 根骨骼和 18 段动作，再按 `outfit` 重建场景。`Petal` 和 `Yulan` 复用各自烘焙好的模型，分别由 [petal.py](tools/petal.py) 和 [yulan.py](tools/yulan.py) 适配 |
 | 场景与通用模型 | `.\Play.cmd --bake` 运行 `Bake.lua`，写入 `assets/Scenes/Main.xml`、模型和关联元数据 |
 | 红帆、船队与雾钟 | 场景烘焙时由 [Packet.lua](scripts/_proc/Packet.lua) 生成船体、帆具、吊架、雾钟和光圈。帆布色纹和风摆见 [Suncloth.shader](assets/Shaders/BLGL/Suncloth.shader)。[Homeward.lua](scripts/Game/Homeward.lua) 在游戏中按船首尾的实时浪高、敲钟次数与灯塔进度驱动同一支船队 |
 | 景物反射 | 场景稳定后用 `.\Play.cmd --survey-probes` 采集三处 HDR 六面图并预滤波。结果写入 `assets/Reflections` |
 | UUID 校验与补齐 | `.\Play.cmd --meta` 只调用指定版本的 `project_builder.py --meta-only` |
 
-### 小满的原版蒙皮与共用步态
+## 素材来源
 
-早期的 18 段动作共用 119 根骨骼。行走和潜行的双步周期分别为 0.78 秒和 0.72 秒，移速仍为每秒 1.70 米和 1.72 米。蹲下时左手移向披风扣，骑乘、持弓和松弦各用独立的手指姿势。下方影像与检测数据记录的是早期原版蒙皮，不代表当前动作。
-
-[原版与优化版左右对比](docs/captures/M5/NerisCompare.mp4) · [四套步态对比图](docs/captures/M5/NerisCompare.jpg)
-
-左侧为重绑前的角色，右侧为优化版。两边用相同机位和速度跑同一段山路，保留各自的步频。前 10 秒依次是走路、小跑、冲刺和潜行，最后 4 秒以 0.25 倍速回放冲刺，可观察屈肘摆臂与脚掌着地。
-
-[四套步态实拍](docs/captures/M5/NerisTrail.mp4) · [18 段动作图](docs/captures/M5/NerisPoses.jpg) · [蒙皮和接触检测](docs/captures/M5/NerisMotion.json)
-
-Blender 在原网格上绑定骨骼，使用多姿势约束调整肩、肘、髋和衣物接缝的权重，再通过 `Neris.skin` 写入原生 MDL。[Motion.py](scripts/_proc/atelier/Motion.py) 读取 `tools/neris_expedition.npz` 中的 make-motion 拟合数据，按 82% 散步和 18% 快走混合行走与潜行的上身动作，脚掌着地和滚动单独求解。小跑混合这套数据与 CMU 动捕，冲刺沿用 CMU 动捕。
-
-游玩只读烘焙好的 `.ani`。要重新生成 `tools/neris_strides.npz` 中的 [CMU Graphics Lab 动捕](https://mocap.cs.cmu.edu/)（NSF #0196217）拟合数据，将 [16.asf](https://mocap.cs.cmu.edu/subjects/16/16.asf)、[16_15.amc](https://mocap.cs.cmu.edu/subjects/16/16_15.amc)、[16_35.amc](https://mocap.cs.cmu.edu/subjects/16/16_35.amc)、[09.asf](https://mocap.cs.cmu.edu/subjects/09/09.asf)、[09_01.amc](https://mocap.cs.cmu.edu/subjects/09/09_01.amc) 放进 `.cache/mocap/`，先运行 `python -B tools/neris_mocap.py .cache/mocap`，再按上表重建人物。[CMU 使用说明](https://mocap.cs.cmu.edu/faqs.php)允许复制、修改和再分发数据。
-
-用 `python -B tools/neris.py light --tag Gallery --width 3840` 逐机位拍摄。下列前四条命令分别记录当前角色的原地动作、转身、实际上下坐骑和山路匀速移动。最后一条检查器只适用于 H3.5 整套原装网格，须先换回 `Neris` 再录制四组动作。每次复测选用新标签，在最后一条中按相同顺序引用。
-
-```powershell
-python -B tools/neris.py cycle --tag Steps
-python -B tools/neris.py turn --tag Turns
-python -B tools/neris.py ride --tag Outrider
-python -B tools/neris.py trail --tag Footfalls
-python -B tools/neris_check.py Steps Turns Outrider Footfalls
-```
-
-检查器读取渲染后的骨骼矩阵、工程内两个 MDL、三张角色贴图及原始 GLB，报告位于 `.cache/verdant/Steps-motion.json`。`mid_stance` 用原地动作估算支撑中段的前后速度误差；`trail` 在场景内按目标速度直线移动根节点，测量同一阶段脚踝在世界水平面上的速度，并检查发辫、披风、衣摆和前臂的穿插。两项均不代表整步滑动距离或玩家急转表现。[角色动作图](docs/captures/M5_Hero/Rig_18.jpg)和[检测记录](docs/captures/M5_Hero/Motion_Tripo.json)已随角色更新，重绑前的表现见上方左右对比。
-
-本地制作档案另存于 `docs/FINAL_REPORT.md`、`docs/STATUS.json`、`docs/BLOCKERS.md` 和 `TASK_BRIEF.md`，不随公开仓库分发。
+- **主角头部**　头部和贴图使用 GymBundleBoysandGirls 的 `SK_GYMGIRLS_HEAD_02`，对外分发前须核对素材许可。使用这套面部素材录制的版本仅供个人学习研究和本地审片。文件名中的 `Share` 仅指压缩规格，不代表已取得传播授权。
+- **动作**　行走与潜行使用 make-motion 拟合数据，小跑混合这套数据与 CMU 动捕，冲刺沿用 CMU 动捕。CMU 数据来自 [CMU Graphics Lab 动捕](https://mocap.cs.cmu.edu/)（NSF #0196217），[使用说明](https://mocap.cs.cmu.edu/faqs.php)允许复制、修改和再分发。

@@ -15,7 +15,8 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYER = 'https://tapcode-sce.spark.xd.com/src/web/'
-GAME = '/verdant-horizon/'
+PROJECT = json.loads((ROOT/'.project/project.json').read_text('utf-8-sig'))['project_id']
+GAME = f'/{PROJECT}/'
 
 
 def preview_files(dist, mount=''):
@@ -63,7 +64,7 @@ def player():
 首次进入望船岬时，下载完成后还需约 1 分钟准备场景。<br>请保持此页面打开。</div>''')
     setup = '''<script>
 const single = new URLSearchParams(location.search).get('single_thread') === '1';
-const game = new URL('verdant-horizon/', location.href);
+const game = new URL('''+repr(PROJECT+'/')+''', location.href);
 history.replaceState(null, '', location.pathname + '?game_url=' + game.href + '&game_revision=latest&skip_login'
     + (single ? '&single_thread=1' : ''));
 </script>'''

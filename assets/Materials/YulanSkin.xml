@@ -1,6 +1,0 @@
-<material>
-    <surfaceshader name="Shaders/BLGL/Yulan.shader" />
-    <surfacetexture name="pigment" texture="Textures/Yulan/Skin.png" type="Texture2D" />
-    <surfacetexture name="detail_tex" texture="Textures/Yulan/SkinDetail.png" type="Texture2D" />
-    <parameter name="portrait" value="1.0" />
-</material>

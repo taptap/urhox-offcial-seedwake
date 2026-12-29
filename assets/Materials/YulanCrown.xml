@@ -1,6 +1,0 @@
-<material>
-    <surfaceshader name="Shaders/BLGL/Yulan.shader" />
-    <surfacetexture name="pigment" texture="Textures/Yulan/Crown.png" type="Texture2D" />
-    <surfacetexture name="detail_tex" texture="Textures/Yulan/CrownDetail.png" type="Texture2D" />
-    <parameter name="crown" value="1.0" />
-</material>

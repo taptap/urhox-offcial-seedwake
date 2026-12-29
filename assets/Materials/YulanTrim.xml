@@ -1,4 +1,0 @@
-<material>
-    <surfaceshader name="Shaders/BLGL/Yulan.shader" />
-    <parameter name="inlay" value="1.0" />
-</material>

@@ -10,15 +10,28 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+PROJECT = "keep-the-light"
 # A daily engine build is independent of the optional Python tools and manuals.
-SOURCE = Path(os.environ.get("URHOX_ENGINE", r"D:\Engines\urhox-engine")).expanduser().resolve()
+# Engine and tool roots come from the environment or an untracked urhox.local.json:
+# {"engine": "C:/UrhoX/urhox-engine", "tools": "C:/UrhoX/UrhoXEditor"}
+# Without either, both are looked up next to this project folder.
+_LOCAL = ROOT / "urhox.local.json"
+_PATHS = json.loads(_LOCAL.read_text("utf-8-sig")) if _LOCAL.is_file() else {}
+
+
+def _root(variable, key, fallback):
+    value = os.environ.get(variable) or _PATHS.get(key) or str(ROOT.parent / fallback)
+    return Path(value).expanduser().resolve()
+
+
+SOURCE = _root("URHOX_ENGINE", "engine", "urhox-engine")
 BIN = SOURCE / "build_agent/bin"
 RUNTIME = BIN / "UrhoXRuntime.exe"
 # An explicitly selected editor checkout may still have a nested engine.
 DATA_ROOT = SOURCE / "bin"
 if not DATA_ROOT.is_dir() and (SOURCE / "engine/bin").is_dir():
     DATA_ROOT = SOURCE / "engine/bin"
-TOOLS = Path(os.environ.get("URHOX_TOOLS", r"D:\Engines\UrhoXEditor")).expanduser().resolve()
+TOOLS = _root("URHOX_TOOLS", "tools", "UrhoXEditor")
 BUILDER = TOOLS / "tools/project-tools/project_builder.py"
 KIT = TOOLS / "ai-dev-kit"
 TERRAIN = BIN / "WorldTerrainCLI.exe"
@@ -29,13 +42,15 @@ os.environ.update(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
 
 def source_file(path):
     if not path.is_file() or not path.resolve().is_relative_to(SOURCE):
-        raise SystemExit(f"Missing or external engine file: {path}. Check URHOX_ENGINE.")
+        raise SystemExit(f"Missing or external engine file: {path}. "
+                         "Set URHOX_ENGINE or the \"engine\" key in urhox.local.json.")
     return path
 
 
 def tool_file(path):
     if not path.is_file() or not path.resolve().is_relative_to(TOOLS):
-        raise SystemExit(f"Missing or external development tool: {path}. Check URHOX_TOOLS.")
+        raise SystemExit(f"Missing or external development tool: {path}. "
+                         "Set URHOX_TOOLS or the \"tools\" key in urhox.local.json.")
     return path
 
 
@@ -49,7 +64,7 @@ def verify():
         if not expected.is_dir() or (BIN / name).resolve() != expected.resolve() or not expected.resolve().is_relative_to(SOURCE):
             raise SystemExit(f"Expected {BIN / name} to link to {expected}. Check URHOX_ENGINE.")
     source_file(DATA_ROOT / "Data/urhox-libs/Rendering/TextureBaker/Graph.lua")
-    assert json.loads((ROOT/'.project/project.json').read_text('utf-8-sig'))["project_id"] == "verdant-horizon"
+    assert json.loads((ROOT/'.project/project.json').read_text('utf-8-sig'))["project_id"] == PROJECT
     engine = json.loads((ROOT/'.project/engine.json').read_text('utf-8-sig'))
     temporal = engine["shadows"]["temporal"]
     assert engine["rendering"]["pipeline"] == "deferred" and engine["rendering"]["hdr_enabled"]
@@ -126,6 +141,9 @@ def build():
 def tailor():
     verify()
     studio = ROOT / 'scripts/_proc/atelier'
+    if not studio.is_dir():
+        raise SystemExit('--tailor needs the private character fitting tools. '
+                         'The repository ships the baked Petal outfit.')
     blender = Path(r'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe')
     version = subprocess.check_output([str(blender), '--version'], encoding='utf8')
     assert version.startswith('Blender 5.2.'), 'Pinned toolchain requires Blender 5.2'
@@ -271,13 +289,12 @@ def requested_record(tag,started):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--size',default='1920x1080')
-    ap.add_argument('--beta79', action='store_true', help=argparse.SUPPRESS)
     ap.add_argument('--kit', nargs='?', const='AGENTS.md', help='Read a file from the source AI Dev Kit')
     ap.add_argument('--doctor', action='store_true', help='Verify and print local source tools and resource paths')
     ap.add_argument('--check-assets', action='store_true', help='Validate scene and assets independently of archived movies')
     ap.add_argument('--check',action='store_true',help='Check the baked scene, local assets and recorded movies without launching the game')
     ap.add_argument('--bake',action='store_true')
-    ap.add_argument('--tailor',action='store_true',help="Fit the local H3.5 scan in Blender and regenerate maps, skin streams and UANI clips")
+    ap.add_argument('--tailor',action='store_true',help="Maintainers only: refit the source character with the private fitting tools")
     ap.add_argument('--meta',action='store_true')
     ap.add_argument('--build', action='store_true', help='Build a source preview index and check scene references')
     ap.add_argument('--record-pv',action='store_true',help='Shoot and verify the 4K, 1080p and portrait editions')
@@ -288,13 +305,11 @@ def main():
     ap.add_argument('--shot', help="name of PNG in docs/captures/Mn or .cache/verdant")
     ap.add_argument('--frame',type=int,default=150)
     ap.add_argument('--camera',type=int,choices=range(1,9))
-    ap.add_argument('--milestone',choices=['M'+str(i) for i in range(8)]+['M5_Hero'])
+    ap.add_argument('--milestone',help='Optional folder name under docs/captures')
     ap.add_argument('--mode',default='')
     ap.add_argument('--tag',default='')
     ap.add_argument('--limit',type=int,default=0)
     ops,other=ap.parse_known_args()
-    if ops.beta79:
-        print('The beta79 switch is retired. Using the source build only.', file=sys.stderr)
     if ops.kit is not None:
         path = (KIT / ops.kit).resolve()
         if not path.is_relative_to(KIT.resolve()) or path.suffix.lower() != ".md":
@@ -323,7 +338,7 @@ def main():
         assert re.fullmatch('[A-Za-z0-9_-]+',tag)
         survey_probes(tag,ops.raw_only)
         return
-    if ops.tailor or (ops.bake and not (CACHE/'atelier/Neris.skin').exists()):
+    if ops.tailor:
         tailor()
         if not ops.bake: return
     if ops.bake:
@@ -354,6 +369,8 @@ def main():
     entry='main.lua'
     if ops.shot:
         assert re.fullmatch('[A-Za-z0-9_-]+',ops.shot)
+        if ops.milestone and not re.fullmatch('[A-Za-z0-9_-]+',ops.milestone):
+            ap.error('--milestone must be a simple folder name')
         folder=ROOT/'docs/captures'/ops.milestone if ops.milestone else CACHE
         folder.mkdir(parents=True,exist_ok=True)
         shot=folder/(ops.shot+'.png')

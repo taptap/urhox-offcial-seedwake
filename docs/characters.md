@@ -1,22 +1,17 @@
-# 小满与机器兽｜角色迭代和材质
+# 小满与机器兽｜角色与材质
 
 **主线定稿为雾灯 B-Petal 整装。** 小满使用项目内修订后的脸部、上提的右垂编辫、黛青色发带、黑白金衣装、左肩白披风和双灯。辨认版本先看 [Main.xml](../assets/Scenes/Main.xml) 中 `Trailblazer / Neris` 的模型和材质。节点、动作状态机和[预制体](../assets/Prefabs/Neris.prefab)沿用 Neris 这个名字。
 
-**水墨武器与 3C 骨架**　主程序使用松燕伞盾剑和松翎弓。小满的 134 根骨骼和五层状态机配套 33 段重定向动画。[武器与动作](#水墨武器与动作)一节说明实际绑定。黛青版主程序实拍、跑停慢放与复核记录保存在 `docs/captures/M22/`。初次换骨与武器接入记录在 `docs/captures/M21/`。
-
-初版外观参考　[红发带整装](captures/Characters/Xiaoman.jpg) · [原头近景](captures/Characters/XiaomanHead.jpg)
+**水墨武器与 3C 骨架**　主程序使用松燕伞盾剑和松翎弓。小满的 134 根骨骼和五层状态机配套 33 段重定向动画。[武器与动作](#水墨武器与动作)一节说明实际绑定。
 
 [四只机器兽实拍](captures/Characters/Machines.jpg) · [主游戏入口](../scripts/main.lua) · [回到游玩说明](../README.md)
 
-## 角色怎么迭代到这一版
+## 当前整装
 
-| 阶段 | 外观、材质与用途 |
+| 部分 | 说明 |
 |---|---|
-| Neris H3.5 | 原始六槽 PBR 和 119 骨骨架。保留动作、握持和旧版检测基准。旧文档里的涅里斯对应现在的小满。 |
-| Yulan 玉兰 | V6 的头脸、雀斑、琥珀眼，配 V7 衣装、发辫和玉兰簪。旧的 `YulanSkin` 和 `YulanIris` 不控制当前小满。 |
-| 雾灯 B 系列 | Portrait 调整五官，Outfit 确定披风、长辫和双灯，Voyage 增加衣装使用痕迹，Visage 保留原头修订。高模与 T 姿只供制作。 |
-| **B-Petal 当前整装** | 黛青发带、辫根上提 31 毫米，保留编辫、刘海和近景碎发。主模型 `Petal.mdl`（`956285318589`），头发 `PetalVeil.mdl`（`c37af92992e4`）。 66 根 3C 共用骨与 68 根扩展骨合计 134 根，3 组二次物理驱动 58 根骨骼。 |
-| **当前皮肤与头发** | 皮肤从统一调色改为分区处理眼睑、鼻翼、唇、面颊和耳缘。控制背光下脸颈的紫色偏色，保留眼线和嘴唇边缘。发束和发片按梳理方向反光，远处展宽高光，降低闪烁。 |
+| **B-Petal 整装** | 黛青发带、上提的编辫、刘海和近景碎发。主模型 `Petal.mdl`，头发 `PetalVeil.mdl`。66 根 3C 共用骨与 68 根扩展骨合计 134 根，3 组二次物理驱动 58 根骨骼。 |
+| **皮肤与头发** | 皮肤分区处理眼睑、鼻翼、唇、面颊和耳缘，控制背光下脸颈的偏色，保留眼线和嘴唇边缘。发束和发片按梳理方向反光，远处展宽高光，降低闪烁。 |
 
 ### 起跑、停步和披风
 
@@ -26,7 +21,7 @@
 
 ### 改哪个材质
 
-下表按主模型槽序列出。材质在 [Materials](../assets/Materials/)，贴图在 [Textures/Petal](../assets/Textures/Petal/)。版本列沿用黛青版交付清单的材质综合摘要前 12 位。
+下表按主模型槽序列出。材质在 [Materials](../assets/Materials/)，贴图在 [Textures/Petal](../assets/Textures/Petal/)。版本列为材质综合摘要的前 12 位。
 
 | 槽 | 材质 | 改动位置与实机贴图 | 材质版本 |
 |---|---|---|---|
@@ -48,7 +43,7 @@
 - **松燕伞盾剑**　灯室交接和主角使用同一套[伞盾剑预制体](../assets/Prefabs/ParasolField.prefab)。收拢时直接贴背，剑身插入中轴。展开后左手握盾柄，右手抽剑。38 根骨骼包括中轴、滑套和 12 组伞骨、撑杆、扣件。[ParasolCarry](../scripts/Game/ParasolCarry.lua) 处理背负与交接，[ParasolMotion](../scripts/Game/ParasolMotion.lua) 负责格挡、挥剑和反击。
 - **松翎弓**　[引缆弓预制体](../assets/Prefabs/InkBowField.prefab)用于巡灯架和角色手持。[InkBow](../scripts/Game/InkBow.lua) 驱动 7 骨弓身、两侧连杆、弦、箭筒和吊饰。筒内、搭弦和离弦三处共用 `InkArrow.mdl`。引缆弓仍可在非任务区域自由射击。
 - **角色绑定**　[五层状态机](../scripts/FSM/Neris.fsm)负责移动、交互、重心、上身攻防和支撑腿。33 段动画与 [3C 骨架](../assets/official-3c-shooter/Skeletons/VoxelMale_Skeleton.skeleton) 配套。[PetalRig](../scripts/Game/PetalRig.lua) 在握点和脚底解算时转换骨骼坐标。换装时应一起核对角色模型、动作、轴向表和场景中的物理约束。
-- **武器笔触**　[松翎弓](captures/M23/Arrow.webp)的墨线沿两段弓弦收向指尖，箭尾拖出飞白，打中实物才散墨。灯心保留青色确认，满弓点灯多一圈回墨。[松燕伞盾剑](captures/M23/Blade.webp)按剑尖的实际轨迹落笔，格挡和伞冲沿伞缘出墨，回光从伞柄连到镜灯。弦、箭迹和回光共用 [Brushstroke](../assets/Shaders/BLGL/Brushstroke.shader)，剑弧和伞缘用 [ParasolWake](../assets/Shaders/BLGL/ParasolWake.shader)。[水下与实战复核](captures/M23/Check.md)
+- **武器笔触**　[松翎弓](captures/M23/Arrow.webp)的墨线沿两段弓弦收向指尖，箭尾拖出飞白，打中实物才散墨。灯心保留青色确认，满弓点灯多一圈回墨。[松燕伞盾剑](captures/M23/Blade.webp)按剑尖的实际轨迹落笔，格挡和伞冲沿伞缘出墨，回光从伞柄连到镜灯。弦、箭迹和回光共用 [Brushstroke](../assets/Shaders/BLGL/Brushstroke.shader)，剑弧和伞缘用 [ParasolWake](../assets/Shaders/BLGL/ParasolWake.shader)。
 
 ## 四只机器兽与泡泡鱼
 
@@ -88,16 +83,8 @@
 
 上表记录烘焙材质。运行时由 [FrameFinish.lua](../scripts/Game/FrameFinish.lua) 把边缘磨损、接缝遮蔽和部件编号绑定到实景模型。机甲、帆船和泵站共 29 个模型使用同一幅 2048 × 1024 图集，按模型顶点顺序读取，不改原有 UV 或骨骼。改动参与烘焙的网格后，运行 `python -B tools/frame_finish.py` 同步更新图集与索引。只调灯光、动作和参数无需重新烘焙。
 
-## 换版与核对
+## 修改与核对
 
-1. 展开主场景和预制体中 `Trailblazer / Neris` 的角色子树，核对模型、身体 8 槽、头部挂件 2 槽和物理绑定。对照本机 `docs/petal-3c.json` 的模型、骨架和动作输出摘要，检查状态机及混合空间的引用。旧版 `roster` 命令在当前工具中不可用。
-2. 下列离线重建步骤用于旧版制作资料。重建后必须重新匹配 3C 骨架和动画，避免把旧的 119 骨模型与当前动作混用。
-3. 日常改材质后重启 [Play.cmd](../Play.cmd)。仅重建雾灯时，准备本地 `docs/design/Seedwake/Foglight-Tripo/B-Petal/` 下的 `Foglight-Petal.glb`、`Textures/` 和 `.cache/verdant/atelier/Neris.glb`，按 [yulan.py](../tools/yulan.py) 配好 meshoptimizer，运行 `python -B tools/petal.py`。高模与制作缓存不随仓库分发。
-4. 需要重新换装时，在 [Diver.lua](../scripts/_proc/Diver.lua) 选择 `Petal`、`Yulan` 或 `Neris`，备好相应的 `.skin` 缓存和项目构建工具。前两版还需要同名 Veil 缓存。运行 `python -B tools/neris.py outfit` 同步主场景角色子树与预制体。只改预制体不会更新主游戏。
-5. 用 `.\Play.cmd --check-assets` 检查资源，`python -B tools/check_sampling.py` 核对实际贴图加载。复拍可用 `python -B tools/neris.py light --tag Review01 --only Front_Quarter_Sunward_Visage` 和 `python -B tools/neris.py ride --tag Ride01`。每次另取新标签，输出在 `.cache/verdant/`。
-
-## B-Petal 初次接入时的实测
-
-- Windows Release 以 Vulkan 运行，Runtime SHA-256 前缀为 `2af13f5a4c53`。原整装模型与材质加载通过，主场景和预制体 8 个身体材质槽一致。
-- `python -B tools/neris.py roster` 通过，主场景与预制体一致；`python -B tools/check_sampling.py` 检查 245 个绑定通过。
-- 主游戏 `--shot RestoreShot01 --frame 120 --size 1280x720` 与五灯棚拍 `Front_Quarter_Sunward_Visage` 四机位通过，无脚本错误，四张棚拍 `ik_mm=0.00024`。
+1. 展开主场景和预制体中 `Trailblazer / Neris` 的角色子树，核对模型、身体 8 槽、头部挂件 2 槽和物理绑定。节点、状态机和预制体沿用 Neris 这个内部名字。
+2. 日常改材质或着色器后重启 [Play.cmd](../Play.cmd) 即可。角色模型和贴图以成品随仓库提供，原始制作文件不随仓库分发。
+3. 用 `.\Play.cmd --check-assets` 检查资源，`python -B tools/check_sampling.py` 核对实际贴图加载。

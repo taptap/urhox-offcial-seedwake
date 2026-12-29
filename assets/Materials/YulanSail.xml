@@ -1,6 +1,0 @@
-<material>
-    <surfaceshader name="Shaders/BLGL/Yulan.shader" />
-    <surfacetexture name="pigment" texture="Textures/Yulan/Sail.png" type="Texture2D" />
-    <surfacetexture name="detail_tex" texture="Textures/Yulan/SailDetail.png" type="Texture2D" />
-    <parameter name="twill" value="1.0" />
-</material>

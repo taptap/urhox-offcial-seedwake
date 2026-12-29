@@ -21,7 +21,7 @@ import uuid
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
-from horizon import CACHE, ROOT, BIN, run, verify, check_capture_log
+from horizon import CACHE, PROJECT, ROOT, BIN, run, verify, check_capture_log
 from filmcheck import digest, probe, monitor, bmp_luma, verify as validate_movie
 from score import render as mix, read_strokes, VERTICAL, BLOOMS, RIBS, PADS, VENTS, REPLIES
 
@@ -87,7 +87,7 @@ def current():
     if not all(p.is_file() for p in files):
         raise RuntimeError('Delivery set is incomplete. Existing work has not been overwritten.')
     known=json.loads(string(files[-1]))
-    assert known['project']=='verdant-horizon'
+    assert known['project']==PROJECT
     hashes={p.name:digest(p) for p in files}
     for movie in known['files']:
         if hashes.get(movie['name'])!=movie['sha256']:
@@ -115,7 +115,7 @@ def preflight(fresh=True):
 def owned(path):
     assert path.resolve()==path and path.parent==TMP and re.fullmatch('VH_[a-f0-9]{12}',path.name)
     state=json.loads(string(path/'slate.json'))
-    assert state['key']==path.name and state['project']=='verdant-horizon'
+    assert state['key']==path.name and state['project']==PROJECT
     return state
 
 
@@ -200,7 +200,7 @@ def shoot():
     tool=preflight()
     take=TMP/('VH_'+uuid.uuid4().hex[:12])
     take.mkdir()
-    slate=dict(key=take.name,project='verdant-horizon',started=dt.datetime.now().astimezone().isoformat(),
+    slate=dict(key=take.name,project=PROJECT,started=dt.datetime.now().astimezone().isoformat(),
                baseline=baseline,ffmpeg=tool,source=source_key(),record_workflow=workflow())
     dump(take/'slate.json',slate)
     announce(f'Take {take.name} | synthesizing at 48 kHz')

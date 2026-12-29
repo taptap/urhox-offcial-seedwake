@@ -1,6 +1,0 @@
-<material>
-    <surfaceshader name="Shaders/BLGL/Yulan.shader" />
-    <surfacetexture name="pigment" texture="Textures/Yulan/Silk.png" type="Texture2D" />
-    <surfacetexture name="detail_tex" texture="Textures/Yulan/SilkDetail.png" type="Texture2D" />
-    <parameter name="plait" value="1.0" />
-</material>

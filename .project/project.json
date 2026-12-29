@@ -1,6 +1,6 @@
 {
   "$schema": "../schemas/project.schema.json",
-  "project_id": "verdant-horizon",
+  "project_id": "keep-the-light",
   "name": "守灯",
   "author": {
     "id": "fangyu"

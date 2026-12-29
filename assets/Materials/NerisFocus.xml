@@ -1,9 +1,0 @@
-<material>
-    <surfaceshader name="Shaders/BLGL/Neris.shader" />
-    <surfacetexture name="pigment" texture="Textures/Neris/BaseColor.png" type="Texture2D" />
-    <surfacetexture name="relief" texture="Textures/Neris/Normal.png" type="Texture2D" />
-    <surfacetexture name="finish_map" texture="Textures/Neris/ORM.png" type="Texture2D" />
-    <parameter name="fibre_response" value="0.417" />
-    <parameter name="bump_response" value="0.75" />
-    <parameter name="focus_power" value="1.34" />
-</material>
