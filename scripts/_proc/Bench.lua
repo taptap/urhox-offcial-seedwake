@@ -82,8 +82,8 @@ function Start()
     if opt.trace then SubscribeToEvent("LogMessage","CaptureRuntimeLog") end
     Settings.load(false,opt.lang,opt.quality)
     local view=tonumber(opt.camera) or 1
-    stage=Stage.open(report,{view=view,place=place,weather=opt,atlas=opt.atlas,
-        looped=opt.loopcache~="0" and opt.quality~="low",split=not opt.camera,authored=opt.director or opt.survey or opt.study,
+    stage=Stage.open(report,{view=view,place=place,weather=opt,atlas=opt.atlas or opt.quality=="low",
+        looped=opt.loopcache~="0",split=not opt.camera,authored=opt.director or opt.survey or opt.study,
         unlit=opt.survey or opt.probes=="0"})
     local scene,weather,hero,herd,network=stage.scene,stage.weather,stage.hero,stage.herd,stage.network
     if opt.threat then

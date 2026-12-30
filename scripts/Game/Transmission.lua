@@ -1,5 +1,6 @@
--- The silent six-second film is carried by a VideoScreen3D. The backup is decoded
--- from that very MP4, so offline renders have a frame-addressable copy of the signal.
+-- The silent six-second film is carried by a VideoScreen3D. A smaller copy of the very
+-- same MP4 lies next to it as plain pictures. The low quality level and offline renders
+-- show that one, which needs no decoder and a seventh of the memory.
 local Screen=require "urhox-libs/Video/VideoScreen3D"
 local V,Q=Vector3,Quaternion
 local min=math.min
@@ -108,6 +109,10 @@ function T.new(scene,report,opt)
     if video and self.looped and opt.split~=false and GetPlatform()=="Windows" and graphics.apiName=="Vulkan"
         and screen.player_.SetPlaybackRate then
         self.parts=prepareParts()
+    end
+    if not video then
+        -- Three large pictures. Read them now, not when the film gets there.
+        for page=1,3 do self.reel[page]=assert(cache:GetResource("Texture2D","Transmission/Seedbank"..page..".png")) end
     end
     self:update(0.)
     return self

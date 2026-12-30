@@ -169,6 +169,40 @@ function L:clasp(name)
     return n
 end
 
+-- What Mum's parasol used to sit in: two open rings and a cup on a spine, the strap
+-- undone. Y runs along the parasol. The rings open away from the spine, towards -Z.
+local function cradle()
+    local b=Prop.new()
+    add(b,"Alloy",ChamferBoxGeometry(.052,.62,.034,.012),V(0,.02,.121))
+    add(b,"Copper",ChamferBoxGeometry(.018,.54,.014,.004),V(0,.02,.141))
+    for _,y in ipairs({-.12,.27}) do
+        b:Push(V(0,y,0),Q(90,V.RIGHT))
+        hoop(b,"Copper",.104,.0155,0.,262,-41)
+        hoop(b,"Alloy",.107,.008,.021,250,-35)
+        b:Pop()
+        add(b,"Chrome",CylinderGeometry(.013,.013,.044,10),V(0,y,.151),Q(90,V.RIGHT))
+    end
+    add(b,"Copper",CylinderGeometry(.093,.067,.10,24),V(0,-.31,0))
+    add(b,"Carbon",CylinderGeometry(.079,.079,.012,24),V(0,-.262,0))
+    b:Push(V(0,-.262,0),Q(90,V.RIGHT))
+    hoop(b,"Alloy",.093,.010,0.)
+    b:Pop()
+    add(b,"Saddlery",ChamferBoxGeometry(.034,.30,.008,.003),V(.104,.13,-.052),Q(-9,V.FORWARD)*Q(7,V.RIGHT))
+    add(b,"Saddlery",ChamferBoxGeometry(.034,.13,.008,.003),V(-.106,.215,-.050),Q(13,V.FORWARD)*Q(4,V.RIGHT))
+    add(b,"Chrome",ChamferBoxGeometry(.050,.034,.012,.004),V(-.121,.155,-.052),Q(13,V.FORWARD))
+    add(b,"Alloy",CylinderGeometry(.018,.024,.24,12),V(.115,-.03,.128),Q(90,V.FORWARD))
+    return b:Build()
+end
+
+function L:cradle(name)
+    for _,key in ipairs({"Copper","Saddlery"}) do
+        self.mats[key]=assert(cache:GetResource("Material","Materials/"..key..".xml"))
+    end
+    local n=self.scene:CreateChild(name,LOCAL)
+    attach(self,n,cradle(),nil,60)
+    return n
+end
+
 function L:flare(name,group)
     self.flarePrefab=self.flarePrefab or assert(cache:GetResource("XMLFile","Prefabs/Songlight.prefab"))
     local n=self.scene:InstantiateXML(self.flarePrefab:GetRoot(),V.ZERO,Q.IDENTITY,LOCAL)

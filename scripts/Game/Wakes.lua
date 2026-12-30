@@ -43,6 +43,10 @@ function W.new(g,works)
         self.fuses[i]=works:bead("Primer","Gold")
     end
     for i=1,3 do self.plumes[i]=works:bead("Lashing","Ivory") end
+    -- Xiaoman remarks on it when she reaches the saddle.
+    local cradle=works:cradle("ParasolCradle")
+    g.herd[1].bone.Saddle:AddChild(cradle)
+    cradle:SetTransform(V(-.46,.13,-.47),Q(-22,V.RIGHT)*Q(9,V.FORWARD))
     self:clear()
     return self
 end

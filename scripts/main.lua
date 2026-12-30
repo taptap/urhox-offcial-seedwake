@@ -18,8 +18,8 @@ function Start()
 end
 
 local function open()
-    -- The film in the hall takes 633 MB of video memory to loop without decoding.
-    stage=Stage.open(nil,{looped=Settings.value.quality~="low"})
+    -- The film in the hall takes 633 MB of video memory. The low level shows a small copy.
+    stage=Stage.open(nil,{atlas=Settings.value.quality=="low"})
     game=Session.new(stage)
     Curtain.close()
     SubscribeToEvent("PostUpdate","HandlePostUpdate")
