@@ -4,7 +4,8 @@ local R=require "Game.ParasolRig"
 local rig=require "Game.PetalRig"
 local combatPose=require "Game.CombatPose"
 local V,Q=Vector3,Quaternion
-local C={}
+-- Where the kit waits in the lamp room, from the core on its pedestal.
+local C={berth=V(1.92,-.47,.21)}
 C.__index=C
 
 function C.new(scene,hero)
@@ -79,7 +80,7 @@ function C:tick(dt,journey,draw,guard,attack,manual,quick)
     end
     if view~="owned" then
         if view=="case" then
-            w.node:SetWorldTransform(journey.seed.worldPosition+V(1.05,-.47,.21),Q(-84,0,0))
+            w.node:SetWorldTransform(journey.seed.worldPosition+C.berth,Q(-84,0,0))
             w:hang(self.hero.elapsed)
         end
         return

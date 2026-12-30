@@ -4,7 +4,7 @@ import time
 import re
 import xml.etree.ElementTree as ET
 
-import horizon
+import play
 
 
 # Keep the quality target independent of the hints in the shaders under test.
@@ -21,7 +21,7 @@ RUNTIME = {('Tide', 'sea_tile')}
 
 
 def bindings():
-    assets = horizon.ROOT / 'assets'
+    assets = play.ROOT / 'assets'
     missing = ANISOTROPIC.copy()
     for path in sorted((assets / 'Materials').glob('*.xml')):
         material = ET.parse(path)
@@ -51,9 +51,9 @@ def bindings():
 def check():
     slots = [slot for slot in bindings() if slot[:2] not in RUNTIME]
     tag = 'CheckSamplingSource_' + str(time.time_ns())
-    entry = horizon.CACHE / (tag + '.lua')
-    output = horizon.CACHE / (tag + '.txt.samplers')
-    horizon.CACHE.mkdir(exist_ok=True, parents=True)
+    entry = play.CACHE / (tag + '.lua')
+    output = play.CACHE / (tag + '.txt.samplers')
+    play.CACHE.mkdir(exist_ok=True, parents=True)
     calls = [f'    surface("{name}", "{key}")' for name, key, *_ in slots]
     calls.extend(['    read("Terrain.A", mat("Headland"):GetTexture(TU_SPECULAR))',
                   '    read("Terrain.M", mat("Headland"):GetTexture(TU_EMISSIVE))'])
@@ -83,12 +83,12 @@ function HandleUpdate(event, data)
     end
 ''' + '\n'.join(calls) + '\n    log:Close()\nend\n')
     try:
-        horizon.run(entry.relative_to(horizon.ROOT).as_posix(), tag,
+        play.run(entry.relative_to(play.ROOT).as_posix(), tag,
                     ['-vh-camera=3', '-vh-mode=dusk', '-vh-at=8', '-vh-atlas', '-vh-clean'],
                     960, 540, limit=95, fit_client=True)
     finally:
         entry.unlink()
-    horizon.check_capture_log(horizon.CACHE / (tag + '.log'), (horizon.CACHE / (tag + '.txt')).read_text('utf8'))
+    play.check_capture_log(play.CACHE / (tag + '.log'), (play.CACHE / (tag + '.txt')).read_text('utf8'))
     errors = set()
     for binding, row in zip(slots, output.read_text('utf8').splitlines(), strict=True):
         name, key, path, shader, color, mip, anisotropic = binding

@@ -36,30 +36,7 @@ family("Saltbloom",{"Marsh"},93,39,2,Vector4(1,1,.38,4),true,2.15)
 family("Skipper",{"Mariposa"},67,37,2,Vector4(1,1,.063,0),false,16)
 family("Tidegrass",{"Tidegrass"},55,19,3,Vector4(1,1,.24,5),true,2.64)
 
--- This is serialized during authoring. The vertex stream is rebuilt on the GPU at scene open.
----@param scene Scene
-function D.stand(scene)
-    local root=scene:CreateChild("Wilds")
-    for _,spec in ipairs(populations) do
-        local n=root:CreateChild(spec.name)
-        local mesh=n:CreateComponent("GpuInstancedMesh")
-        mesh.model=assert(cache:GetResource("Model","Models/"..spec.name..".mdl"))
-        for i,mat in ipairs(spec.slots) do
-            local m=assert(cache:GetResource("Material","Materials/"..mat..".xml"))
-            assert(mesh:SetMaterial(i-1,m))
-        end
-        mesh.instanceDrawDistance=spec.range
-        mesh.thinningDistance=spec.thin
-        mesh.thinningStride=spec.step
-        mesh.castShadows=spec.casts
-        require("_proc.Biomes")(scene,n,mesh,spec)
-        -- A coarser shadow proxy floats clear of bent culms and palm pinnae.
-        local foliage=spec.name=="Banyan" or spec.name=="Sago" or spec.name=="Ginger"
-            or spec.name=="Saltbloom" or spec.name=="Eveningstar" or spec.name=="Tidegrass"
-        local reef=spec.name=="Kelp" or spec.name=="Fans"
-        mesh.shadowMinLodLevel=foliage and 0 or (reef and 2 or 1)
-    end
-end
+D.populations=populations
 
 ---@type {compute:ComputeDispatch,stream:VertexBuffer,sites:Texture2D,mesh:GpuInstancedMesh}[]
 local layers={}
@@ -69,6 +46,7 @@ function D.load(scene)
     local detail={}
     D.total=0
     layers={}
+    D.beds=BoundingBox()
     for _,spec in ipairs(populations) do
         local n=root:GetChild(spec.name)
         local mesh=assert(n:GetComponent("GpuInstancedMesh"),spec.name)
@@ -100,12 +78,46 @@ function D.load(scene)
         local hi=n:GetVar("PopulationMax"):GetVector3()
         assert(hi.x>lo.x and hi.y>lo.y and hi.z>lo.z,"unbaked habitat bounds: "..spec.name)
         mesh.bounds=BoundingBox(lo,hi)
+        if spec.name=="Kelp" or spec.name=="Fans" or spec.name=="Fry" then D.beds:Merge(mesh.bounds) end
         layers[#layers+1]={compute=cs,stream=stream,sites=tex,mesh=mesh}
         assert(mesh.instanceCount==count)
         D.total=D.total+count
         detail[#detail+1]=spec.name.."="..count.."x"..math.floor(levels)
     end
     return "VH/NURSERY instances="..D.total.." "..table.concat(detail," ")
+end
+-- Every population runs its own culling passes for the view and each shadow map,
+-- whether or not one plant is left at the end. Deep water hides the whole shore, and
+-- far from the stations nobody looks down on the reef.
+local reef={Kelp=true,Fans=true,Fry=true}
+local shown={}
+---@param eye Vector3 the camera
+---@return boolean deep far below the surface
+function D.focus(eye)
+    local below=eye.y<(shown.below and -2.6 or -3.4)
+    local lo,hi=D.beds.min,D.beds.max
+    local near=eye.y<0. or eye.x>lo.x-60. and eye.x<hi.x+60. and eye.z>lo.z-60. and eye.z<hi.z+60.
+    if shown.below==below and shown.near==near then return below end
+    shown.below,shown.near=below,near
+    for i,layer in ipairs(layers) do
+        local name=populations[i].name
+        if reef[name] then layer.mesh.enabled=near
+        elseif name~="Drift" then layer.mesh.enabled=not below end
+    end
+    return below
+end
+-- One of the quality levels. The authored distances belong to the highest one.
+---@param shape number scale for the distances where a plant changes to a simpler shape
+---@param spread number scale for the distances where plants thin out and end
+---@param shadowMask integer lights that see the reef's shadows
+function D.detail(shape,spread,shadowMask)
+    for i,layer in ipairs(layers) do
+        local s,mesh=populations[i],layer.mesh
+        mesh.lodBias=shape
+        mesh.thinningDistance=s.thin*spread
+        mesh.instanceDrawDistance=s.range*(.4+.6*spread)
+        if reef[s.name] then mesh.shadowMask=shadowMask end
+    end
 end
 -- Keep the remote canopy, outcrops and palms in view during the aerial reveal.
 -- Projected size still selects the last, inexpensive level of each source mesh.

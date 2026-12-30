@@ -20,7 +20,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CACHE = ROOT/'.cache'/'verdant'
+CACHE = ROOT/'.cache'/'play'
 OUT = ROOT/'docs'/'captures'/'M5'
 WARM = 120
 DIST = ('wall_ms main_ms gpu_ms submit_ms upload_ms wait_ms acquire_ms present_ms '
@@ -157,7 +157,7 @@ def gpu_views(path,frames):
 def get_run(tag):
     with (CACHE/'runs.jsonl').open(encoding='utf-8') as file:
         run=next(r for r in reversed([json.loads(s) for s in file]) if r['tag']==tag)
-    ensure(Path(run['project']).resolve()==ROOT and run['entry']=='main.lua' and
+    ensure(Path(run['project']).resolve()==ROOT and run['entry']=='_proc/Bench.lua' and
            '-vh-meter' in run['args'],'Not a metered player launch')
     return run
 

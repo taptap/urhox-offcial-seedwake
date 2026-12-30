@@ -11,9 +11,9 @@ import sys
 import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
-from neris import SLOTS, horizon
+from neris import SLOTS, play
 
-sys.path.insert(0, str(horizon.ROOT/'scripts/_proc/atelier'))
+sys.path.insert(0, str(play.ROOT/'scripts/_proc/atelier'))
 from Scan import ease, unit, project
 from Transfer import GLB, armature, folder, vertex, write_skin
 

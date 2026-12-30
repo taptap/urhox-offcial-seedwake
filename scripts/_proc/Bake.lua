@@ -58,8 +58,7 @@ local function build()
     local woodland=require "_proc.Woodland"
     woodland()
     require("_proc.Margin")()
-    local orchard=require "Game.Orchard"
-    orchard.stand(scene)
+    require("_proc.Planting")(scene)
     require("_proc.Resonators")(scene)
     require("_proc.Aerie")(scene)
     require("_proc.Puffer")(scene)
@@ -103,7 +102,7 @@ local function build()
         assert(plant.model:GetNumGeometryLodLevels(0)==6,name)
         assert(plant:GetMaterial(0).name=="Materials/"..material..".xml",name)
     end
-    local file=File(K.root.."../.cache/verdant/bake.txt",FILE_WRITE)
+    local file=File(K.root.."../.cache/play/bake.txt",FILE_WRITE)
     file:WriteLine("VH/BAKED "..path.." waterTiles="..#shelf.." builtProps="..K.count.." verified=true cameras=8 "..traversable)
     file:Close()
 end
@@ -111,7 +110,7 @@ end
 function Start()
     local ok,err=xpcall(build,function(message) return debug and debug.traceback(message) or message end)
     if not ok then
-        local file=File(K.root.."../.cache/verdant/bake.txt",FILE_WRITE)
+        local file=File(K.root.."../.cache/play/bake.txt",FILE_WRITE)
         file:WriteLine("VH/BAKE ERROR "..tostring(err))
         file:Close()
         log:Write(LOG_ERROR,"VH/BAKE "..tostring(err))

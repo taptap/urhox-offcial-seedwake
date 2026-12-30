@@ -39,7 +39,7 @@ return function()
                 end
                 click("repair")
             end
-            if step==8 and at(.97) then g.test:proof(69) end
+            if step==8 and at(.97) then g.driver:proof(69) end
             if at(1.12) then c.inspect=true end
             return elapsed>1.49
         end
@@ -119,7 +119,7 @@ return function()
                 return true
             end
             if n==15 and j.timer>12. then
-                if not g.signals.ignited then g.test:shoot(g,c,dt,g.signals.byId.home,215) end
+                if not g.signals.ignited then g.driver:shoot(g,c,dt,g.signals.byId.home,215) end
                 return true
             end
             local moved=(cam.yaw-look+180)%360-180
@@ -133,8 +133,8 @@ return function()
             end
             if n==15 then return true end
             assert(g.network.count==100 and j.coreReady and j.key and g.herd[3].damage==0 and not g.herd[3].wreck)
-            assert(not g.test.gallop and not g.test.jumped and not g.test.strike)
-            if require("Game.Options").bare then
+            assert(not g.driver.gallop and not g.driver.jumped and not g.driver.strike)
+            if require("_proc.Flags").bare then
                 local k=g.keeps.count
                 assert(g.signals.required==8 and g.signals.optional==0)
                 assert(not next(p.bonuses) and g.flowers.count+g.focus.count==0)
@@ -157,24 +157,24 @@ return function()
                 assert(flashes==3 and g.network.corona.brightness<120)
                 local h=g.homeward
                 assert(h.count==1 and not h.boats[2].enabled and not h.boats[3].enabled)
-                if j.timer-j.reply>3.6 then g.test:proof(86) end
-                if j.timer-j.reply>8. then g.test:proof(88) end
+                if j.timer-j.reply>3.6 then g.driver:proof(86) end
+                if j.timer-j.reply>8. then g.driver:proof(88) end
                 if j.timer-j.reply<11. then return true end
                 assert(h.called and not h.filming and h.boats[1].position.x<20.)
-                g.test:proof(76)
+                g.driver:proof(76)
                 c.menu=true
                 return done(g,"three-flashes-not-restart")
             else
                 local now=g.network.corona.brightness>200
                 if now and not bright then flashes=flashes+1 end
                 bright=now
-                if g.network.corona.brightness>235 then g.test:proof(77) end
+                if g.network.corona.brightness>235 then g.driver:proof(77) end
             end
             return true
         elseif step==12 then
-            if at(.62) then g.test:proof(93) c.x=-1. end
-            if at(1.24) then g.test:proof(92) c.x=-1. end
-            if at(1.86) then g.test:proof(91) end
+            if at(.62) then g.driver:proof(93) c.x=-1. end
+            if at(1.24) then g.driver:proof(92) c.x=-1. end
+            if at(1.86) then g.driver:proof(91) end
             if at(2.) or at(2.42) then
                 assert(ui.menu and n==16 and j.reply)
                 click("newrun")

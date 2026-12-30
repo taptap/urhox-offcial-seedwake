@@ -2,6 +2,7 @@
 -- independent of the collision body so neither a saddle nor a tilted dive rotates a capsule.
 local V,Q=Vector3,Quaternion
 local min,max,abs,sin=math.min,math.max,math.abs,math.sin
+local Swell=require "Game.Swell"
 local landingTime=.245
 local function clamp(a,l,h) return max(l,min(h,a)) end
 local function damp(a,b,k,dt) return a+(b-a)*(1.-math.exp(-dt*k)) end
@@ -18,6 +19,7 @@ local function decay(a,dt) return max(0.,a-dt) end
 ---@field pose ExpeditionPose
 ---@field orbit SurveyCamera
 ---@field ocean WaterWorld
+---@field crest table the sea above her, see Swell
 ---@field coast WorldTerrain
 ---@field mount WildMachine
 ---@field prev Vector3
@@ -79,7 +81,7 @@ function P.new(scene,hero,orbit)
     local self=setmetatable({
         scene=scene,pose=hero,orbit=orbit,ocean=scene:GetWaterWorld(),coast=hero.terrain,
         physics=scene:GetComponent("PhysicsWorld"),checkpoint=p,prev=p,
-        platesPending=false,active=false,riding=false,submerged=false,locked=false,crouched=false,
+        crest={},platesPending=false,active=false,riding=false,submerged=false,locked=false,crouched=false,
         aiming=false,jumping=false,slid=false,didJump=false,falling=false,slideTap=0.,
         yaw=hero.actor.rotation.yawAngle,age=0.,speed=0.,slide=0.,heading=0.,stop=0.,air=0.,landing=0.,lock=0.,
         surface=0.,wet=0.,fall=0.,depth=0.,stagger=0.,knockdown=0.,resonating=0.,hold=0.,bonuses={},
@@ -229,16 +231,14 @@ function P:reset(p)
 end
 
 function P:wave(p)
-    local domain=self.ocean
-    local sample=domain:SampleSurface(V(p.x,0,p.z),domain:GetTime())
-    return sample:IsValid() and sample.position.y or 0.,sample
+    return (Swell.height(self.ocean,self.crest,p,self.ocean:GetTime()))
 end
 
 ---@param c ArkCommand
 function P:swim(dt,c)
     local p=self.hull.position
     self.aiming=c.aim or self.bowAim
-    local sea,wave=self:wave(p)
+    local sea=self:wave(p)
     self.surface=damp(self.surface,sea,8,dt)
     self.depth=self.surface-p.y
     self.waterTime=self.waterTime+dt
@@ -266,9 +266,8 @@ function P:swim(dt,c)
         local ridingSea=self.depth+(sea-self.surface)*.41
         up=min(up+4,max(-4.8,(ridingSea-trim)*6.28))
     end
-    -- Let the waves carry the shoulders when at the surface, retain inertia on a dive.
-    local drift=wave.hasVelocity and wave.velocity or V.ZERO
-    wish=wish+V(0,up,0)+drift*(clamp(1.-self.depth*.41,0.,1.)*.192)
+    -- The body keeps some of its inertia on a dive.
+    wish=wish+V(0,up,0)
     local body=self.hull
     local velocity=body.linearVelocity
     body.active=true
@@ -501,6 +500,7 @@ function P:update(dt,c)
     self.diveDelay=decay(self.diveDelay,dt)
     self.wade=decay(self.wade,dt)
     self.knock=self.knock*math.exp(-dt*6.)
+    Swell.step=self.submerged and self.depth>3. and .4 or .1
     if not self.locked then
         if self.submerged then self:swim(dt,c) else self:stride(dt,c) end
     end

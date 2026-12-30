@@ -1,11 +1,14 @@
 -- The silent six-second film is carried by a VideoScreen3D. The backup is decoded
 -- from that very MP4, so offline renders have a frame-addressable copy of the signal.
 local Screen=require "urhox-libs/Video/VideoScreen3D"
-local options=require "Game.Options"
-local useLoop=options.loopcache~="0"
 local V,Q=Vector3,Quaternion
+local min=math.min
 local film="Transmission/Seedbank.mp4"
-local splitRate=.32
+-- Behind the loading screen nobody sees a slow frame. Three sections at this pace
+-- take between three and four seconds.
+local splitRate=.6
+-- A place on the shore from which the film may start, out of sight of the hall.
+local shore={node={worldPosition=V(-26.,20.,-180.)}}
 
 -- Read three keyframe-aligned sections of the same silent film together.
 -- This groups the native texture uploads into fewer Vulkan frames.
@@ -68,10 +71,13 @@ end
 ---@field slices integer
 ---@field tick number
 ---@field report any
+---@field looped boolean
 local T={}
 T.__index=T
 ---@param scene Scene
-function T.new(scene,report,forceAtlas)
+---@param opt table atlas=true never opens the player, looped=false never keeps the loop in
+--- memory, split=false reads it with one player
+function T.new(scene,report,opt)
     local option={width=11.196,height=6.288,position=V(-26,-7.55,67.75),rotation=Q(180,V.UP),
         showFrame=false,videoWidth=1280,videoHeight=720,autoPlay=false,loop=true,muted=true,
         volume=0.,doubleSided=true}
@@ -91,16 +97,16 @@ function T.new(scene,report,forceAtlas)
     local key=scene:GetChild("Keystone",true)
     assert(#spots>0 and cache:Exists(film))
     local video=false
-    if not forceAtlas and screen.player_ then
+    if not opt.atlas and screen.player_ then
         video=screen:LoadVideo(film)==true
     end
     local self=setmetatable({screen=screen,display=display,feed=clocked,spots=spots,reel={},
         lens=key:GetComponent("StaticModel"):GetMaterial(0),
         key=key,berth=key.position,tried=false,decoder=video,native=false,parked=video,phase=0.,time=0.,confirm=0.,
-        sheet=-1.,slices=0,tick=-1.,report=report},T)
+        sheet=-1.,slices=0,tick=-1.,report=report,looped=opt.looped~=false},T)
     report("VH/ARCHIVE signal="..film.." video="..tostring(video).." fallback=90x640x360")
-    if video and useLoop and GetPlatform()=="Windows" and graphics.apiName=="Vulkan"
-        and screen.player_.SetPlaybackRate and not options.camera then
+    if video and self.looped and opt.split~=false and GetPlatform()=="Windows" and graphics.apiName=="Vulkan"
+        and screen.player_.SetPlaybackRate then
         self.parts=prepareParts()
     end
     self:update(0.)
@@ -182,10 +188,10 @@ function T:update(dt,lock,camera)
     -- Start far enough out to finish caching before the display is visible.
     if self.parked and camera and not lock then
         local d=(self.display.node.worldPosition-camera.node.worldPosition).length
-        if d<(useLoop and 313. or self.display.drawDistance+16.) then
+        if d<(self.looped and 313. or self.display.drawDistance+16.) then
             self.parked=false
             self.time=0.
-            if useLoop and d>self.display.drawDistance+32. and GetPlatform()=="Windows"
+            if self.looped and d>self.display.drawDistance+32. and GetPlatform()=="Windows"
                 and graphics.apiName=="Vulkan" and self.screen.player_.SetPlaybackRate then
                 self.screen.player_:SetPlaybackRate(self.parts and splitRate or .5)
                 self.prerollStart=Time:GetSystemTime()
@@ -240,7 +246,7 @@ function T:update(dt,lock,camera)
         self.native=false
     end
     if self.native and not self.parked then
-        if not self.tried and useLoop then
+        if not self.tried and self.looped then
             self.tried=true
             self.cacheLoop=require("Game.Chronograph").new(self.screen.player_:GetTexture(),self.report)
         end
@@ -279,6 +285,20 @@ function T:update(dt,lock,camera)
     self.key.position=self.berth+V(0,.143*math.sin(t*2*math.pi/3),0)
     local index=math.floor(t*(self.native and 30 or 15))
     if not self.parked and self.tick~=index then self.slices=self.slices+1 self.tick=index end
+end
+
+-- Read the loop into video memory before anybody can see the hall. Without this
+-- the uploads stall the first steps of the game.
+---@return number share that is ready. 1 as well when there is nothing to wait for
+function T:preload(dt)
+    if not self.decoder or not self.looped or not self.parts and self.parked then return 1. end
+    if self.tried and not self.cacheLoop then return 1. end
+    -- The decoders drop a page now and then. The last few would cost another lap each.
+    local loop=self.cacheLoop
+    if loop and loop.ready>=171 and (Time:GetSystemTime()-self.prerollStart)%4294967296>3600 then loop:settle() end
+    self:update(dt,nil,shore)
+    loop=self.cacheLoop
+    return loop and (loop.complete and 1. or min(.99,loop.ready/180.)) or 0.
 end
 
 function T:check()

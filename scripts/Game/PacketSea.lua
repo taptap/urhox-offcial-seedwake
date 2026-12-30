@@ -107,7 +107,8 @@ function P:reset()
 end
 
 -- Take the velocity of the actual waterline, including rotation about the centre.
--- A heaving boat at anchor cannot start a wake.
+-- A heaving boat at anchor cannot start a wake. a and b are the sea levels at
+-- the stern and the bow, or false away from the water.
 function P:contact(i,boat,axis,a,b,now,wind)
     local scale=boat.scale.x
     local f=axis:Normalized()
@@ -117,9 +118,9 @@ function P:contact(i,boat,axis,a,b,now,wind)
     local dt=old and now-old.time or 0.
     local relative,turn,gain=0.,0.,0.
     local nextDrop=now
-    local valid=a:IsValid() and b:IsValid()
-    local y1=valid and a.position.y or center.y
-    local y2=valid and b.position.y or center.y
+    local valid=a and b and true or false
+    local y1=valid and a or center.y
+    local y2=valid and b or center.y
     local gradient=(y2-y1)/axis.length
     local draft=clamp(1.42+gradient*.9,1.18,1.68)
     if old and old.valid and valid and dt>0. and dt<=.3 then
@@ -127,8 +128,7 @@ function P:contact(i,boat,axis,a,b,now,wind)
         local motion=V(delta.x,0.,delta.z)
         if motion.length<=dt*9.+.025 and f:DotProduct(old.f)>.92 then
             local speed=motion.length/dt
-            local current=b.hasVelocity and b.velocity or V.ZERO
-            relative=clamp(speed-current:DotProduct(f)*.33,0.,6.)
+            relative=clamp(speed,0.,6.)
             turn=clamp((motion+(f-old.f)*(7.6*scale)):DotProduct(right)/(dt*3.),-1.,1.)
             local pressure=clamp((speed-.106)/.93,0.,1.)*clamp(relative/4.18,0.,1.14)
             gain=old.gain+(pressure-old.gain)*(1.-exp(-dt*8.7))

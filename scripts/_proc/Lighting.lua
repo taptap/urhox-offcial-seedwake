@@ -62,7 +62,13 @@ local function lamps(scene)
         local face=dir:Normalized()
         local backing=p-face*.68
         K.box(b,"Gunmetal",backing,w+.63,h+.59,.74,.146,rot)
-        K.box(b,"Copper",backing-face*.459,w*.78,h*.83,.31,.092,rot)
+        -- The hall lamps are seen from behind as well. Louvres over a pale plate and
+        -- a small service light keep the back from reading as a hole.
+        for i=1,4 do
+            K.box(b,"Copper",backing-face*.462+rot*V(0,(i-2.5)*h*.21,0),w*.74,h*.105,.11,.022,rot*Quaternion(-27,Vector3.RIGHT))
+        end
+        K.box(b,"Steel",backing-face*.395,w+.31,h+.30,.09,.036,rot)
+        K.add(b,"Gold",ChamferBoxGeometry(w*.44,.052,.05,.015),backing-face*.462+rot*V(0,h*.5+.06,0),rot,nil,false)
         for side=-1,1,2 do
             local rail=backing+rot*V(0,(h*.5+.093)*side,.44)
             K.box(b,"Steel",rail,w+.34,.115,.41,.035,rot)
@@ -108,7 +114,7 @@ local function lamps(scene)
         l.drawDistance=87
     end
 end
-return function(scene)
+local function light(scene)
     local sun=scene:GetChild("Helios"):GetComponent("Light")
     sun.lightFunctionMaterial=material("Iris")
     sun.lightFunctionExtent=430
@@ -166,3 +172,5 @@ return function(scene)
         dof:FocusOnNode(target)
     end
 end
+-- Refit.lua rebuilds the lamp housings alone.
+return setmetatable({lamps=lamps},{__call=function(_,scene) light(scene) end})

@@ -46,7 +46,7 @@ local function spine(z)
 end
 
 return function(scene)
-    local field=File(K.root.."../.cache/verdant/coast/headland.raw",FILE_READ)
+    local field=File(K.root.."../.cache/play/coast/headland.raw",FILE_READ)
     assert(field.size==2049*2049*4)
     local root=scene:CreateChild("CoastalHerbs")
     for section=1,5 do

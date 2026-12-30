@@ -37,7 +37,7 @@ local Settings=require "Game.Settings"
 ---@field hurt number
 ---@field visor ExpeditionConsole|nil
 ---@field sound CompositeAudio|nil
----@field test any
+---@field driver any plays instead of a person, only in developer runs
 ---@field arrival Arrival|nil
 ---@field entryHeld ArkCommand|nil
 ---@field report any
@@ -49,18 +49,22 @@ local Settings=require "Game.Settings"
 local G={}
 G.__index=G
 
----@param scene Scene
----@param hero ExpeditionPose
----@param weather ArkWeather
----@param animals WildMachine[]
-function G.new(scene,hero,weather,animals,opt,report,network)
+-- What a person gets. A developer run chooses its own set in _proc/Bench.lua.
+local played={interactive=true,intro=true,menu=true,visor=true}
+
+---@param stage GameStage
+---@param run table|nil
+function G.new(stage,run)
+    run=run or played
+    local scene,hero,weather,animals,report=stage.scene,stage.hero,stage.weather,stage.herd,stage.report
     weather:exposure(false)
+    hero.carry=require("Game.ParasolCarry").new(scene,hero)
     local orbit=Orbit.new(scene,weather.camera,hero.actor)
     local player=Pilot.new(scene,hero,orbit)
     ---@type ArkSession
-    local self=setmetatable({network=network,scene=scene,player=player,orbit=orbit,hero=hero,weather=weather,
+    local self=setmetatable({network=stage.network,scene=scene,driver=run.driver,player=player,orbit=orbit,hero=hero,weather=weather,
         watchers={},boarded=false,adjacent=0.,hp=100.,bruise=0.,hurt=0.,
-        herd=animals,interactive=not opt.clean and not opt.route,report=report,age=0.,traceTime=0.,suspended=false,exiting=false},G)
+        herd=animals,interactive=run.interactive,report=report,age=0.,traceTime=0.,suspended=false,exiting=false},G)
     self.focus=require("Game.Focus").field(weather)
     for i,a in ipairs(animals) do self.watchers[i]=Sentry.new(scene,a,i) end
     self.puffers=require("Game.Puffers").new(scene)
@@ -72,7 +76,7 @@ function G.new(scene,hero,weather,animals,opt,report,network)
     self.dial=require("Game.Resonance").new(scene)
     self.journey=require("Game.Voyage").new(scene,hero.actor.worldPosition)
     self.homeward=require("Game.Homeward").new(scene)
-    self.homeward.intro=self.interactive or opt.hud or false
+    self.homeward.intro=run.intro or false
     self.signals=require("Game.Signals").new(self,works)
     self.hero.archery=self.signals
     report(("VH/WEAPONS sail=%s bones=%d bow=%s joints=%d avatar=%d"):format(
@@ -84,14 +88,9 @@ function G.new(scene,hero,weather,animals,opt,report,network)
     self.song=require("Game.Songlines").new(self,works)
     self.sound=require("Game.Sound.Soundscape").new(self)
     self.journey:stage(self,1)
-    if opt.route=="tour" or opt.route=="express" or opt.route=="bridge" then
-        self.test=require("_proc.JourneyTest").new(opt.route,report,opt.proof,opt.revisit)
-    elseif opt.route then self.test=require("_proc.FieldTest").new(opt.route,report) end
-    if opt.facing then orbit.yaw=tonumber(opt.facing) or 0 end
-    if opt.tilt then orbit.pitch=tonumber(opt.tilt) or 0 end
-    if self.interactive or opt.hud or opt.route=="tour" or opt.route=="inspect" or opt.revisit then
-        self.visor=require("Game.Interface.Console").new(self,opt)
-        self.arrival=require("Game.Interface.Arrival").new(self,self.interactive and not opt.meter)
+    if run.visor then
+        self.visor=require("Game.Interface.Console").new(self)
+        self.arrival=require("Game.Interface.Arrival").new(self,run.menu,stage.film)
     end
     if self.interactive then Command.cursor(self.arrival.menu) end
     return self
@@ -137,13 +136,13 @@ function G:feedback(kind,point,receipt,customSound,customVisual)
     local accepted=sdk and sdk.VibrateShort and sdk:VibrateShort(kind=="resolve" and "medium" or "light") or false
     if not customVisual then self.fx:play(kind,point,V.UP,1) end
     if not customSound and self.sound then self.sound:play(kind,point,1) end
-    if self.test then
+    if self.driver then
         self.report(string.format("VH/CUE %.3f step=%d %s haptic=%s %s",j.elapsed,j.step,kind,tostring(accepted),receipt or ""))
     end
 end
 
 function G:actions(dt)
-    if self.test then return self.test:read(self,dt) end
+    if self.driver then return self.driver:read(self,dt) end
     if not self.interactive then return Command.neutral() end
     local c=Command.read()
     local held=self.entryHeld
@@ -195,7 +194,7 @@ function G:sentry(dt,c)
         if watch.event~="" then
             if watch.event=="strike" then self.pressure:discharge(self) end
             self:effect(watch.event,watch.animal:cuePoint(watch.event),V.UP,watch.id)
-            if self.test then
+            if self.driver then
                 self.report(string.format("VH/SENTRY t=%.2f id=%d alert=%d event=%s advance=%.2f",self.age,
                     i,watch.animal.alert,watch.event,watch.meter))
             end
@@ -276,21 +275,21 @@ function G:update(dt)
         local strength=math.min(1.,debris.plunge/19.)
         self.fx:burst("Spray",debris.splash,.37+.45*strength)
         if self.sound then self.sound:emit("paddle",debris.splash,.35+.38*strength,.71) end
-        if self.test then self.report(string.format("VH/SPRAY down=%.2f at=%s",debris.plunge,debris.splash:ToString())) end
+        if self.driver then self.report(string.format("VH/SPRAY down=%.2f at=%s",debris.plunge,debris.splash:ToString())) end
     end
     if self.journey.step==6 then
         local part=debris:clank(p)
         if part then
             local k=math.min(1.,.083*(part.linearVelocity.length+p.speed))
             if self.sound then self.sound:emit("clang",part.position,.063+.177*k,.482+part.mass*.102) end
-            if self.test then
+            if self.driver then
                 self.report(string.format("VH/CONTACT part=%s player=%s piece=%s velocity=%s",
                     part.node.name,p.root.position:ToString(),part.position:ToString(),part.linearVelocity:ToString()))
             end
         end
     end
     self.journey:update(self,c,dt,letter)
-    self.homeward:update(self)
+    self.homeward:update(self,c,dt)
     self.keeps:update(self,dt)
     self.song:update(self,dt,c)
     self.journey:achievements(self,dt)
@@ -340,6 +339,18 @@ function G:update(dt)
     self.hero.carry:wear(self.duel.slot)
 end
 
+-- The animation is sampled. Solve the limbs, then the weapons in the hands.
+function G:pose()
+    self.hero:ik(self.weather)
+    self.hero.carry:pose()
+    self.duel:blade(self)
+end
+
+function G:close()
+    if self.sound then self.sound:close() end
+    if self.visor then self.visor:close() end
+end
+
 function G:after(dt)
     if self.arrival and not self.arrival.ready then return end
     local p=self.player
@@ -354,7 +365,7 @@ function G:after(dt)
     cam.followShot=p.riding and self.signals.confirmed and self.signals.hitTime>.035
     p:position(dt)
     cam:clearSaddle(self,dt)
-    if self.homeward.filming then self.homeward:frame(self)
+    if self.homeward.filming or self.homeward.resting then self.homeward:frame(self)
     elseif j.step==14 and p.hold>0 then cam:insert(j)
     elseif j.step==15 then
         cam:crane(j)
@@ -370,13 +381,13 @@ function G:after(dt)
     end
     p:settle()
     KeeperBody.present(self,dt)
-    if self.test and self.test.frameProfile then self.test:frameProfile(self) end
+    if self.driver and self.driver.frameProfile then self.driver:frameProfile(self) end
     self.signals.light:tick(self,dt)
     self.gather:update(self,dt)
     self.fx:footfalls(self.hero,self.pressure)
     self.pressure:update(self,dt)
     Meadow.brush(dt,self.hero,self.herd)
-    if p.active and self.test and (self.age>=self.traceTime or p.event~="") then
+    if p.active and self.driver and (self.age>=self.traceTime or p.event~="") then
         local trails=self.damage.trails
         self.report(string.format("T%.2f %s %s wakes=%d/%d",self.age,p.event,p:check(),trails.fromBody,trails.count))
         if self.fx.births>0 then self.report(self.fx:check()) end

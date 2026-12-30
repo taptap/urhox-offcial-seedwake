@@ -264,7 +264,10 @@ function Song:update(g,dt,c)
             if self.last and self.time-self.last>5.8 then self.streak=0 end
             if play(g,c,self,dt) then self:note(g,note) end
             if self.current and self.target then
-                self.hint,self.key="song."..self.target.action,keys[self.target.action]
+                local action=self.target.action
+                self.hint,self.key="song."..action,keys[action]
+                -- Whoever keeps the bow in hand has to change over first.
+                if (action=="cut" or action=="hold") and g.duel.slot~=2 then self.hint,self.key="song.sword","sword" end
                 show(self,g,self.target)
             end
         end

@@ -7,6 +7,8 @@ uniform float wetness=0.0;
 uniform float rainfall=0.0;
 uniform vec2 slope=vec2(.0,.64);
 uniform float transmission=0.;
+// Samples along a light shaft, see Game/Quality.lua.
+uniform float shaft_steps=56.;
 uniform vec4 spill1=vec4(0.);
 uniform vec4 spill2=vec4(0.);
 uniform vec4 spill3=vec4(0.);
@@ -45,8 +47,8 @@ void fragment() {
         float reach=min(45.,distance_m);
         ray/=max(.01,distance_m);
         float shaft=0.;
-        for(int i=0;i<56;i++) {
-            float step_m=(float(i)+.5)*reach/56.;
+        for(int i=0;i<int(shaft_steps);i++) {
+            float step_m=(float(i)+.5)*reach/shaft_steps;
             vec3 p=CAMERA_POSITION_WORLD+ray*step_m;
             vec2 sun=p.xz-p.y*slope;
             float caustic=textureLod(refraction,sun*.042,0.).a;
@@ -65,7 +67,7 @@ void fragment() {
         float sunlit=smoothstep(-.15,.64,dot(NORMAL,normalize(vec3(slope.x,1.,slope.y))));
         float vent=1.-smoothstep(31.,40.,VERTEX.z)*(1.-smoothstep(9.,15.,abs(VERTEX.x+26.)));
         vec3 bounce=ALBEDO*vec3(1.07,1.23,1.18)*sunlit*vent*(.021+light+.96*spectrum+.21*wave.a);
-        float air=shaft*reach/56.*(.39+1.32*fwd);
+        float air=shaft*reach/shaft_steps*(.39+1.32*fwd);
         // The water pass already scatters skylight towards the eye. Limit the
         // extra shafts on short, upward paths, not the caustics on the hull.
         float sky=smoothstep(.02,.52,ray.y);

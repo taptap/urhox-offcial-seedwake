@@ -1,8 +1,7 @@
-"""Offline print plates for the 守灯 field journal. Pillow, numpy and fonttools."""
+"""Draw the harbour print behind the album page, assets/Textures/Herbarium/Estuary.jpg."""
 from math import cos, sin, pi, sqrt
 from pathlib import Path
 import random
-import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -164,113 +163,5 @@ def coast():
     grain(canvas).save(OUT/'Estuary.jpg', quality=94, subsampling=0)
 
 
-def plates(path):
-    # Transmitted-light studies on white, Mivo 6b203d9d0cc1f3bf1705a198.
-    sheet = Image.open(path).convert('RGB')
-    assert sheet.size == (4096, 2737)
-
-    def isolate(box, contour=None):
-        # Recover optical density, not a binary cutout: the paper should still
-        # show through a pale petal, even where the ink is almost colourless.
-        scan = sheet.crop(tuple(round(p*n/d) for p,n,d in zip(box, sheet.size*2, (1152,768)*2)))
-        if contour:
-            mask = Image.new('L', scan.size)
-            ImageDraw.Draw(mask).polygon([(x*scan.width,y*scan.height) for x,y in contour], 255)
-            scan = Image.composite(scan, Image.new('RGB', scan.size, 'white'), mask)
-        pigment = np.maximum(0, 246-np.asarray(scan, dtype='f'))/246
-        density = pigment.max(axis=2, keepdims=True)
-        alpha = density**.73
-        color = 1-pigment/np.maximum(alpha, .001)
-        rgba = np.concatenate((color, alpha*np.clip((density-.012)*24, 0, 1)), axis=2)
-        image = Image.fromarray((rgba*255).astype('uint8'))
-        return image.crop(image.getchannel('A').point(lambda v: 255 if v>52 else 0).getbbox())
-
-    # The final 160 rows hold a compressed, broken reflection below the waterline.
-    rng = np.random.default_rng(526)
-    for i in range(5):
-        x, y = i%3*384, i//3*384
-        art = isolate((x,y,x+384,y+384))
-        art.thumbnail((1008,1024), Image.Resampling.LANCZOS)
-        canvas = Image.new('RGBA', (1024,1184))
-        canvas.paste(art, ((1024-art.width)//2,1024-art.height))
-        pixels = np.array(canvas)
-        for j in range(160):
-            t = j/160
-            offset = round((3+20*t)*(rng.normal()+sin(.3*j)))
-            row = pixels[1023-round(j*6.2)]
-            reflected = np.roll(row, offset, axis=0)
-            reflected[:, 3] = reflected[:, 3]*rng.uniform(.05,.57)*(1-t)**1.25
-            pixels[1024+j] = reflected
-        Image.fromarray(pixels).save(OUT/f'Plate{i+1}.png')
-
-    petals = Image.new('RGBA', (5*64, 3*64))
-    cuts = [((780,394,932,551), [(0,0),(1,0),(1,.88),(.84,.91),(.74,1),(0,1)]),
-            ((995,396,1146,579), [(0,0),(1,0),(1,1),(.25,1),(0,.48)]),
-            ((788,581,928,749), [(0,0),(.73,0),(.94,.53),(1,.7),(1,1),(0,1)])]
-    for j,(box,contour) in enumerate(cuts):
-        petal = isolate(box,contour)
-        petal.thumbnail((60,60), Image.Resampling.LANCZOS)
-        alpha = petal.getchannel('A').point(lambda v: min(255, v*1.75))
-        for i,tint in enumerate([(170,40,69),(219,98,14),(8,77,126),(87,52,131),(178,39,14)]):
-            color = Image.new('RGBA', petal.size, tint)
-            color.putalpha(alpha)
-            petals.paste(color, (i*64+(64-color.width)//2,j*64+(64-color.height)//2))
-    petals.save(OUT/'Petals.png')
-
-
-def index_strip():
-    # Keep the five small portraits resident without loading every large plate.
-    strip = Image.new('RGBA', (640, 128))
-    for i in range(5):
-        art = Image.open(OUT/f'Plate{i+1}.png').crop((0,0,1024,1024))
-        strip.paste(art.resize((128, 128), Image.Resampling.LANCZOS), (128*i, 0))
-    strip.save(OUT/'Posy.png')
-
-
-def wash():
-    # The field notification is a slip cut from the same coastal print.
-    paper = Image.open(OUT/'Dusk.jpg').resize((1024,576), Image.Resampling.LANCZOS)
-    art = Image.blend(paper.crop((0,0,1024,256)),paper.crop((0,268,1024,524)),.34).convert('RGBA')
-    y, x = np.mgrid[-1:1:256j, -1:1:1024j]
-    rng = np.random.default_rng(234)
-    fiber = np.asarray(Image.fromarray(rng.normal(size=(29,83)).astype('f')).resize(art.size))
-    mask = np.clip((1-np.maximum(abs(x)*1.03,abs(y)*1.08)+fiber*.013)*42,0,1)
-    art.putalpha(Image.fromarray((mask*251).astype('uint8')))
-    art.save(OUT/'Ink.png')
-
-
-def display_font():
-    from fontTools import subset
-    from fontTools.varLib.instancer import instantiateVariableFont
-    face = subset.load_font('C:/Windows/Fonts/NotoSerifSC-VF.ttf', subset.Options())
-    cut = subset.Subsetter()
-    text = ''.join(p.read_text('utf-8') for p in (ROOT/'scripts/Game').rglob('*.lua'))
-    cut.populate(text=text)
-    cut.subset(face)
-    instantiateVariableFont(face, {'wght': 600}, inplace=True)
-    names = face['name']
-    for record in names.names:
-        if record.nameID in (1, 3, 4, 6, 16):
-            record.string = 'SeedwakeSerif'.encode(record.getEncoding())
-    path = ROOT/'assets/Fonts/SeedwakeSerif.ttf'
-    path.parent.mkdir(exist_ok=True)
-    face.save(path)
-
-
 if __name__ == '__main__':
-    if '--font' in sys.argv:
-        display_font()
-    elif '--paper' in sys.argv:
-        # The last greenhouse at low tide, Mivo 6b203d890cc1f3bf1705a197.
-        paper = Image.open(sys.argv[sys.argv.index('--paper')+1]).convert('RGB')
-        paper.save(OUT/'Dusk.jpg', quality=95, subsampling=0)
-        wash()
-    elif '--plates' in sys.argv:
-        plates(sys.argv[sys.argv.index('--plates')+1])
-        index_strip()
-    elif '--wash' in sys.argv:
-        wash()
-    else:
-        coast()
-        index_strip()
-        wash()
+    coast()

@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 
 from PIL import Image, ImageOps
 
-import horizon
+import play
 
 
 def pack_ground(maps):
@@ -54,11 +54,11 @@ def main():
     args = parser.parse_args()
     ground = args.strata
     tag = 'Strata' if ground else 'Foliage' if args.bark else 'Reef' if args.reef else 'Tideforge'
-    folder = horizon.ROOT / 'assets/Textures' / tag
+    folder = play.ROOT / 'assets/Textures' / tag
     flags = ['-recompile_shader']
     if ground:
         pack = pack_ground
-        material = ET.parse(horizon.ROOT / 'assets/Materials/Headland.xml')
+        material = ET.parse(play.ROOT / 'assets/Materials/Headland.xml')
         frequency = material.find("parameter[@name='WTDetail']").get('value').split()[0]
         flags.append('-vh-strata=' + frequency)
         sheets = ('Loam', 'Slate', 'Coral', 'Clay')
@@ -76,17 +76,17 @@ def main():
         sheets = ('TideBronze', 'TideSteel', 'TideEnamel')
 
     start = time.time()
-    lines = horizon.run('_proc/Tideforge.lua', tag, flags, 640, 480, limit=150)
-    receipt = horizon.CACHE / f'{tag}.txt'
+    lines = play.run('_proc/Tideforge.lua', tag, flags, 640, 480, limit=150)
+    receipt = play.CACHE / f'{tag}.txt'
     if (receipt.stat().st_mtime < start - 1 or 'VH/TIDEFORGE_OK' not in receipt.read_text('utf8')
             or any('ERROR:' in line or 'stack traceback:' in line for line in lines)):
-        raise SystemExit(f'Graph bake failed; see {horizon.CACHE / (tag + ".log")}')
+        raise SystemExit(f'Graph bake failed; see {play.CACHE / (tag + ".log")}')
 
     maps = {}
     for sheet in sheets:
         raw = []
         for suffix in ('albedo', 'orm', 'normal'):
-            path = horizon.CACHE / f'{sheet}_{suffix}.png'
+            path = play.CACHE / f'{sheet}_{suffix}.png'
             with Image.open(path) as src:
                 channels = src.getextrema()[:3]
                 if suffix == 'orm' and (ground or pack is pack_masked):
@@ -112,7 +112,7 @@ def main():
     <address coord="v" mode="wrap" />
 </texture>
 ''', encoding='utf8', newline='\n')
-    horizon.meta()
+    play.meta()
 
 
 if __name__ == '__main__':

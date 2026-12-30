@@ -214,7 +214,7 @@ function K:update(g,dt)
         if active and a.first==1 and a.at.y==0 then
             if p.coast:IsCollisionReady(a.at) then
                 a.at=V(a.at.x,p.coast:GetHeight(a.at)+1.16,a.at.z)
-                if g.test then g.report("VH/ANCHOR "..k..i.." "..a.at:ToString()) end
+                if g.driver then g.report("VH/ANCHOR "..k..i.." "..a.at:ToString()) end
             else active=false end
         end
         local taken=self.seen[k][i]
@@ -240,7 +240,7 @@ function K:update(g,dt)
                 g.fx:burst(p.submerged and "Sounding" or "Splice",at,.31)
             elseif d<nearest then
                 nearest=d
-                self.near={at=at,label=hot and "near.catch" or k=="light" and "near.chase" or k=="memory" and K.title(k,i) or "near.sea"}
+                self.near={at=at,label=hot and (g.duel.slot==2 and "near.catch" or "near.catch_bow") or k=="light" and "near.chase" or k=="memory" and K.title(k,i) or "near.sea"}
             end
         else
             a.node.enabled=false

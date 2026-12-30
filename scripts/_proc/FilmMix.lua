@@ -2,7 +2,7 @@
 -- Time stretch, camera perspective and the final stereo bus are in tools/score.py.
 local Palette=require "Game.Sound.Canopy"
 local Synth=require "urhox-libs/Audio/SoundSynth"
-local opts=require "Game.Options"
+local opts=require "_proc.Flags"
 local R=Palette.rate
 local min,max,round=math.min,math.max,math.floor
 

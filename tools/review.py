@@ -13,9 +13,9 @@ import re
 import xml.etree.ElementTree as ET
 
 import check_text
-import horizon
+import play
 
-ROOT = horizon.ROOT
+ROOT = play.ROOT
 ART = ROOT / 'assets'
 SCRIPTS = ROOT / 'scripts'
 SCENE = ART / 'Scenes/Main.xml'
@@ -35,7 +35,7 @@ def check(condition, message):
 
 
 def scene():
-    horizon.verify()
+    play.verify()
     # --meta-only does not index the offline generators excluded by the project.
     project = ROOT / '.project'
     build = json.loads((project/'settings.json').read_text('utf-8-sig'))['build']
@@ -130,7 +130,7 @@ def scene():
     check(all(not Path(r).anchor and '..' not in Path(r).parts for r in refs), 'Invalid resource path')
     external = sorted(r for r in refs if not (ART/r).is_file() and not (SCRIPTS/r).is_file())
     for ref in external:
-        check(any((horizon.BIN/k/ref).is_file() for k in ('Data', 'CoreData')), f'Not found: {ref}')
+        check(any((play.BIN/k/ref).is_file() for k in ('Data', 'CoreData')), f'Not found: {ref}')
     return dict(text=check_text.check(), scene=digest(SCENE), uuids=len(uids), scene_material_refs=scene_refs,
                 references=len(refs), terrain_cells=len(tiles),
                 builtin=external, shaders=len(bound), compute=len(kernels),

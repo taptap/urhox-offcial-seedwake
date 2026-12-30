@@ -8,8 +8,8 @@ from PIL import Image
 ROOT=Path(__file__).resolve().parents[2]
 import sys
 sys.path.insert(0, str(ROOT/'tools'))
-from horizon import TERRAIN as CLI, source_file
-TMP=ROOT/'.cache/verdant/coast'
+from play import TERRAIN as CLI, source_file
+TMP=ROOT/'.cache/play/coast'
 ASSETS=ROOT/'assets'
 N=2049
 rng=np.random.default_rng(170713)

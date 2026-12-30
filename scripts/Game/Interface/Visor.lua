@@ -63,7 +63,7 @@ end
 
 local function weapons(v,g,w,h)
     local b,j,d=g.signals,g.journey,g.duel
-    if not b.armed or d.slot==0 or not g.player.active or g.hp<=0 or g.homeward.overChannel or
+    if not b.armed or d.slot==0 or not g.player.active or g.hp<=0 or g.homeward.overChannel or g.homeward.resting or
         g.player.hold>0 or g.player.stance=="Splice" then return end
     local x,y=w-387,h-58
     if g.song.current or g.song.pin then y=y-65 end
@@ -262,6 +262,11 @@ local function vitality(v,g,w,h)
         shade(v,w-79,y,167,73,169)
         local keyWidth=P.key(v,x,y,key,pinned and P.aqua or P.paper)
         P.label(v,x+keyWidth+11,y,word,16,P.foam,P.left,249,1.1,true)
+        if not pinned then
+            -- The inspector is what a visitor of the engine wants to find first.
+            local cap=P.key(v,x-172,y,Keys.label"inspect",P.aqua)
+            P.label(v,x-172+cap+11,y,T"hud.inspector",16,P.foam,P.left,249,1.1,true)
+        end
     end
 end
 

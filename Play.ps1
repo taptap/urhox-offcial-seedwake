@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$runner = Join-Path $PSScriptRoot 'tools\horizon.py'
+$runner = Join-Path $PSScriptRoot 'tools\play.py'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     & python -B -X utf8 $runner @args

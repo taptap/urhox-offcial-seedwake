@@ -71,7 +71,7 @@ function B.new(g)
     surface:SetUpdateMode(SURFACE_MANUALUPDATE)
     local self=setmetatable({g=g,scene=scene,rig=rig,camera=camera,texture=tex,viewport=screen,surface=surface,
         index=0,mode=1,show=true,grab=false,lastY=0.,drag=0.,hold=0.,tilt=0.,zoom=1.,image=0,age=0.,frames=0,ready=false},B)
-    self:load(tonumber(g.visor and g.visor.opt.specimen) or (g.journey.step>=12 and 3 or g.journey.step>=7 and 2 or 1))
+    self:load(g.journey.step>=12 and 3 or g.journey.step>=7 and 2 or 1)
     return self
 end
 

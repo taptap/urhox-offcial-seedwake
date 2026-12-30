@@ -1,18 +1,16 @@
--- The Keeper stays alive. Three segments of blockade armor stand between the
--- traveller and the spindle; bow and sword both chip them directly. Movement,
--- dodge, guard and swing timing belong to Game.CombatMove; contact sparks and
--- sound belong to Game.KeeperBody. This module owns progress and the duel.
+-- The Keeper stays alive. Three blockade plates stand between the traveller and
+-- the spindle. What the crab does, and which answer opens a plate, is in
+-- Game.KeeperMoves. Movement, dodge, guard and swing timing belong to
+-- Game.CombatMove, contact sparks and sound to Game.KeeperBody. This module owns
+-- the equipped weapon, armour, damage and progress.
 local V,Q=Vector3,Quaternion
 local L=require "Game.Lampworks"
 local Ink=require "Game.InkStroke"
+local Moves=require "Game.KeeperMoves"
 local T=require "Game.Text"
 local min,max,abs,sin,pi=math.min,math.max,math.abs,math.sin,math.pi
-local door=V(-26,2.07,197.8)
-local home=door+V(0,0,7.7)
-local perch=V(-34,2,205)
--- Leave time for a short combo. If the player stays close, telegraph the
--- next sweep immediately on recovery. Hits can still interrupt by breaking armour.
-local ARMOR_MAX=170.
+local door=Moves.centre
+local ARMOR_MAX=Moves.notch*3
 local BREAK_TIME=1.08
 
 local function planar(v) return V(v.x,0,v.z) end
@@ -24,10 +22,6 @@ end
 local function facing(g,at)
     return unit(at-g.player:point()):DotProduct(Q(g.orbit.yaw,V.UP)*V.FORWARD)
 end
-local function clampDeck(point)
-    return V(max(-38.6,min(-13.4,point.x)),2.,max(187,min(212,point.z)))
-end
-local function ratio(t,d) return min(1.,math.max(0.,t)/max(.01,d or 1.)) end
 local function hideWarnCircle(g)
     if g and g.fx and g.fx.cursor then g.fx.cursor.enabled=false end
 end
@@ -42,7 +36,7 @@ local function contact(g,point,strength,accent)
     if g.sound then g.sound:play("plate",point,strength) end
 end
 
-local B={}
+local B={drive=Moves.drive,fight=Moves.fight,contact=function(_,...) contact(...) end}
 B.__index=B
 B.centre=door
 
@@ -57,6 +51,7 @@ function B.new(g,w)
     end
     -- Legacy readers (journal revisit reset check) inspect field.origin only.
     self.field={origin=nil,hold=0.,cool=0.}
+    Moves.attach(self,g,w)
     self:reset()
     return self
 end
@@ -75,6 +70,8 @@ function B:retry()
     self.warn,self.held,self.bubbleTime,self.flinchCool=0.,0.,0.,0.
     self.mode,self.time,self.duration="wait",0.,1.
     self.follow,self.chained,self.settle=false,false,0.
+    self.limit,self.closedAt,self.plateAt=0.,nil,nil
+    Moves.clear(self)
     self.mark,self.radius,self.aimDir,self.lastAttack=self.mark or door,3.5,nil,nil
     self.swingDir=1
     self.attacks=0
@@ -113,6 +110,8 @@ function B:state(g,name,duration)
     self.mode,self.time,self.duration=name,0.,duration
     self.follow,self.chained=false,false
     self.warn=0.
+    -- One opening gives one notch, however many blows fit into it.
+    if Moves.open(self) then self.limit=Moves.limit(self) end
     if name~="sweep" and name~="slam" then hideWarnCircle(g) end
     g.report(("VH/DUEL phase=%d state=%s armor=%.1f t=%.2f"):format(self.phase,name,self.armor or 0.,g.age))
 end
@@ -122,7 +121,7 @@ function B:begin(g)
     self.active=true
     self.attacks,self.outside,self.flinchCool=0,0.,0.
     if self.slot==2 then g.signals.holstered=false end
-    self:state(g,"approach",.8)
+    if self.phase==2 then Moves.retire(self,g) else self:state(g,"approach",.8) end
     g.herd[3]:signal(2)
     g.report(("VH/DUEL begin phase=%d armor=%.1f"):format(self.phase,self.armor))
 end
@@ -134,6 +133,7 @@ function B:clearFight(g)
     self.mode,self.time,self.duration="clear",0.,1.
     self.follow,self.chained,self.settle=false,false,1.25
     self.warn,self.armorHit,self.notice,self.noticeTime=0.,0.,nil,0.
+    Moves.halt(self,g)
     hideWarnCircle(g)
     self.ring.enabled,self.undertow.enabled=false,false
     local a,w=g.herd[3],g.watchers[3]
@@ -146,22 +146,32 @@ function B:clearFight(g)
     g.report(("VH/DUEL END seconds=%.2f bowHits=%d swordHits=%d"):format(self.clock,self.bowHits,self.swordHits))
 end
 
--- Interlock alone advances the encounter. KeeperBody reports arriving arrows.
--- Sword hits come from the single contact frame exposed by gear.cut.
-function B:hitKeeper(g,kind,point,normal,power)
+-- One short line under the plates.
+function B:tell(line,seconds) self.notice,self.noticeTime=line,seconds end
+
+-- KeeperBody reports arriving arrows. Sword hits come from the single contact
+-- frame exposed by gear.cut.
+function B:hitKeeper(g,kind,point,normal,power,strike)
     if not self.active or self.cleared or self.phase<1 or self.phase>3 or g.hp<=0 then return false end
     if kind~="bow" and kind~="sword" or point==nil then return false end
     power=max(0.,min(1.,tonumber(power) or 0.))
-    -- Sword power is mapped from ParasolMotion's lastStrike on the cut frame;
-    -- Plunge and Rush counters outweigh a plain Sweep.
-    local dmg=kind=="bow" and (12.+26.*power) or (18.+28.*power)
-    self.armor=max(0.,(self.armor or self.maxArmor)-dmg)
+    -- Sword power is mapped from ParasolMotion's lastStrike on the cut frame.
+    local share,breaks=Moves.share(self,kind,strike)
+    local amount=breaks and Moves.notch or share*(kind=="bow" and (12.+26.*power) or (18.+28.*power))
+    self:wound(g,kind,point,normal,power,amount,Moves.open(self))
+    return true
+end
+
+-- Through means the shell was open. A blow on the closed shell still counts a
+-- little, so any weapon gets there in the end.
+function B:wound(g,kind,point,normal,power,amount,through)
+    self.armor=max(through and self.limit or 0.,self.armor-amount)
     self.armorHit=.28
     self.lastHitKind,self.hitSerial=kind,(self.hitSerial or 0)+1
     if kind=="bow" then self.bowHits=(self.bowHits or 0)+1 else self.swordHits=(self.swordHits or 0)+1 end
-    local broken,final=false,false
-    if self.armor<=0. then
-        broken=true
+    local broken,final=self.armor<=.01,false
+    local cracked=not broken and through and self.armor<=self.limit+.01
+    if broken then
         self.broken=(self.broken or 0)+1
         self.phase=self.phase+1
         self.attacks=0
@@ -171,24 +181,25 @@ function B:hitKeeper(g,kind,point,normal,power)
             self:clearFight(g)
         else
             self.armor=self.maxArmor
+            Moves.clear(self)
+            self.plateAt=self.clock
             self:state(g,"break",BREAK_TIME)
             self.flinchCool=BREAK_TIME
             g.herd[3]:signal(1)
-            -- One short factual line only; clear stale caption so a previous
-            -- segment's subtitle never survives into the next break.
-            self.notice={"duel.notice",self.broken}
-            self.noticeTime=1.4
-            g.journey.subtitle,g.journey.line="",0.
+            self:tell({"duel.notice",self.broken},1.6)
+            g.journey.subtitle,g.journey.line="line.plate"..self.phase,4.6
         end
-    elseif self.mode=="approach" and (self.flinchCool or 0.)<=0. then
-        -- Ordinary hits nudge a neutral Keeper, never stunlock an attack or recovery.
-        self:state(g,"flinch",.34)
-        self.flinchCool=1.15
+    elseif cracked then
+        self.parry,self.vent=false,nil
+        self:state(g,"flinch",.95)
+        self:tell({"duel.crack",Moves.round(self)-1},1.5)
+    elseif not through and self.clock-(self.closedAt or -9.)>6. then
+        self.closedAt=self.clock
+        self:tell("duel.closed",1.9)
     end
-    g.report(("VH/HIT kind=%s power=%.2f dmg=%.1f phase=%d armor=%.1f broken=%s final=%s"):format(
-        kind,power,dmg,self.phase,self.armor,tostring(broken),tostring(final)))
-    require("Game.KeeperBody").react(g,kind,point,normal,power,broken,final)
-    return true
+    g.report(("VH/HIT kind=%s power=%.2f dmg=%.1f phase=%d armor=%.1f open=%s cracked=%s broken=%s final=%s"):format(
+        kind,power,amount,self.phase,self.armor,tostring(through),tostring(cracked),tostring(broken),tostring(final)))
+    require("Game.KeeperBody").react(g,kind,point,normal,through and power or power*.4,broken or cracked,final)
 end
 
 function B:hurt(g,damage,heavy)
@@ -236,7 +247,8 @@ local function selectSlot(d,g,c,dt,suggest)
     local changed=target~=d.slot
     local toggle=key==0
     if toggle or changed and d.choice then
-        d.waitLeft,d.waitRight=c.fire or c.press,c.aim
+        -- Where the parasol is called for, a held aim button goes on to raise it.
+        d.waitLeft,d.waitRight=c.fire or c.press,c.aim and not (target==2 and suggest)
         b:lower()
         gear.buffer,gear.motion.queue,gear.plungeQueued=0.,false,nil
     end
@@ -303,7 +315,7 @@ function B:input(g,c,dt)
         end
     end
     local river=j.step==10 and q.z>81 and not self.stem and (abs(q.x+26)<14. or q.z>86)
-    local useKit=river or self.active or catch or g.song.current==3 or j.step==12 and v.count>0 and v.count<3
+    local useKit=river or self.active and self.phase~=2 or catch or g.song.current==3 or j.step==12 and v.count>0 and v.count<3
     self.river=river
     selectSlot(self,g,c,dt,useKit)
     require("Game.CombatMove").step(self,g,c,dt)
@@ -364,16 +376,18 @@ function B:blade(g)
     end
     local edge,point,normal=require("Game.KeeperBody").melee(g,self.lastEdge)
     self.lastEdge=edge
+    if not point and gear.cut and strike=="Plunge" then point,normal=Moves.cleave(self,g) end
     if point then
         local counter=(self.mode=="break" or self.mode=="recover") and .12 or 0.
-        self:hitKeeper(g,"sword",point,normal,min(1.,strikePower[strike]+counter))
-    elseif gear.cut and g.test then
+        self:hitKeeper(g,"sword",point,normal,min(1.,strikePower[strike]+counter),strike)
+    elseif gear.cut and g.driver then
         g.report(("VH/BLADE miss=%s clearance=%.3f"):format(strike,require("Game.KeeperBody").clearance(g)))
     end
 end
 
 function B:deck(g)
     if not self.active or (self.warn or 0.)<=0. then hideWarnCircle(g) end
+    if self.running and not self.active then Moves.halt(self,g) end
     local valves=g.pressure
     local j,a=g.journey,g.herd[3]
     if j.step==13 and j.timer<4.1 then
@@ -411,184 +425,6 @@ function B:deck(g)
     end
 end
 
--- The Keeper closes into a 3.4-4.5 m exchange band, telegraphs from a locked
--- bearing, and leaves real counter windows. It never teleports the player.
-function B:drive(g,w,dt)
-    local a,p=w.animal,g.player
-    local root,q=a.node.worldPosition,p:point()
-    w.event,w.winding,w.retreat="",0.,0.
-    a.weight,a.activity,a.progress=0.,"",0.
-    a.listen,a.brace,a.nod,a.broadside,a.hammer=0.,0.,0.,0.,0.
-    local dir=unit(q-root)
-    local gap=planarGap(q,root)
-    if self.cleared or self.phase>3 or g.journey.step>=13 then
-        a:signal(-1)
-        w:move(dt,perch,q,2.6,p,3.)
-        return
-    end
-    if not self.active then
-        a:signal(0)
-        local toHome=planarGap(home,root)
-        w:move(dt,home,q,toHome>.6 and 4.8 or 0.,p,3.1)
-        return
-    end
-    local n=self.mode
-    a:signal(n=="break" and 1 or 2)
-    local goal,speed,look,transfer=root,0.,q,false
-    if n=="approach" then
-        a.brace,a.nod=.22,.16
-        if gap>4.6 then
-            goal,speed=q-dir*4.2,5.2+.3*min(2,self.phase-1),q,true
-        end
-        w:move(dt,clampDeck(goal),look,speed,p,3.05)
-        return
-    elseif n=="flinch" then
-        local u=min(1.,self.time/self.duration)
-        goal,speed=root-dir*1.15,3.1*(1.-u),q,true
-        a.brace=.38*(1.-u)
-        w:move(dt,clampDeck(goal),look,speed,p,3.)
-        return
-    elseif n=="sweep" then
-        local u=min(1.,self.time/self.duration)
-        look=root+(self.aimDir or dir)*10.
-        a.brace,a.nod,a.broadside=.58*u,.14*u,-self.swingDir*.68*u
-    elseif n=="slam" then
-        local u=min(1.,self.time/self.duration)
-        look=root+(self.aimDir or dir)*10.
-        a.hammer,a.brace,a.nod=1.18*u,.72*u,.22*u
-    elseif n=="recover" then
-        local t=self.time
-        local k=ratio(t,self.duration)
-        if self.lastAttack=="slam" then
-            a.hammer,a.brace,a.nod=.14*max(0.,1.-t/.25),.78*(1.-k),.28*(1.-k)
-        else
-            a.broadside=t<.34 and self.swingDir*sin(pi*t/.34)*.9 or 0.
-            a.brace=.42*(1.-k)
-        end
-    elseif n=="break" then
-        a.brace,a.nod,a.broadside=.14,.55,.14*sin(self.clock*2.6)
-    end
-    w:move(dt,goal,look,speed,p,3.05)
-end
-
--- Resolve the locked ground warning circle against the player at impact.
--- Session draws exactly fx:warnAt(mark, radius, warn), so circle == hit area.
-function B:attack(g)
-    if not self.active or self.cleared or self.phase>3 then return end
-    local name=self.mode
-    if name~="sweep" and name~="slam" then return end
-    local p,a=g.player,g.herd[3]
-    local q,root=p:point(),a.node.worldPosition
-    local gear=g.hero.carry
-    self.lastAttack=name
-    local countered=false
-    self.warn=0.
-    hideWarnCircle(g)
-    a.strike=0.
-    if name=="slam" then a.hammer,a.brace=0.,.86
-    else a.broadside,a.brace=self.swingDir*.95,.45 end
-    g:effect("impact",self.mark+V.UP*.08,V.UP,self.radius)
-    local dist=planarGap(self.mark,q)
-    local inside=dist<=self.radius
-    if inside and self.evading then
-        self.evadeCount=(self.evadeCount or 0)+1
-        g.report(("VH/EVADE attack=%s gap=%.2f"):format(name,dist))
-        self:state(g,"recover",name=="slam" and 1.7 or 1.35)
-    elseif inside and gear.blocking and facing(g,root)>.12 then
-        self.parry=self.guardLive and self.guarding<=.34
-        countered=self.parry
-        gear.motion:play("Block",self.parry)
-        self.flash=.55
-        local grip=gear.weapon.node:LocalToWorld(V(0,0,.748))
-        contact(g,grip,.82,self.parry)
-        self.blockCount=(self.blockCount or 0)+1
-        g.orbit.jiggle=self.parry and .48 or .64
-        p.knock=unit(q-root)*(name=="slam" and 4.8 or 3.2)
-        if self.parry then
-            if g.sound then g.sound:emit("spring",nil,.41,1.43) end
-            g.report("VH/PARRY quick counter")
-        end
-        g.report(("VH/BLOCK attack=%s parry=%s live=%.3f"):format(name,tostring(self.parry),self.guarding))
-        self:state(g,"recover",self.parry and 2.45 or (name=="slam" and 1.85 or 1.35))
-    else
-        if inside then
-            self:hurt(g,name=="slam" and 28 or 19,name=="slam")
-            self:state(g,"recover",name=="slam" and 1.75 or 1.3)
-        else
-            self.misses=(self.misses or 0)+1
-            g.report(("VH/KEEPER whiff attack=%s dist=%.2f"):format(name,dist))
-            self:state(g,"recover",name=="slam" and 1.95 or 1.45)
-        end
-    end
-    -- Last plate only: the leading claw plants before the other one falls.
-    -- A parry buys the full recovery. Breaking armour cancels any follow-up.
-    if self.phase==3 and name=="sweep" and not countered and g.hp>0 then
-        self.follow=true
-        self.duration=.44
-    end
-end
-
-local function windup(self,g,kind,q,root,gap,chained)
-    local dir=unit(q-root)
-    self.aimDir=dir
-    self.swingDir=self.attacks%4<2 and 1 or -1
-    if kind=="sweep" then
-        self.mark=root+dir*2.35
-        self.radius=3.75
-        self:state(g,"sweep",self.phase==1 and 1.36 or self.phase==2 and 1.04 or 1.12)
-    else
-        self.mark=clampDeck(root+dir*min(gap,6.))
-        self.radius=3.2
-        self:state(g,"slam",chained and 1.04 or self.phase==2 and 1.64 or 1.52)
-    end
-    self.chained=chained
-    g:effect("windup",g.herd[3].bone.Hull.worldPosition,V.UP,kind=="slam" and 3 or 2)
-    if chained then g.report("VH/CHAIN sweep -> slam, new mark locked") end
-end
-
-function B:fight(g,dt)
-    if not self.active or self.cleared or g.hp<=0 then self.warn=0. return end
-    local p,j,a=g.player,g.journey,g.herd[3]
-    local q,root=p:point(),a.node.worldPosition
-    local gap=planarGap(root,q)
-    self.clock,self.time=self.clock+dt,self.time+dt
-    self.noticeTime=max(0.,(self.noticeTime or 0.)-dt)
-    self.armorHit=max(0.,(self.armorHit or 0.)-dt)
-    self.flinchCool=max(0.,(self.flinchCool or 0.)-dt)
-    local u=min(1.,self.time/max(.01,self.duration))
-    if math.abs(q.z-200)>18 or math.abs(q.x+26)>21 or q.y<.4 then
-        self.outside=self.outside+dt
-        if self.outside>2.2 or q.y<.4 then j:recover(g) return end
-    else self.outside=0. end
-    local n=self.mode
-    if n=="approach" then
-        if self.time>=.65 and gap<=6.35 then
-            self.attacks=(self.attacks or 0)+1
-            -- Open with a wide tell, then vary fast sweeps and delayed slams.
-            local sweeping=self.phase==3 or self.attacks%2==1
-            windup(self,g,sweeping and "sweep" or "slam",q,root,gap,false)
-        end
-    elseif n=="flinch" then
-        if u>=1. then self:state(g,"approach",.8) end
-    elseif n=="sweep" or n=="slam" then
-        self.warn=max(.05,u)
-        if u>=1. and self.active and not self.cleared then self:attack(g) end
-    elseif n=="recover" or n=="break" then
-        self.warn=0.
-        if u>=1. then
-            a:signal(2)
-            if n=="break" and gap<=6.35 then
-                self.attacks=1
-                windup(self,g,"sweep",q,root,gap,false)
-            elseif self.follow and gap<=7. then
-                windup(self,g,"slam",q,root,gap,true)
-            else
-                self:state(g,"approach",.8)
-            end
-        end
-    end
-end
-
 -- Move above the shoulder when the hull crosses the third-person sightline.
 function B:frame(g,dt)
     local camera=g.orbit.camera.node
@@ -617,21 +453,10 @@ function B:frame(g,dt)
 end
 
 function B:guide(g)
-    local n=self.mode
-    local p=g.player:point()
-    local root=g.herd[3].node.worldPosition
-    if self.cleared or self.phase>3 then
-        return g.journey.core,"forward",T"duel.go_core"
-    end
-    if not self.active then
-        return door,"forward",T"duel.go_ring"
-    end
+    if self.cleared or self.phase>3 then return g.journey.core,"forward",T"duel.go_core" end
+    if not self.active then return door,"forward",T"duel.go_ring" end
     if self.outside>0 then return door,"forward",T"duel.go_back" end
-    if n=="slam" or n=="sweep" then
-        return self.mark,"",T("duel."..(n=="sweep" and n or self.chained and "chain" or "slam"))
-    elseif n=="break" then
-        return root+V.UP*1.9,"",T"duel.opening"
-    end
-    return root+V.UP*2.,"",T"duel.chip"
+    local at,line=Moves.guide(self,g)
+    return at,"",T(line)
 end
 return B

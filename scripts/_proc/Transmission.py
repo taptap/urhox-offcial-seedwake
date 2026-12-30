@@ -33,7 +33,7 @@ def surround(d,x,y,r,col,width=1,angles=None):
 
 def chart(im):
     # North is +Z. Centre the dial on the line of the bridge, 1.25 metres per pixel.
-    raw=dest.parents[1]/'.cache/verdant/coast/headland.raw'
+    raw=dest.parents[1]/'.cache/play/coast/headland.raw'
     if not raw.exists():
         sp.run([sys.executable,'-B',str(Path(__file__).with_name('Coast.py')),'--height-only'],check=True)
     h=np.fromfile(raw,'<f4').reshape(2049,2049)[749:1299,723:1273]

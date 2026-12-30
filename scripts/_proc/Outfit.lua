@@ -2,7 +2,7 @@
 local function build()
     local scene=Scene()
     require("_proc.Diver")(scene,true)
-    local path=require("_proc.Kit").root.."../.cache/verdant/Outfit.xml"
+    local path=require("_proc.Kit").root.."../.cache/play/Outfit.xml"
     assert(scene:SaveXML(path))
     local check=Scene()
     assert(check:LoadXML(path))
@@ -16,7 +16,7 @@ end
 
 function Start()
     local ok,result=pcall(build)
-    local receipt=File(require("_proc.Kit").root.."../.cache/verdant/Outfit.txt",FILE_WRITE)
+    local receipt=File(require("_proc.Kit").root.."../.cache/play/Outfit.txt",FILE_WRITE)
     receipt:WriteLine((ok and "VH/OUTFIT " or "ERROR: ")..tostring(result))
     receipt:Close()
     engine:Exit()

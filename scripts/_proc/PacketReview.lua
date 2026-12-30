@@ -1,8 +1,8 @@
 -- Local capture entry. Reuse Start, the baked stage and weather, and drive only
 -- the bridge contact and lift clock. Never loaded by the interactive session.
-require "main"
+require "_proc.Bench"
 local G=require "Game.Session"
-local opt=require "Game.Options"
+local opt=require "_proc.Flags"
 local V=Vector3
 local frame,origin,prior=0,nil,nil
 local folder=assert(opt.review)

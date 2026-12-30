@@ -1,6 +1,6 @@
 -- Optional detours on the keyboard/mouse tour. Use the same navigation
 -- helpers as the main journey, including actual camera and swim inputs.
-local settings=require "Game.Options"
+local settings=require "_proc.Flags"
 local V=Vector3
 local min,sin=math.min,math.sin
 local Tour={}
@@ -60,7 +60,10 @@ function Tour.collect(self,g,c,dt,nav)
             if g.player.submerged then dive(g,c,point-V.UP*.94,dt)
             else
                 local dist=steer(g,c,point,dt,8,.7)
-                if kind=="light" and id>=7 and dist<3.4 then c.aim=true end
+                if kind=="light" and id>=7 and dist<3.4 then
+                    if g.duel.slot~=2 then c.weapon=2 end
+                    c.aim=true
+                end
             end
         end
     elseif type(i)=="number" then
@@ -107,9 +110,12 @@ function Tour.collect(self,g,c,dt,nav)
         local dist
         if g.player.submerged then dist=dive(g,c,i,dt)
         else dist=steer(g,c,i,dt,5.46) end
-        if n==10 and g.duel.melee and not g.duel.stem and q.z>82 then
+        -- The kit goes back on the belt after five idle seconds. Ask for the place,
+        -- not for a drawn weapon: holding the button draws it again.
+        if n==10 and g.duel.river and not g.duel.stem and q.z>82 then
             if q.z>=88.3 then self.backflow=(self.backflow or 0)+dt end
             c.aim=(self.backflow or 0)>3.8
+            if c.aim and g.duel.slot~=2 then c.weapon=2 end
             if g.hero.carry.blocking then self:proof(219) end
         end
         if dist<1.23 then self.field=self.field+1 end
@@ -201,6 +207,7 @@ function Tour.music(self,g,c,dt,nav)
         end
     else
         local d=steer(g,c,pos,dt,z==1 and 9 or 15,.71)
+        if z==3 and g.duel.slot~=2 then c.weapon=2 end
         if z==1 then
             c.boost=d>5.2 and c.z==1.
             if action=="jump" and d<3. then c.jump=d<2.8 and not p.jumping end

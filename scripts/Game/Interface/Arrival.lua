@@ -1,4 +1,6 @@
--- Prewarm the crossing first. Only a player-controlled session waits at the title.
+-- The loading screen. First the shaders, with nothing but this screen on display.
+-- Then a few views of the crossing, then the film of the hall. Only a
+-- player-controlled session waits at the title.
 local P=require "Game.Interface.Pen"
 local T=require "Game.Text"
 local Keys=require "Game.Keys"
@@ -17,14 +19,27 @@ local warm=18
 ---@field ready boolean
 ---@field menu boolean
 ---@field title table|nil
+---@field shaders ShaderQueue|nil
+---@field view Viewport|nil the scene, while it may not be drawn yet
+---@field film SeedTransmission|nil
+---@field shown number share of the loading bar
 local A={}
 A.__index=A
 
 ---@param g ArkSession
-function A.new(g,menu)
+---@param menu boolean stop at the title
+---@param film SeedTransmission|nil to read in behind the loading screen
+function A.new(g,menu,film)
     local camera=g.orbit.camera.node
-    return setmetatable({position=camera.worldPosition,rotation=camera.worldRotation,count=0,
-        reveal=0.,tick=0.,ready=false,menu=menu},A)
+    local self=setmetatable({film=film,position=camera.worldPosition,rotation=camera.worldRotation,count=0,
+        shown=0.,reveal=0.,tick=0.,ready=false,menu=menu},A)
+    self.shaders=film and require("Game.Shaders").open()
+    if self.shaders then
+        -- One frame of the scene would compile half of them in one go.
+        self.view=renderer:GetViewport(0)
+        renderer:SetViewport(0,nil)
+    end
+    return self
 end
 
 -- Back to the title from a running voyage. The scene is warm already.
@@ -47,6 +62,14 @@ function A:step(g,dt)
             if g.sound then g.sound:emit("spring",nil,.29,1.) end
         end
         return
+    end
+    if self.shaders then
+        self.painted=(self.painted or 0)+1
+        -- The first frames only put this screen up.
+        if self.painted>2 then self.shown=.5*self.shaders:step(30.) end
+        if self.shown<.5 then return end
+        renderer:SetViewport(0,self.view)
+        self.shaders,self.view=nil,nil
     end
     self.count=self.count+1
     local i=self.count
@@ -91,6 +114,14 @@ function A:step(g,dt)
         g.fx:weather(g.player:point(),c,0.,false,false)
     end
     if i>=2 and i<14 then w.zone:SetGBufferPostProcessEnabled(w.wetId,w.rainFX) end
+    self.shown=.5+.12*min(1.,i/warm)
+    if i==warm then self.waited=self.tick end
+    if i>=warm and self.film then
+        local filmed=self.film:preload(dt)
+        self.shown=.62+.38*filmed
+        if filmed<1. and self.tick-self.waited<20. then return end
+        self.film=nil
+    end
     if i>=warm then
         if self.menu then
             self.title=require("Game.Interface.Title").new(g)
@@ -140,15 +171,17 @@ function A:draw(v,w,h)
     P.motes(v,w,h,t)
     local x,y=w*.5,h*.5-96
     self:wordmark(v,x,y,size,k)
-    if self.count<warm then
-        local progress=self.count/warm
+    if self.shown<1. then
+        local progress=self.shown
         P.label(v,x,h-128,T"title.loading",18,P.paper,P.mid,241,1.7,false,w-80)
         P.line(v,x-171,h-94,x+171,h-94,P.sand,84)
         local endX=x-171+342*progress
         P.line(v,x-171,h-94,endX,h-94,P.amber,245,1.4)
         P.kite(v,endX,h-94,7,3,P.sand)
         P.gleam(v,endX,h-94,2.43,P.amber,1.53)
-        P.label(v,x,h-58,T"title.first_run",15,P.mist,P.mid,220,.6,false,w-80)
+        local note=T"title.first_run"
+        if self.shaders then note=T("title.shaders",self.shaders.next-1,self.shaders.total).."    ·    "..note end
+        P.label(v,x,h-58,note,15,P.mist,P.mid,220,.6,false,w-80)
     end
     nvgRestore(v)
 end

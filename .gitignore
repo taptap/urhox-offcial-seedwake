@@ -3,6 +3,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/ATTRIBUTION.md
 !/LOCAL-DEV.md
 !/Play.cmd
 !/Play.ps1

@@ -10,7 +10,7 @@ local K=require "_proc.Kit"
 local V=Vector3
 
 local function import(key)
-    local source=K.root.."../.cache/verdant/atelier/"..key..".skin"
+    local source=K.root.."../.cache/play/atelier/"..key..".skin"
     local f=File(source,FILE_READ)
     assert(f:ReadFileID()=="VH52","Missing or invalid "..key.." skin stream")
     local bones,boxes={},{}

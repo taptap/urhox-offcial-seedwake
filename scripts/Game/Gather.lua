@@ -78,7 +78,7 @@ local function play(g,f,land,point)
     local pitch=land and f.pitch or .68/f.duration
     local gain=land and f.motif.gain or .32
     local accepted=g.sound and g.sound:emit(cue,point,gain,pitch)
-    if g.test then
+    if g.driver then
         g.report(("VH/CATCH %s%d %s t=%.4f cue=%s gain=%.2f pitch=%.5f accepted=%s"):format(
             f.kind,f.index,land and "land" or "lift",g.age,cue,gain,pitch,tostring(accepted)))
     end
@@ -156,7 +156,7 @@ function G:update(g,dt)
                 local light=g.fx:flash(aim,true,1.88,3.64,.31)
                 light.color=Color(f.tone.x*.31,f.tone.y*.31,f.tone.z*.31)
                 play(g,f,true,aim)
-                if g.test then
+                if g.driver then
                     g.report(("VH/SOCKET %s%d distance=%.4f"):format(f.kind,f.index,(chest.worldPosition-here).length))
                 end
             end

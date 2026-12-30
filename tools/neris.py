@@ -9,9 +9,9 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-import horizon
+import play
 
-ASSETS = horizon.ROOT / 'assets'
+ASSETS = play.ROOT / 'assets'
 PREFAB = ASSETS / 'Prefabs/Neris.prefab'
 SCENE = ASSETS / 'Scenes/Main.xml'
 SLOTS = {
@@ -23,12 +23,12 @@ SLOTS = {
 
 def outfit():
     """Splice only the engine-baked player skin. Leave the rest of the world byte intact."""
-    receipt = horizon.CACHE/'Outfit.txt'
+    receipt = play.CACHE/'Outfit.txt'
     receipt.unlink(missing_ok=True)
-    horizon.run('_proc/Outfit.lua', 'Outfit', [], limit=60)
+    play.run('_proc/Outfit.lua', 'Outfit', [], limit=60)
     report = receipt.read_text('utf8').strip()
-    horizon.check_capture_log(horizon.CACHE/'Outfit.log', report)
-    horizon.meta()
+    play.check_capture_log(play.CACHE/'Outfit.log', report)
+    play.meta()
 
     def body(data):
         node, = [n for n in ET.fromstring(data).findall('node/node')
@@ -37,7 +37,7 @@ def outfit():
 
     original = SCENE.read_bytes()
     old = body(original)
-    new = body((horizon.CACHE/'Outfit.xml').read_bytes())
+    new = body((play.CACHE/'Outfit.xml').read_bytes())
     model = new.find('component[@type="AnimatedModel"]/attribute[@name="Model"]')
     assert report == 'VH/OUTFIT ' + model.get('value').split(';')[1]
     ids = {n.find('attribute[@name="Name"]').get('value'): n.get('id') for n in old.iter('node')}
@@ -99,13 +99,13 @@ def export_prefab():
 def ride(tag):
     """Actual express route with both player and mount poses until dismount."""
     assert re.fullmatch('[A-Za-z0-9]+',tag)
-    folder=horizon.CACHE
+    folder=play.CACHE
     if list(folder.glob(tag+'.*')) or list(folder.glob(tag+'_*.png')):
         raise FileExistsError('Choose a fresh ride name')
     args=['-vh-route=express','-vh-riding='+tag,'-vh-hud','-vh-proof='+(folder/tag).as_posix()]
-    horizon.run('main.lua',tag,args,1920,1080,limit=145)
+    play.run(play.BENCH,tag,args,1920,1080,limit=145)
     notes=(folder/(tag+'.txt')).read_text('utf8')
-    horizon.check_capture_log(folder/(tag+'.log'),notes)
+    play.check_capture_log(folder/(tag+'.log'),notes)
     assert 'dismounted=true' in notes and (folder/(tag+'_4.png')).is_file()
     assert (folder/(tag+'.joints')).is_file()
     print(next(line for line in notes.splitlines() if line.startswith('VH/RIDING ')))
@@ -116,16 +116,16 @@ def capture(study, tag, only='', width=1920):
         raise ValueError(f"Unknown character study {study!r}")
     assert re.fullmatch('[A-Za-z0-9]+', tag)
     assert width % 16 == 0
-    folder = horizon.CACHE
+    folder = play.CACHE
     if (folder / (tag + '.joints')).exists() or list(folder.glob(tag + '_*.png')):
         raise FileExistsError('Choose a fresh sitting name')
     args = ['-vh-study=' + study, '-vh-prefix=' + tag, '-vh-clean', '-vh-camera=1']
     if only:
         assert re.fullmatch('[A-Za-z0-9_]+', only)
         args.append('-vh-only=' + only)
-    horizon.run('main.lua', tag, args, width, width * 9 // 16, limit=240)
+    play.run(play.BENCH, tag, args, width, width * 9 // 16, limit=240)
     report = (folder / (tag + '.txt')).read_text('utf-8')
-    horizon.check_capture_log(folder / (tag + '.log'), report)
+    play.check_capture_log(folder / (tag + '.log'), report)
     count = int(re.search(r'VH/ALBUM complete=(\d+)', report)[1])
     cards = re.findall(r'VH/STUDY (\w+) VH/NERIS', report)
     assert len(cards) == len(set(cards)) == count

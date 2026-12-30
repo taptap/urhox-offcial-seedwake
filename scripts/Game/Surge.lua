@@ -4,6 +4,7 @@ local V,Q,C=Vector3,Quaternion,Color
 local Ink=require "Game.InkStroke"
 local Pressure=require "Game.Pressure"
 local Links=require "Game.Links"
+local Swell=require "Game.Swell"
 local max,min=math.max,math.min
 local function mat(name) return assert(cache:GetResource("Material","Materials/"..name..".xml")) end
 
@@ -206,8 +207,8 @@ function S:play(kind,pos,target,value)
     elseif kind=="splash" then
         local ocean=self.storm.ocean
         local clock=ocean:GetTime()
-        local wave=ocean:SampleSurface(V(pos.x,0,pos.z),clock)
-        local at=wave:IsValid() and wave.position or pos
+        local level,known=Swell.height(ocean,{},pos,clock)
+        local at=known and V(pos.x,level,pos.z) or pos
         self:burst("Spray",at,1)
         self.storm.water:SetShaderParameter("entry",Variant(V(at.x,at.z,clock)))
     elseif kind=="remember" and pos.y<0 then
@@ -246,6 +247,22 @@ function S:warnAt(position,radius,progress)
     self.cursor.enabled=progress>=0
     self.warn:SetShaderParameter("ratio",Variant(max(0.,progress)))
     self.warn:SetShaderParameter("energy",Variant(.84+.12*math.sin(self.age*9.46)))
+end
+
+-- One more mark for attacks that cover several places at once. They all fill at
+-- the same pace, so they share one material.
+function S:spot()
+    local n=self.scene:CreateChild("FaultSpot",LOCAL)
+    n.rotation=Q(90,V.RIGHT)
+    self.spotInk=self.spotInk or self.warn:Clone()
+    local ink=self.spotInk
+    glyph(n,self.plane,ink)
+    n.enabled=false
+    return {node=n,set=function(_,at,radius,progress)
+        n.position,n.scale=at,V.ONE*radius
+        ink:SetShaderParameter("ratio",Variant(progress))
+        ink:SetShaderParameter("energy",Variant(.92))
+    end}
 end
 
 function S:endShot()

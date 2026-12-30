@@ -43,7 +43,9 @@ function S.new(g,works)
     self.winch=ReedWinch.new(g.scene)
     self.leash=works:line("ReleaseLine","Amber")
     self.paths=require("Game.Wakes").new(g,works)
-    self.casing=works:stand("KeeperLocker",g.journey.seed.worldPosition+V(1.05,-.78,.35))
+    -- The duty rack stands on the floor of the lamp room, 3.63 m below the kit.
+    self.casing=works:stand("KeeperLocker",g.journey.seed.worldPosition+require("Game.ParasolCarry").berth+V(0,-.31,.14),
+        Q.IDENTITY,3.63)
     self.casing.enabled=false
     self.clasps={works:line("BrassDoor","Amber"),works:line("BrassDoor","Amber")}
     self.pennant=works:line("RedSailKnot","Zest")
@@ -82,6 +84,14 @@ function S.new(g,works)
     assert(#self.lamps==20)
     self:reset()
     return self
+end
+
+-- A lamp that belongs to somebody else. Live tells when it can be seen, hit runs
+-- when an arrow arrives. It never counts as one of the lamps of the voyage.
+function S:add(a)
+    self.lamps[#self.lamps+1]=a
+    self.byId[a.id]=a
+    L.show(a,false)
 end
 
 -- Opening a menu cancels a held string, never an arrow already in flight.
@@ -229,7 +239,7 @@ function S:show(g)
         elseif id=="valve1" or id=="valve2" then on=on and g.pressure.count==0
         elseif id:sub(1,6)=="flower" then
             on=on and (n~=12 or g.pressure.count==3 and not g.duel.active)
-        end
+        elseif a.live then on=on and a.live() end
         local range=id=="home" and 700 or a.side and 44 or 67
         on=on and (q-a.at).lengthSquared<range*range
         L.show(a,on,eye,t,self.lit[id] or false,a==self.focus)
@@ -281,7 +291,7 @@ local function impact(self,g,point,axis,lamp)
     else
         g.orbit.jiggle=max(g.orbit.jiggle,.14+.18*power)
     end
-    if g.test then
+    if g.driver then
         g.report(("VH/STRIKE t=%.4f target=%s power=%.3f"):format(g.age,lamp and lamp.id or "stone",power))
     end
 end
@@ -289,6 +299,12 @@ end
 function S:receive(g,a)
     local j,id=g.journey,a.id
     if self.lit[id] or not a.visible then return end
+    if a.hit then
+        self.flight.hits=self.flight.hits+1
+        impact(self,g,a.at,(g.orbit.camera.node.worldPosition-a.at):Normalized(),a)
+        a.hit()
+        return
+    end
     local kind,i=id:match("^(%a+)(%d)$")
     i=tonumber(i)
     local dest,anchor

@@ -116,18 +116,25 @@ function M.new(g)
         if self.saved then self:open("overwrite",2) else return self:leave() end
     end)
     add("chapters",function() self:open("chapters",1) end)
+    -- Straight to the switches for weather, time and render passes, in the scene of
+    -- the save or on the cape.
+    add("inspector",function()
+        self:leave(function() if self.saved then Save.apply(g,self.saved) end end)
+        g.visor:panels(true,false)
+        return true
+    end)
     add("settings",function() self:options() end)
     add("guide",function() self:open("guide",1) end)
     add("quit",function() self:open("quit",1) end)
-    for i,row in ipairs(main) do row.y=(self.saved and 366 or 380)+(i-1)*(self.saved and 53 or 58) end
+    for i,row in ipairs(main) do row.y=(self.saved and 366 or 380)+(i-1)*(self.saved and 49 or 53) end
     page("main","44%",nil,main)
     page("quit","100%",question("title.really_quit"),{
-        {label="title.back",y=369,run=function() self:open("main",#main) end},
+        {label="title.back",y=369,run=function() self:back() end},
         {label="title.quit",y=440,run=function() g.exiting=true g.report("VH/TITLE exit") end}})
     page("overwrite","100%",question("title.really_start"),{
         {label="title.overwrite",y=369,run=function() return self:leave(function() g.journey:again(g) end) end},
-        {label="title.back",y=440,run=function() self:open("main",1) end}})
-    page("guide","100%",guide,{{label="title.back",y=641,run=function() self:open("main",#main-1) end}})
+        {label="title.back",y=440,run=function() self:back() end}})
+    page("guide","100%",guide,{{label="title.back",y=641,run=function() self:back() end}})
     local chapters={}
     for i=1,Save.chapters do
         chapters[i]={chapter=i,y=74+(i-1)*92,run=function()
@@ -147,12 +154,16 @@ function M:focus(index)
 end
 
 function M:open(page,index)
+    if self.page=="main" then self.entry=self.index end
     self.pages[self.page]:SetVisible(false)
     self.page,self.index=page,index
     self.pages[page]:SetVisible(true)
     if self.g.sound then self.g.sound:emit("spring",nil,.146,1.07) end
     self.g.report("VH/TITLE "..page)
 end
+
+-- To the row the page was opened from.
+function M:back() self:open("main",self.entry or 1) end
 
 function M:options()
     self.settings=Options.new(self.g)
@@ -192,8 +203,7 @@ function M:update(dt)
     local click=self.intent
     self.intent=nil
     if step.back then
-        if self.page=="main" then self:open("quit",1)
-        else self:open("main",self.page=="chapters" and #self.items.main-3 or self.page=="guide" and #self.items.main-1 or 1) end
+        if self.page=="main" then self:open("quit",1) else self:back() end
         return
     end
     if step.y~=0 then self:focus((self.index-1+step.y)%#items+1) end

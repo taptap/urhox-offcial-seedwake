@@ -1,8 +1,8 @@
 -- Mesh compiler. Model files are written by the engine, then opened by resource name.
 local Prop = require "urhox-libs/Geometry/PropBuilder"
 ---@type table<string, any>
-local flags = require "Game.Options"
-local K = { root = assert(flags.root, "run via tools/horizon.py") .. "/assets/", count=0 }
+local flags = require "_proc.Flags"
+local K = { root = assert(flags.root, "run via tools/play.py") .. "/assets/", count=0 }
 local V=Vector3
 function K.new() return Prop.new() end
 

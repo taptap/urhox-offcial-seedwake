@@ -47,14 +47,14 @@ end
 function F:shoot(g,c,dt)
     local target=g.signals:target(g)
     if not target then return end
-    self.archer=self.archer or require("_proc.JourneyTest").new("express",self.report,require("Game.Options").proof)
+    self.archer=self.archer or require("_proc.JourneyTest").new("express",self.report,require("_proc.Flags").proof)
     self.archer:shoot(g,c,dt,target,0)
 end
 
 -- Use the normal acquisition route on the meadow. The other entries
 -- restore an area checkpoint, then supply the same right/left mouse input.
 function F:freeAim(g,c,dt)
-    local opts=require "Game.Options"
+    local opts=require "_proc.Flags"
     local area=opts.area or "meadow"
     local j,p,b=g.journey,g.player,g.signals
     local t=self.time
@@ -262,7 +262,7 @@ end
 -- then walk or swim into the real trigger. No pickup flags are written.
 function F:heirloom(g,c,dt)
     local V,p=Vector3,g.player
-    local opts=require "Game.Options"
+    local opts=require "_proc.Flags"
     if not self.relic then
         assert(not g.visor,"Use the relic route without -vh-hud")
         self.relic=tonumber(opts.relic) or tonumber(opts.from) or 3
@@ -418,7 +418,7 @@ end
 -- Touch the same input edges as the player. A stored weapon still owns
 -- its slot, and a single fresh tap must survive the reach for its grip.
 local function carry(self,g,c,dt)
-    local opts=require "Game.Options"
+    local opts=require "_proc.Flags"
     local t,j,b,d,h=self.time,g.journey,g.signals,g.duel,g.hero
     local kit,p=h.carry,g.player
     if self:cross(0.) then
@@ -585,7 +585,7 @@ end
 -- buttons and wheel events that belong to the journal or free camera.
 function F:slots(g,c,dt)
     sampleSlots(self,g)
-    local opts=require "Game.Options"
+    local opts=require "_proc.Flags"
     if opts.area=="carry" or opts.area=="empty" then return carry(self,g,c,dt) end
     local t,j,b,d,h=self.time,g.journey,g.signals,g.duel,g.hero
     local kit=h.carry
@@ -775,7 +775,7 @@ end
 local function windlass(self,g,c,dt)
     local V=Vector3
     local p,b,j=g.player,g.signals,g.journey
-    local opts=require "Game.Options"
+    local opts=require "_proc.Flags"
     self.archer=self.archer or require("_proc.JourneyTest").new("express",self.report,opts.proof)
     local photo=self.archer
     if opts.profile then self.frameProfile=winchProfile end
@@ -851,7 +851,7 @@ function F:read(g,dt)
     elseif name=="relic" then
         self:heirloom(g,c,dt)
     elseif name=="retrace" then
-        self.archer=self.archer or require("_proc.JourneyTest").new("express",self.report,require("Game.Options").proof)
+        self.archer=self.archer or require("_proc.JourneyTest").new("express",self.report,require("_proc.Flags").proof)
         self:retrace(g,c,dt)
     elseif name=="reef" or name=="archive" or name=="kiln" then
         -- These three isolated timing stations enter the local objective to avoid the
@@ -877,7 +877,7 @@ function F:read(g,dt)
         if self:cross(12.9) then
             -- Give the last input half a second to settle. External frame
             -- captures and performance passes own their own end condition.
-            local opts=require "Game.Options"
+            local opts=require "_proc.Flags"
             if opts.route=="walk" and not (opts.shot or opts.meter or opts.playfilm or opts.frame) then
                 self.report("VH/WALK complete")
                 g.exiting=true
@@ -930,7 +930,7 @@ function F:read(g,dt)
         -- Restore only the entrance to the foundry. Drive the normal
         -- pressure controls, direct dual-weapon combat and the departure.
         -- -vh-contact adds the shell-collision / whiff probe before the fight.
-        local opts=require "Game.Options"
+        local opts=require "_proc.Flags"
         local j,d=g.journey,g.duel
         assert(t<240.,"Keeper could not reach the next pad")
         if self:cross(0.) then
@@ -972,8 +972,8 @@ function F:read(g,dt)
                 assert(not g.herd[3].defeated and not g.herd[3].wreck and g.herd[3].alert==-1)
                 assert(self.samples>0 and self.closest>1.8,"Keeper overlapped the player")
                 if opts.solo then
-                    assert(d.bowHits==0 and d.blockCount==0 and d.swordHits>0 and d.dodgeCount>0,
-                        "Basic route used a bow or shield, or missed a required action")
+                    assert(d.bowHits>=3 and d.blockCount==0 and d.swordHits>0 and d.dodgeCount>0,
+                        "Basic route raised the parasol or missed a required action")
                     local seen=self.encounter.telegraphs or {}
                     assert(seen[1] and seen[2] and seen[3],"A whole phase passed without an attack warning")
                     self.report(("VH/SOLO warnings=3 broken=%d swords=%d rolls=%d hp=%.0f"):format(
@@ -1037,7 +1037,7 @@ function F:read(g,dt)
         end
     elseif name=="echo" or name=="uplink" then
         local j=g.journey
-        local signal=require("Game.Options").score
+        local signal=require("_proc.Flags").score
         if self:cross(.175) then
             -- The local shot can start with a trained crew. Use -vh-melody
             -- on the tour for validation through real pickups and controls.

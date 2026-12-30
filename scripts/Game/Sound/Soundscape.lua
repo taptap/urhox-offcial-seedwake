@@ -130,7 +130,7 @@ function M:bow(kind,power)
     local gain,pitch=spec[2]+spec[3]*power,spec[4]+spec[5]*power
     local ok=self:emit(spec[1],nil,gain,pitch)
     if kind=="loose" then self:emit("string",nil,.23+.24*power,.91+.22*power) end
-    if self.g.test then
+    if self.g.driver then
         self.g.report(("VH/STRING t=%.4f name=%s power=%.3f cue=%s gain=%.3f pitch=%.3f accepted=%s"):format(
             self.g.age,kind,power,spec[1],gain,pitch,tostring(ok)))
     end
@@ -301,7 +301,7 @@ function M:update(dt)
         end
         if g.hero.state~="Ground" or p.speed<=.91 then self.lastStep=nil end
     end
-    if (not self.ready and self.harmony:IsStarted() and self.clock>.67) or (g.test and self.head<=.0) then
+    if (not self.ready and self.harmony:IsStarted() and self.clock>.67) or (g.driver and self.head<=.0) then
         self.ready=self.harmony:IsStarted()
         g.report(self:check())
         self.head=8.3

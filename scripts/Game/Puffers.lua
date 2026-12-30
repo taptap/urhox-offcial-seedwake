@@ -43,6 +43,7 @@ end
 ---@field age number
 ---@field rest number
 ---@field quiet number
+---@field turn integer which half of the distant fish moves in this frame
 ---@field alongside boolean
 ---@field spent boolean
 ---@field told boolean
@@ -75,7 +76,7 @@ function P.new(scene)
         screenPlane=Plane(screen.worldDirection,center),screenCenter=center,
         vent=assert(cache:GetResource("CascadeParticleSystem","Effects/PufferVent.effect")),
         relief=assert(cache:GetResource("CascadeParticleSystem","Effects/PufferRelief.effect")),
-        facing=Q(0,0,0),age=0.,rest=0.,quiet=0.,spent=false,told=false},P)
+        facing=Q(0,0,0),age=0.,rest=0.,quiet=0.,turn=0,spent=false,told=false},P)
     for i,n in ipairs(scene:GetChild("Chestnuts"):GetChildren()) do
         local nursery,rank=n.name:match("^Nut(%d+)_(%d+)$")
         local mesh=n:GetComponent("StaticModel")
@@ -311,7 +312,7 @@ function P:pressure(t,dt,diver,g)
             g.hp=max(0.,g.hp-2.)
             g.hurt=max(g.hurt,.18)
             g.journey.survive=0.
-            if g.test then g.report("VH/GRAZE "..f.node.name.." hp="..g.hp.." t="..t) end
+            if g.driver then g.report("VH/GRAZE "..f.node.name.." hp="..g.hp.." t="..t) end
         end
     end
     if self.age>=charge+travel+fade then self:stop(1.74) end
@@ -382,9 +383,20 @@ function P:update(t,dt,diver,g)
     local blend=1.-math.exp(-dt*4.7)
     local eye=diver or (g and g.player:point())
     local sight=helping and g.journey.step==11 and g.player.aiming and g.orbit.camera.node
-    for _,f in ipairs(self.fish) do
+    self.turn=1-self.turn
+    for i,f in ipairs(self.fish) do
         local active=f==self.active
         local previous=f.air
+        local dt=dt
+        if eye and not active and not f.guiding and previous==0. and f.heat==0. then
+            -- Out of sight they wait. Far away every second frame will do.
+            local gap=(eye-f.pos).lengthSquared
+            if gap>76.^2 then goto away end
+            if gap>27.^2 then
+                if i%2==self.turn then goto away end
+                dt=dt*2.
+            end
+        end
         f.air=max(active and ease(fill) or 0.,f.air-dt*1.8)
         f.heat=max(active and ease(fill*1.9) or 0.,f.heat-dt*2.6)
         local angle=t*(.86+.22*f.seed)+f.phase
@@ -454,6 +466,7 @@ function P:update(t,dt,diver,g)
         self:place(f,pos,f.node.rotation:Slerp(turn,blend))
         f.mesh.instanceCustomData=Vector4(t*(3.4+.759*f.seed)+f.phase+f.strokes+1.5*f.heat,f.air,f.heat,f.seed+(soothed and not inflating and 1 or 0))
         if previous<.46 and f.air>=.46 then burst(f,self.vent) end
+        ::away::
     end
 end
 return P

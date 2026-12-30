@@ -2,7 +2,7 @@
 local Graph=require "urhox-libs/Rendering/TextureBaker/Graph"
 local R=require "urhox-libs/Rendering/TextureBaker/GraphRecipes"
 local K=require "_proc.Kit"
-local opt=require "Game.Options"
+local opt=require "_proc.Flags"
 local tile=1/assert(tonumber(opt.strata)) -- WTDetail.x is repeats per metre.
 
 -- The two WorldTerrain arrays have no AO slot. Bake only short-range contact

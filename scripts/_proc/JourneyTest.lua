@@ -1,7 +1,7 @@
 -- Black-box traversal of the actual playable entry. This controller only returns
 -- the keyboard/mouse actions. No teleports, grants, direct damage or quest writes.
 local Command=require "Game.Command"
-local settings=require "Game.Options"
+local settings=require "_proc.Flags"
 local faults=settings.faults
 local V=Vector3
 local abs,min,max,sin=math.abs,math.min,math.max,math.sin
@@ -51,6 +51,7 @@ local function focus(g,c,target,dt)
 end
 
 local Tour=require "_proc.TourTest"
+local Moves=require "Game.KeeperMoves"
 local nav={heading=heading,delta=delta,mouse=mouse,steer=steer,dive=dive}
 
 ---@class JourneyTest
@@ -122,6 +123,8 @@ end
 function T:shoot(g,c,dt,a,shot)
     if not a then return end
     local b=g.signals
+    -- After a fight the blade is still in hand.
+    if g.duel.slot~=1 then c.weapon=1 end
     local err=focus(g,c,a.at,dt)
     local ready=b.focus==a and b.flight.cooldown<=0 and not b.flight.pending
     c.fire=(ready and not b.down) or (b.down and b.chargeTime<.39)
@@ -288,7 +291,9 @@ local function swapShot(self,g,c,dt,cp)
     assert(cp.switched and d.slot==2 and cp.arrow.done,"Swap not observed before arrow settlement")
     assert(d.lastHitKind=="bow" and d.bowHits==cp.bowBefore+1 and d.hitSerial==cp.hitBefore+1,
         "Expected exactly one bow hit after switching")
-    assert(abs(cp.armor-d.armor-(12.+26.*cp.power))<.01,"Incorrect damage for a single swap shot")
+    -- A closed shell lets a quarter of the blow through.
+    local full,dealt=12.+26.*cp.power,cp.armor-d.armor
+    assert(abs(dealt-full*.25)<.01 or abs(dealt-full)<.01,"Incorrect damage for a single swap shot")
     if r.cooldown>0. then return end
     self.contactStats.swapShot=r.shots
     self.report(("VH/SWAPSHOT verified shot=%d hitsDelta=1 armor=%.2f->%.2f damage=%.2f"):format(
@@ -529,47 +534,33 @@ function T:contactStep(g,c,dt)
     return c
 end
 
-function T:duel(g,c,dt)
-    self:combatProofs(g)
-    local d,kit,q,b=g.duel,g.hero.carry,g.player:point(),g.signals
-    local p=g.player
-    local at=g.herd[3].node.worldPosition
-    local clock=(self.duelClock or 0.)+dt
-    self.duelClock=clock
-
-    local inWind=d.active and (d.mode=="sweep" or d.mode=="slam")
-    if inWind and not self.inWind then
-        self.windupNo=(self.windupNo or 0)+1
-        self.dodgeSent=false
+-- The nearest place beside the lines of steam. Nil while the current one is dry.
+local function dryPlace(d,q,axis)
+    local side=V(axis.z,0,-axis.x)
+    local function clear(point)
+        local best=99.
+        for _,jet in ipairs(d.jets) do
+            if not jet.done then best=min(best,gapXZ(jet.at,point)) end
+        end
+        return best
     end
-    self.inWind=inWind
-
-    -- Optional -vh-contact shell/miss probe runs once on entering the duel.
-    if settings.contact and not self.contactDone and d.active then
-        local cc=self:contactStep(g,c,dt)
-        if cc then return cc end
+    if clear(q)>1.95 then return end
+    for step=1,12 do
+        for s=-1,1,2 do
+            local point=q+side*(s*step*.4)
+            if point.x>-38 and point.x< -14 and point.z>187.5 and point.z<211.5 and clear(point)>2. then return point end
+        end
     end
+    return q+side*3.
+end
 
-    -- Fault 1: chip segment 2 (never break it) then real R recovery.
-    if faults and d.active and (d.phase or 1)>=2 and (d.broken or 0)>=1 and d.armor<=d.maxArmor-18. and not self.returned then
-        self.retPhase,self.retBroken,self.retArmor=d.phase,d.broken,d.armor
-        self.returned=true
-        c.reset=true
-        return c
-    end
-    if faults and self.returned and not self.returnSeen then
-        assert(not d.active and d.phase==self.retPhase and (d.broken or 0)==self.retBroken)
-        assert(math.abs(d.armor-self.retArmor)<.05 and g.pressure.count==3 and g.hp==100 and not d.field.origin)
-        assert(kit.view=="owned" and not kit.blocking and not b.down)
-        self.returnSeen=true
-        self.report(("VH/RETRY R retained phase=%d broken=%d armor=%.2f max=%.1f"):format(
-            d.phase,d.broken,d.armor,d.maxArmor))
-    end
-
-    -- Fault 2: stand out sweeps but eat a real heavy slam for knockdown & get-up.
-    if faults and self.returnSeen and not self.kdDone then
+-- A knockdown on the first plate, a recall and a defeat on the second. None of
+-- them may cost progress.
+function T:duelFaults(g,c,dt,inWind,at,q)
+    local d,kit,b,p=g.duel,g.hero.carry,g.signals,g.player
+    if not self.kdDone and d.phase==1 then
         self.kdClock=(self.kdClock or 0.)+dt
-        assert(self.kdClock<40.,"Heavy-slam knockdown probe stalled")
+        assert(self.kdClock<50.,"Heavy-slam knockdown probe stalled")
         local kd=tonumber(p.knockdown) or 0.
         local getUp=type(d.combatMove)=="table" and (tonumber(d.combatMove.getUp) or 0.) or 0.
         if not d.active then
@@ -582,19 +573,12 @@ function T:duel(g,c,dt)
                 self.report(("VH/KNOCKDOWN start age=%.3f hp=%.0f knockdown=%.2f stagger=%.2f"):format(
                     g.age or 0.,g.hp,kd,p.stagger or 0.))
             end
-            if g.hp<40. and not self.kdSawStart then
-                -- Recover a little before standing still for the heavy blow.
-                steer(g,c,Vector3(-26,2,189),dt,4,1.)
-            elseif inWind and d.mode=="slam" then
-                steer(g,c,d.mark,dt,3.,.3)
-            elseif inWind and d.mode=="sweep" and gapXZ(q,d.mark)<d.radius+.4 then
+            if inWind and d.mode=="slam" then steer(g,c,d.mark,dt,3.,.3)
+            elseif inWind and gapXZ(q,d.mark)<d.radius+.4 then
                 local away=q-d.mark
-                local yaw=heading(away.length>.01 and away or (q-at))
-                mouse(g,c,yaw,4,dt,false)
+                mouse(g,c,heading(away.length>.01 and away or (q-at)),4,dt,false)
                 c.z=1
-            else
-                steer(g,c,at,dt,5.,3.6)
-            end
+            else steer(g,c,at,dt,5.,3.6) end
             c.aim,c.burst,c.press,c.fire=false,false,false,false
             return c
         end
@@ -618,40 +602,117 @@ function T:duel(g,c,dt)
         end
         return c
     end
+    if self.retried then return end
 
-    -- Fault 3: defeat recovery retains broken segments and partial segment armor.
-    if faults and self.kdDone and not self.retried then
-        if g.hp<=0 or self.defeat then
-            if not self.defeat then
-                self.defeat=true
-                self.deadPhase,self.deadBroken,self.deadArmor=d.phase,d.broken,d.armor
-            end
-            if not d.active then
-                assert(g.hp==100 and g.pressure.count==3 and g.journey.key and not d.cleared)
-                assert(d.phase==self.deadPhase and (d.broken or 0)==self.deadBroken)
-                assert(math.abs(d.armor-self.deadArmor)<.05,"defeat recovery lost partial armor")
-                assert(kit.view=="owned" and not kit.blocking)
-                self.retried=true
-                self.report(("VH/RETRY defeat retained phase=%d broken=%d armor=%.2f max=%.1f hp=%.0f"):format(
-                    d.phase,d.broken,d.armor,d.maxArmor,g.hp))
-            else
-                return c
-            end
-        else
-            self.deathClock=(self.deathClock or 0.)+dt
-            assert(self.deathClock<95.,"Keeper could not down tanking player")
-            if inWind then steer(g,c,d.mark,dt,6,.3)
-            else steer(g,c,at,dt,6,2.9) end
-            c.aim,c.burst,c.press,c.fire=false,false,false,false
-            return c
-        end
+    -- One notch of the second plate is gone. Go back to the checkpoint.
+    if d.active and d.phase==2 and d.armor<=d.maxArmor-18. and not self.returned then
+        self.retPhase,self.retBroken,self.retArmor=d.phase,d.broken,d.armor
+        self.returned=true
+        c.reset=true
+        return c
     end
+    if self.returned and not self.returnSeen then
+        assert(not d.active and d.phase==self.retPhase and (d.broken or 0)==self.retBroken)
+        assert(math.abs(d.armor-self.retArmor)<.05 and g.pressure.count==3 and g.hp==100 and not d.field.origin)
+        assert(kit.view=="owned" and not kit.blocking and not b.down)
+        self.returnSeen=true
+        self.report(("VH/RETRY R retained phase=%d broken=%d armor=%.2f max=%.1f"):format(
+            d.phase,d.broken,d.armor,d.maxArmor))
+    end
+    if not self.returnSeen then return end
 
+    if g.hp<=0 or self.defeat then
+        if not self.defeat then
+            self.defeat=true
+            self.deadPhase,self.deadBroken,self.deadArmor=d.phase,d.broken,d.armor
+        end
+        if d.active then return c end
+        assert(g.hp==100 and g.pressure.count==3 and g.journey.key and not d.cleared)
+        assert(d.phase==self.deadPhase and (d.broken or 0)==self.deadBroken)
+        assert(math.abs(d.armor-self.deadArmor)<.05,"defeat recovery lost partial armor")
+        assert(kit.view=="owned" and not kit.blocking)
+        self.retried=true
+        self.report(("VH/RETRY defeat retained phase=%d broken=%d armor=%.2f max=%.1f hp=%.0f"):format(
+            d.phase,d.broken,d.armor,d.maxArmor,g.hp))
+        return
+    end
+    -- Walk into the steam until it wins.
+    self.deathClock=(self.deathClock or 0.)+dt
+    assert(self.deathClock<95.,"Keeper could not down tanking player")
+    steer(g,c,d.active and at or d.centre,dt,6,.5)
+    c.aim,c.burst,c.press,c.fire=false,false,false,false
+    return c
+end
+
+-- Second plate: stay out of the steam and shoot the lamp that opens.
+function T:lampPlate(g,c,dt,at,q)
+    local d,b=g.duel,g.signals
+    if d.slot~=1 then c.weapon=1 end
+    local gap=gapXZ(at,q)
+    local toward=V(at.x-q.x,0,at.z-q.z):Normalized()
+    local dry=(d.mode=="steam" or d.mode=="burst") and dryPlace(d,q,toward)
+    if d.mode~=self.steamMode then self.steamMode,self.dodgeSent=d.mode,false end
+    if dry then
+        mouse(g,c,heading(at-q),6,dt,false)
+        setWorldMove(c,g.orbit.yaw,heading(dry-q))
+        if d.mode=="steam" then
+            self:queueProof(g,981,.5)
+            if d.duration-d.time<=.2 and (d.cool or 0.)<=0. and (d.dodge or 0.)<=0. and not self.dodgeSent then
+                c.burst,self.dodgeSent=true,true
+            end
+        end
+        return c
+    end
+    if d.vent then
+        self:queueProof(g,982,.3)
+        self:shoot(g,c,dt,d.vents[d.vent],983)
+        return c
+    end
+    mouse(g,c,heading(at-q),6,dt,false)
+    if gap<8.5 and d.mode~="steam" then
+        -- Of the open corners, the one that leaves the most room.
+        local best,score=nil,-99.
+        for _,x in ipairs({-36.,-26.,-16.}) do
+            for _,z in ipairs({189.,209.}) do
+                local point=V(x,2,z)
+                local value=gapXZ(point,at)-.6*gapXZ(point,q)
+                if value>score then best,score=point,value end
+            end
+        end
+        if gapXZ(best,q)>.6 then setWorldMove(c,g.orbit.yaw,heading(best-q)) end
+    end
+    return c
+end
+
+-- Answer every plate the way the game teaches it.
+function T:duel(g,c,dt)
+    self:combatProofs(g)
+    local d,q,p=g.duel,g.player:point(),g.player
+    local at=g.herd[3].node.worldPosition
+    local clock=(self.duelClock or 0.)+dt
+    self.duelClock=clock
+
+    local inWind=d.active and (d.mode=="sweep" or d.mode=="slam")
+    if inWind and not self.inWind then
+        self.windupNo=(self.windupNo or 0)+1
+        self.dodgeSent=false
+    end
+    self.inWind=inWind
+
+    -- Optional -vh-contact shell/miss probe runs once on entering the duel.
+    if settings.contact and not self.contactDone and d.active then
+        local cc=self:contactStep(g,c,dt)
+        if cc then return cc end
+    end
+    if faults then
+        local cc=self:duelFaults(g,c,dt,inWind,at,q)
+        if cc then return cc end
+    end
     if not d.active then
         steer(g,c,d.centre,dt,12,1.)
         return c
     end
-    assert(self.duelClock<(faults and 280. or 170.),"Direct-input duel stalled")
+    assert(self.duelClock<(faults and 300. or 190.),"Direct-input duel stalled")
 
     -- Dedicated real-input lateral roll strip for brakes motion review.
     if settings.route=="brakes" and not self.rollStrip and not self.rollStripDone and d.active
@@ -679,67 +740,70 @@ function T:duel(g,c,dt)
     end
 
     local gap=gapXZ(at,q)
-    -- The basic route must be winnable with movement, dodge and one attack button.
+    -- Solo never raises the parasol. Tempo wants a parry, its counter and the chain.
     local solo=settings.route=="brakes" and settings.solo
-    if solo and inWind then
+    local tempo=settings.route=="brakes" and settings.tempo
+    if d.parry and d.flash>0. then self.parried=true end
+    if d.chained then self.chainSeen=true self:queueProof(g,977,.3) end
+    if inWind or d.mode=="steam" then
         self.telegraphs=self.telegraphs or {}
         self.telegraphs[d.phase]=true
     end
-    if solo or (d.bowHits or 0)>=4 then self.swordStage=true end
-    local u=inWind and min(1.,d.time/max(.01,d.duration)) or 0.
-    local danger=gapXZ(d.mark,q)<d.radius+.3
-    local tempo=settings.route=="brakes" and settings.tempo
-    if tempo and d.parry and d.flash>0. then self.parried=true end
-    if tempo and d.chained then self.chainSeen=true self:queueProof(g,977,.3) end
-    local wantBlock=not solo and inWind and self.swordStage and (not self.sawBlock or self.sawDodge and self.windupNo%2==1)
-    if tempo then wantBlock=inWind and self.swordStage and (d.phase<3 or not self.parried) end
-    local wantEvade=inWind and not wantBlock and (danger or not self.sawDodge)
-
-    if wantBlock then
-        mouse(g,c,heading(at-q),8,dt,true)
-        if d.slot~=2 then c.weapon=2 end
-        c.aim=not tempo or self.parried or d.duration-d.time<=.345
-        c.z=gap>4.3 and 1 or 0
-        c.x=0
-        return c
-    end
-    if wantEvade then
-        mouse(g,c,heading(at-q),8,dt,true)
-        c.x=(self.windupNo%2==0 and 1 or -1)
-        c.z=0
-        if d.duration-d.time<=.23 and (d.cool or 0.)<=0. and (d.dodge or 0.)<=0. and not self.dodgeSent then
-            c.burst=true
-            self.dodgeSent=true
-        end
-        return c
-    end
-
-    if not self.swordStage then
-        if d.slot~=1 then c.weapon=1 end
-        focus(g,c,g.herd[3].bone.Hull.worldPosition,dt)
-        if b.down then
-            c.fire=b.chargeTime<.56
-            c.press=false
-        elseif d.slot==1 and not b.snap and b.flight.cooldown<=0 and not b.flight.pending and not b.waitUp then
-            c.fire,c.press=true,true
-        end
-        if u>=.55 and inWind and not danger then c.z=0
-        elseif gap<7. then c.z=-1
-        elseif gap>11.5 then c.z=1
-        end
-        return c
-    end
-
+    if d.phase==2 then return self:lampPlate(g,c,dt,at,q) end
     if d.slot~=2 then c.weapon=2 end
-    steer(g,c,at,dt,5.5,3.35)
-    local allowSwing=solo or d.mode=="break" or self.sawBlock or (d.armor or 0.)>28.
-    if faults and not self.returned and (d.phase or 1)>=2 then
-        allowSwing=(d.armor or 0.)>d.maxArmor-58.
+    local grounded=p.walk.onGround
+    local free=(d.cool or 0.)<=0. and (d.dodge or 0.)<=0.
+    local open=Moves.open(d)
+
+    if inWind then
+        local left=d.duration-d.time
+        mouse(g,c,heading(at-q),8,dt,true)
+        if d.phase==3 and d.mode=="slam" then
+            -- Out of the circle first. The ring comes afterwards.
+            c.z=gapXZ(d.mark,q)<d.radius+.6 and -1 or 0
+            if c.z~=0 and left<=.2 and free and not self.dodgeSent then c.burst,self.dodgeSent=true,true end
+        elseif solo or self.windupNo%3==0 or tempo and d.phase==3 and not self.chainSeen then
+            c.x=self.windupNo%2==0 and 1 or -1
+            if left<=.23 and free and not self.dodgeSent then c.burst,self.dodgeSent=true,true end
+        else
+            c.aim=left<=.345
+            c.z=gap>4.3 and 1 or 0
+        end
+        return c
     end
-    if tempo and ((d.phase==2 and not self.parried) or (d.phase==3 and not self.chainSeen)) then
-        allowSwing=false
+
+    if d.phase==3 then
+        local close,pending=99.,false
+        for _,ring in ipairs(d.rings) do
+            local span=gapXZ(ring.at or at,q)
+            if ring.wait then pending=true
+            elseif ring.live and not ring.hit and ring.r<span+.2 then close=min(close,span-ring.r) pending=true end
+        end
+        mouse(g,c,heading(at-q),8,dt,false)
+        if open then
+            self:queueProof(g,984,.25)
+            if grounded and close<2.6 then
+                c.jump=true
+                self:queueProof(g,985,.16)
+            end
+            if not pending or close<2.6 then
+                c.z=gap>2.9 and 1 or 0
+                if grounded and not pending and gap<4.6 and clock-(self.lastLeap or -9.)>1.1 then
+                    c.jump,self.lastLeap=true,clock
+                end
+            end
+            if not grounded and p.air>.1 and gap<5. and not self.cleaving then
+                c.press,self.cleaving=true,true
+                self:queueProof(g,986,.3)
+            elseif grounded then self.cleaving=false end
+        elseif gap>5.6 then c.z=1
+        elseif gap<4.4 then c.z=-1 end
+        return c
     end
-    if allowSwing and gap<5.4 and d.slot==2 and clock-(self.lastSwing or -10.)>=.32 then
+
+    -- First plate. Bait the next swing from the edge of its reach, then close in.
+    steer(g,c,at,dt,5.5,open and 2.9 or 4.1)
+    if open and gap<5.2 and clock-(self.lastSwing or -10.)>=.32 then
         c.press=true
         self.lastSwing=clock
     end
@@ -1293,7 +1357,8 @@ function T:read(g,dt)
                 self.rounded=dive(g,c,V(-15.75,-10.28,98.73),dt)<1.23
             elseif q.z<96.32 then dive(g,c,V(self.revisit and -33.91 or -15.86,-9.63,98),dt)
             else dive(g,c,j.point,dt) end
-            if g.duel.melee and not g.duel.stem then
+            if g.duel.river and not g.duel.stem then
+                if g.duel.slot~=2 then c.weapon=2 end
                 c.aim=true
                 if g.hero.carry.blocking then self:proof(219) end
             end
@@ -1365,6 +1430,7 @@ function T:read(g,dt)
         elseif pump.count>0 then
             assert(not j.interactive)
             local side=pump:nextValve()
+            if g.duel.slot~=2 then c.weapon=2 end
             local gap=steer(g,c,j.point,dt,18.,.91)
             if side==2 then
                 c.aim=true
@@ -1450,8 +1516,24 @@ function T:read(g,dt)
             assert((g.orbit.camera.node.position-h.boats[1].position).length<48.)
         end
         if t<18. then return c end
-        assert(not h.filming and h.called and h.boats[1].position.x<20.)
-        assert((g.orbit.camera.node.position-q).length<10.)
+        assert(not h.filming and h.called and h.harbour and h.boats[1].position.x<20.)
+        if not self.rested and not j.reply then
+            -- The closing view has to hold the fleet, Xiaoman and the lit markers.
+            local view=g.orbit.camera
+            local function inside(at)
+                local xy=view:WorldToScreenPoint(at)
+                return xy.x>.04 and xy.x<.96 and xy.y>.04 and xy.y<.96
+                    and (at-view.node.worldPosition):DotProduct(view.node.worldDirection)>0.
+            end
+            assert(h.resting and inside(q+V.UP),"Xiaoman is not in the closing view")
+            for i=1,h.count do assert(inside(h.boats[i].worldPosition+V.UP*5.),"Boat "..i.." is not in the closing view") end
+            local markers=0
+            for _,lamp in ipairs(g.network.light) do if inside(lamp.worldPosition) then markers=markers+1 end end
+            assert(markers>=10,"Only "..markers.." markers in the closing view")
+            self.report("VH/REST boats="..h.count.." markers="..markers)
+            self.rested=true
+            self:proof(84)
+        end
         if settings.explore and not self.explored then
             assert(self.backtrack and self.cutAway and self.wrongSail and self.furnaceVisited and self.touchedFlower and g.flowers.saved[5])
             assert(g.keeps.seen.memory[1] and g.focus.studied[1])

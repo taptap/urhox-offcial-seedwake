@@ -1,7 +1,7 @@
 -- Standalone Runtime has no editor screenshot switch. Use the normal game
 -- events and read the previous completed frame before advancing the next.
-require "main"
-local options = require "Game.Options"
+require "_proc.Bench"
+local options = require "_proc.Flags"
 local output = assert(options.shot)
 local target = assert(tonumber(options.frame))
 local tick = HandleUpdate

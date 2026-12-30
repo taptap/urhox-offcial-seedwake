@@ -113,7 +113,7 @@ M.__index=M
 function M.new(scene,weather,net,hero,screen,opt,report)
     local trail=opt.study=="trail"
     local rig=opt.study=="rig" or opt.study=="cycle" or trail
-    local folder=opt.root.."/.cache/verdant/"
+    local folder=opt.root.."/.cache/play/"
     local prefix=tostring(opt.prefix or "Study")
     assert(string.match(prefix,"^%w+$"))
     engine.minFps=60
@@ -286,7 +286,7 @@ end
 function M.ride(game,options)
     local label=tostring(options.riding)
     assert(string.match(label,"^%w+$") and options.route=="express")
-    local file=File(options.root.."/.cache/verdant/"..label..".joints",FILE_WRITE)
+    local file=File(options.root.."/.cache/play/"..label..".joints",FILE_WRITE)
     assert(file:IsOpen())
     local total,peak=0,0.
     local actor=game.hero.mesh.skeleton

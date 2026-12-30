@@ -6,7 +6,7 @@ from struct import pack,unpack_from
 import json
 import numpy as np
 here=Path(__file__).resolve().parent
-folder=here.parents[2]/'.cache/verdant/atelier'
+folder=here.parents[2]/'.cache/play/atelier'
 fmt={5120:'i1',5121:'u1',5122:'<i2',5123:'<u2',5125:'<u4',5126:'<f4'}
 channels={'VEC2':2,'VEC3':3,'VEC4':4,'SCALAR':1,'MAT4':16}
 vertex=np.dtype([('p','<f4',3),('n','<f4',3),('c','u1',4),('uv','<f4',2),

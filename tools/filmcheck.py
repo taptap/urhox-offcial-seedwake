@@ -122,7 +122,7 @@ def verify(p,size,seconds,share=False):
 
 if __name__=='__main__':
     import sys
-    root=Path(__file__).resolve().parents[1]/'.cache'/'verdant'
+    root=Path(__file__).resolve().parents[1]/'.cache'/'play'
     name,first,count=sys.argv[1:4]
     assert name.isalnum()
     print(json.dumps(monitor(bmp_luma(root/name,int(first),int(count)),int(first))))

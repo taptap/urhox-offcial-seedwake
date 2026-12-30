@@ -2,14 +2,14 @@
 
 All mipmaps keep coverage premultiplied (an open sky texel is transparent).
 Rows are top-to-bottom; +X,-X,+Y,-Y,+Z,-Z are the six native view directions.
-Usage: python -B tools/horizon.py --survey-probes
+Usage: python -B tools/play.py --survey-probes
 """
 from pathlib import Path
 import struct
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-INPUT = ROOT/'.cache/verdant/probe-raw'
+INPUT = ROOT/'.cache/play/probe-raw'
 TARGET = ROOT/'assets/Reflections'
 RES, LEVELS, TAPS = 256, 9, 256
 NORMAL = np.repeat(np.eye(3, dtype=np.float32), 2, axis=0)

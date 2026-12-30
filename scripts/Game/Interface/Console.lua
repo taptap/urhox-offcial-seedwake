@@ -5,6 +5,7 @@ local Desk=require "Game.Interface.Desk"
 local Specimen=require "Game.Interface.Specimen"
 local Options=require "Game.Interface.Options"
 local Keys=require "Game.Keys"
+local Quality=require "Game.Quality"
 local min,max=math.min,math.max
 ---@class ExpeditionConsole
 ---@field g ArkSession
@@ -31,16 +32,15 @@ local min,max=math.min,math.max
 ---@field zoomable boolean
 ---@field last boolean
 ---@field block number
----@field opt table<string,any>
 local M={}
 M.__index=M
 
 ---@param g ArkSession
-function M.new(g,opt)
+function M.new(g)
     local zone=g.weather.zone
     ---@type ExpeditionConsole
-    local self=setmetatable({g=g,opt=opt,pageKey=0.,timeout=0.,binding=false,zoomable=false,
-        flags={ssgi=zone.ssgiEnabled,ssr=zone.ssrEnabled,fog=zone.volumetricFogEnabled,
+    local self=setmetatable({g=g,pageKey=0.,timeout=0.,binding=false,zoomable=false,
+        flags={ssgi=zone.ssgiEnabled,ssr=Quality.mirror,fog=zone.volumetricFogEnabled,
             iris=true,wet=true,lens=true,pulse=false,perf=false},open=false,menu=false,perf=false,fps=0.,clock=0.,span=0.,count=0,
         flyTime=0.,last=false,block=0.},M)
     UI.Init({theme="game-dark",fonts={{family="sans",weights={
@@ -83,7 +83,7 @@ function M:toggle(k)
     local on=not self.flags[k]
     self.flags[k]=on
     if k=="ssgi" then z.ssgiEnabled=on
-    elseif k=="ssr" then z.ssrEnabled=on
+    elseif k=="ssr" then Quality.reflect(on)
     elseif k=="fog" then z.volumetricFogEnabled=on
     elseif k=="iris" then
         -- The native light function explicitly accepts an empty resource.

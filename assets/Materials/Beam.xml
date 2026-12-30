@@ -1,7 +1,4 @@
 <material>
-    <technique name="Techniques/PBR/PBRNoTexture.xml" />
-    <parameter name="MatDiffColor" value="0.20 0.59 0.61 1" />
-    <parameter name="MatEmissiveColor" value="0.09 3.1 3.7" />
-    <parameter name="Roughness" value="0.26" />
-    <parameter name="Metallic" value="0.28" />
+    <surfaceshader name="Shaders/BLGL/Softbox.shader" />
+    <parameter name="hue" value=".09 3.1 3.7" />
 </material>

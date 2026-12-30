@@ -41,7 +41,7 @@
 ## 水墨武器与动作
 
 - **松燕伞盾剑**　灯室交接和主角使用同一套[伞盾剑预制体](../assets/Prefabs/ParasolField.prefab)。收拢时直接贴背，剑身插入中轴。展开后左手握盾柄，右手抽剑。38 根骨骼包括中轴、滑套和 12 组伞骨、撑杆、扣件。[ParasolCarry](../scripts/Game/ParasolCarry.lua) 处理背负与交接，[ParasolMotion](../scripts/Game/ParasolMotion.lua) 负责格挡、挥剑和反击。
-- **松翎弓**　[引缆弓预制体](../assets/Prefabs/InkBowField.prefab)用于巡灯架和角色手持。[InkBow](../scripts/Game/InkBow.lua) 驱动 7 骨弓身、两侧连杆、弦、箭筒和吊饰。筒内、搭弦和离弦三处共用 `InkArrow.mdl`。引缆弓仍可在非任务区域自由射击。
+- **松翎弓**　[松翎弓预制体](../assets/Prefabs/InkBowField.prefab)用于巡灯架和角色手持。[InkBow](../scripts/Game/InkBow.lua) 驱动 7 骨弓身、两侧连杆、弦、箭筒和吊饰。筒内、搭弦和离弦三处共用 `InkArrow.mdl`。非任务区域也可以自由射击。
 - **角色绑定**　[五层状态机](../scripts/FSM/Neris.fsm)负责移动、交互、重心、上身攻防和支撑腿。33 段动画与 [3C 骨架](../assets/official-3c-shooter/Skeletons/VoxelMale_Skeleton.skeleton) 配套。[PetalRig](../scripts/Game/PetalRig.lua) 在握点和脚底解算时转换骨骼坐标。换装时应一起核对角色模型、动作、轴向表和场景中的物理约束。
 - **武器笔触**　[松翎弓](captures/M23/Arrow.webp)的墨线沿两段弓弦收向指尖，箭尾拖出飞白，打中实物才散墨。灯心保留青色确认，满弓点灯多一圈回墨。[松燕伞盾剑](captures/M23/Blade.webp)按剑尖的实际轨迹落笔，格挡和伞冲沿伞缘出墨，回光从伞柄连到镜灯。弦、箭迹和回光共用 [Brushstroke](../assets/Shaders/BLGL/Brushstroke.shader)，剑弧和伞缘用 [ParasolWake](../assets/Shaders/BLGL/ParasolWake.shader)。
 

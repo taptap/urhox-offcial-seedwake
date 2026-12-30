@@ -21,7 +21,7 @@ import uuid
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
-from horizon import CACHE, PROJECT, ROOT, BIN, run, verify, check_capture_log
+from play import BENCH, CACHE, PROJECT, ROOT, BIN, run, verify, check_capture_log
 from filmcheck import digest, probe, monitor, bmp_luma, verify as validate_movie
 from score import render as mix, read_strokes, VERTICAL, BLOOMS, RIBS, PADS, VENTS, REPLIES
 
@@ -73,7 +73,7 @@ def workflow():
     """Keep tooling separate from the scene so a presentation-only reframe
     remains possible while retaining provenance for both recording and mix."""
     h=hashlib.sha256()
-    for name in ('horizon.py','pipeline.py','score.py','filmcheck.py'):
+    for name in ('play.py','pipeline.py','score.py','filmcheck.py'):
         h.update(name.encode())
         h.update(bytes.fromhex(digest(ROOT/'tools'/name)))
     return h.hexdigest()
@@ -211,7 +211,7 @@ def shoot():
                '-vh-director='+take.as_posix(),'-vh-bank='+bank.as_posix()]
     announce(f'Recording {len(STARTS)} takes, 4,500 native 3840 x 2160 frames')
     start=time.monotonic()
-    run('main.lua',take.name,arguments,3840,2160)
+    run(BENCH,take.name,arguments,3840,2160)
     slate['record_seconds']=round(time.monotonic()-start,2)
     slate['cinema']=markers(take)
     announce('Mixing from the recorded animation and camera cues')

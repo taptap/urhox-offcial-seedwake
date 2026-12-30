@@ -2,7 +2,7 @@
 
 ## 引擎位置
 
-启动器 [tools/horizon.py](tools/horizon.py) 按以下顺序查找 UrhoX 引擎根目录，`Play.cmd` 和 `Play.ps1` 都经由它：
+启动器 [tools/play.py](tools/play.py) 按以下顺序查找 UrhoX 引擎根目录，`Play.cmd` 和 `Play.ps1` 都经由它：
 
 1. 环境变量 `URHOX_ENGINE`；
 2. 项目根目录的 `urhox.local.json`（已加入 `.gitignore`，只在本机生效）；
@@ -18,9 +18,9 @@
 
 ## 常用命令
 
-- `.\Play.cmd --doctor`：显示引擎根目录、实际程序、SHA-256、构建类型和资源目录。每次启动会把二进制摘要、PID 和时间记录到 `.cache/verdant/runs.jsonl`。
+- `.\Play.cmd --doctor`：显示引擎根目录、实际程序、SHA-256、构建类型和资源目录。每次启动会把二进制摘要、PID 和时间记录到 `.cache/play/runs.jsonl`。
 - `.\Play.cmd --renderer dx11`：改用 Direct3D 11，可与其他参数合用。默认是 Vulkan。
-- `.\Play.cmd --shot CoastReview --frame 180 --size 1600x900`：截取指定帧后退出，图片默认写入 `.cache/verdant/`。每次使用未占用的名称。
+- `.\Play.cmd --shot CoastReview --frame 180 --size 1600x900`：截取指定帧后退出，图片默认写入 `.cache/play/`。每次使用未占用的名称。
 - `.\Play.cmd --check-assets`：只读校验场景和资产。`python -B tools/check_sampling.py` 在运行时核对材质采样。
 - `.\Play.cmd --meta`：用项目构建器补齐资源元数据。`.\Play.cmd --build`：本地扫描与场景校验，生成 `.build/preview/manifest.json`，不上传、不发布。
 - 若项目内出现 `.build/debug/manifest.json`、`dist/latest.json` 或 `offline.json`，先移走再启动，它们会覆盖源码目录。
@@ -28,6 +28,24 @@
 地形重建需要与 Runtime 同目录的 `WorldTerrainCLI.exe`，已有地形可直接运行。缺少相应工具时只停止对应操作。
 
 海面着色器 [Tide.shader](assets/Shaders/BLGL/Tide.shader) 在 Direct3D 11 上刚好用满 16 个贴图位置。给它加贴图前先读文件开头的说明，并用 `--renderer dx11` 从水上和水下各看一遍海面。
+
+## 代码从哪里看起
+
+- [main.lua](scripts/main.lua)：正式入口，只做三件事：打开场景、开始旅程、转发引擎事件。
+- [Stage.lua](scripts/Game/Stage.lua)：加载烘焙好的场景，启动天气、海面、植被、机械兽、主角和灯塔。
+- [Session.lua](scripts/Game/Session.lua)：把玩家、任务、战斗、收集、声音和界面接到舞台上，规定每帧的先后顺序。
+- `scripts/Game` 里其余文件各管一件事，文件开头写明用途。`Game/Interface` 是界面，`Game/Sound` 用代码合成全部音效。
+- `scripts/_proc` 是离线制作和开发工具，正式游戏不加载。
+
+给启动器加任何 `-vh-` 参数，都会改从 [_proc/Bench.lua](scripts/_proc/Bench.lua) 启动。它打开同一个舞台，用来跑回放、截图、录制和测时，不读写玩家的设置和存档。
+
+| 命令 | 作用 |
+|---|---|
+| `.\Play.cmd -vh-route=express -vh-hud` | 自动玩一遍主线，约三分钟 |
+| `.\Play.cmd -vh-route=tour` | 主线加全部收集 |
+| `.\Play.cmd -vh-route=brakes -vh-hud` | 从铸厂开始，打完铁蟹战 |
+| `.\Play.cmd -vh-route=studio` | 逐个点检视台的按钮 |
+| `.\Play.cmd -vh-route=express -vh-meter --tag <名称>` | 记录每帧耗时，再用 `python tools/performance.py <名称>` 汇总 |
 
 ## 文案和语言
 

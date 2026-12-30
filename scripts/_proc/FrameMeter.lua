@@ -1,6 +1,6 @@
 -- Opt-in instrumentation for live play. Never used to drive game time or a PV.
 local M={}
-local samples,limit,interval=0,0,0
+local samples,limit,interval,upto=0,0,0,99
 local last,first=0,0
 local lastGpu=""
 local valid=0
@@ -14,6 +14,7 @@ local closed=false
 function M.open(opt,report)
     say=report
     limit=math.floor(tonumber(opt.stopafter) or 0)
+    upto=tonumber(opt.upto) or 99
     interval=math.floor(tonumber(opt.views) or (opt.views and 31 or 0))
     local enabled=opt.timestamps~="0"
     graphics:SetProfilerEnabled(enabled)
@@ -63,7 +64,7 @@ function M:sample(dt,g)
         renderer:GetTemporalShadowMemoryUse(),c.x,c.y,c.z,c.w,t.x,t.y,t.z,t.w,readGPU()))
     last=now
     if samples%240==0 then frames:Flush() end
-    if g and limit>0 and samples>=limit then g.exiting=true end
+    if g and (limit>0 and samples>=limit or g.journey.step>upto) then g.exiting=true end
 end
 
 function M:finish()

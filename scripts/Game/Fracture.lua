@@ -3,6 +3,7 @@
 local V,Q=Vector3,Quaternion
 local Ink=require "Game.Markings"
 local Breakup=require "Game.Breakup"
+local Swell=require "Game.Swell"
 local min,max,sin,cos=math.min,math.max,math.sin,math.cos
 
 ---@class TideFragment
@@ -18,14 +19,13 @@ local min,max,sin,cos=math.min,math.max,math.sin,math.cos
 ---@field filament Material|nil
 ---@field lift number
 ---@field fall number
----@field lastPosition Vector3
----@field sampleIndex integer
+---@field crest table|nil the sea around it, see Swell
 
 ---@class ArkFracture
 ---@field scene Scene
 ---@field ocean WaterWorld
 ---@field trails ArkWakes
----@field points Vector3[]
+---@field crest table the sea around the swimmer, see Swell
 ---@field lock Node
 ---@field door Node
 ---@field scrap Node
@@ -49,7 +49,7 @@ F.__index=F
 local function fragment(n,h,permanent)
     local b=n:GetComponent("RigidBody")
     return {node=n,rigid=b,spawn=n.worldPosition,rotation=n.worldRotation,scale=h,
-        wet=false,struck=false,permanent=permanent,age=0.,lift=21.4,fall=0.,lastPosition=n.worldPosition,sampleIndex=0} --[[@as TideFragment]]
+        wet=false,struck=false,permanent=permanent,age=0.,lift=21.4,fall=0.} --[[@as TideFragment]]
 end
 
 ---@param scene Scene
@@ -59,7 +59,7 @@ function F.new(scene,herd,report)
     local self=setmetatable({scene=scene,door=door,lock=door:GetChild("Lock"),
         trails=require("Game.Disturbance").new(scene),
         ocean=scene:GetWaterWorld(),scrap=scene:GetChild("PlateSample",true),
-        points={},scutes={},shards={},failures={},stamps={},masks={},opened=false,floats=0,highWater=0,wake=0,
+        crest={},scutes={},shards={},failures={},stamps={},masks={},opened=false,floats=0,highWater=0,wake=0,
         splash=V.ZERO,plunge=0.,delay=0.,clatter=0.,report=report,lastHit=V.ZERO},F)
     for i=1,24 do self.scutes[i]=fragment(door:GetChild("Scute"..i),.41,true) end
     for _,a in ipairs(herd) do
@@ -289,31 +289,13 @@ function F:update(dt,swimmer)
     local clock=trails.now
     local contact=0.
     if swimmer and swimmer.y> -4.6 and swimmer.y<3.14 then
-        local surface=ocean:SampleSurface(V(swimmer.x,0,swimmer.z),clock)
-        if surface:IsValid() then
-            local immersion=surface.position.y-swimmer.y
+        local level,known=Swell.height(ocean,self.crest,swimmer,clock)
+        if known then
+            local immersion=level-swimmer.y
             contact=min(1.,(immersion+.11)*3.42,(2.59-immersion)*1.68)
         end
     end
     trails:touch(0,swimmer or V.ZERO,contact)
-    -- Take one snapshot in fragment order. A submerged fragment and its foam
-    -- must see the very same crest, including when the seal first breaks up.
-    local points=self.points
-    local count=0
-    for _,part in ipairs(self.shards) do
-        local p=part.rigid.position
-        part.lastPosition=p
-        if p.y<4.5 and p.z<161 then
-            count=count+1
-            points[count]=V(p.x,0,p.z)
-            part.sampleIndex=count
-        else
-            part.sampleIndex=0
-        end
-    end
-    for i=#points,count+1,-1 do points[i]=nil end
-    ---@type WaterSurfaceSample[]|nil
-    local waves=count>0 and ocean:SampleSurfaces(points,clock) or nil
     self.clatter=max(0.,self.clatter-dt)
     local hardest=0.
     ---@type RigidBody|nil
@@ -326,12 +308,18 @@ function F:update(dt,swimmer)
             if glow==0 then part.filament=nil end
         end
         local b=part.rigid
-        local p=part.lastPosition
+        if not b.active then
+            -- Come to rest on the deck or the seabed.
+            trails.heads[i]=nil
+            goto resting
+        end
+        local p=b.position
         local breaking=0.
-        if waves and part.sampleIndex>0 then
-            local wave=waves[part.sampleIndex]
-            if wave:IsValid() then
-                local f=min(1.,max(0.,(wave.position.y-p.y+part.scale)/(2*part.scale)))
+        if p.y<4.5 and p.z<161 then
+            part.crest=part.crest or {}
+            local level,known=Swell.height(ocean,part.crest,p,clock)
+            if known then
+                local f=min(1.,max(0.,(level-p.y+part.scale)/(2*part.scale)))
                 if f>0. then
                     breaking=min(1.,4.*f,4.*(1.-f))
                     if not part.wet then
@@ -341,12 +329,10 @@ function F:update(dt,swimmer)
                         -- pieces keep their small wakes but don't replay the splash.
                         local down=-b.linearVelocity.y
                         if down>max(4.,self.plunge) and self.delay==0. then
-                            self.splash,self.plunge=wave.position,down
+                            self.splash,self.plunge=V(p.x,level,p.z),down
                         end
                     end
-                    ---@type Vector3
-                    local velocity=wave.hasVelocity and wave.velocity or V.ZERO
-                    local drift=velocity*.76-b.linearVelocity
+                    local drift=-b.linearVelocity
                     local force=V(drift.x*2.04,drift.y*5.85+part.lift,drift.z*2.04)*f
                     b.active=true
                     b:ApplyForce(force*b.mass)
@@ -366,6 +352,7 @@ function F:update(dt,swimmer)
             part.fall=down
         end
         trails:touch(i,p,breaking)
+        ::resting::
     end
     if floats>self.highWater then
         self.highWater=floats

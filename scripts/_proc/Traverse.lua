@@ -88,7 +88,7 @@ local function grove(scene)
 end
 
 local function map()
-    local f=File(K.root.."../.cache/verdant/coast/headland.raw",FILE_READ)
+    local f=File(K.root.."../.cache/play/coast/headland.raw",FILE_READ)
     assert(f.size==2049*2049*4)
     local path=PlaneGeometry(58,164,58,164)
     path:ApplyQuaternion(Quaternion(90,V.RIGHT))

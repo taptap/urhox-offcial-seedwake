@@ -45,8 +45,19 @@ local function spark()
     end
     return b:Build()
 end
-local function reliquary()
+-- With legs, the frame can stand next to a pedestal and still hold its load at
+-- the height of the table.
+local function reliquary(legs)
     local b=Prop.new()
+    if legs then
+        for side=-1,1,2 do
+            add(b,"Alloy",ChamferBoxGeometry(.11,legs,.13,.028),V(side*.43,-legs*.5,.095))
+            add(b,"Amber",ChamferBoxGeometry(.03,legs*.82,.036,.01),V(side*.43,-legs*.5,.024))
+            add(b,"Alloy",ChamferBoxGeometry(.24,.13,1.02,.04),V(side*.43,-legs+.065,.095))
+            add(b,"Chrome",CylinderGeometry(.09,.105,.11,12),V(side*.43,-legs+.18,.095))
+        end
+        for i=1,3 do add(b,"Alloy",ChamferBoxGeometry(.86,.07,.07,.02),V(0,-legs*i/3.4,.095)) end
+    end
     for side=-1,1,2 do
         add(b,"Alloy",ChamferBoxGeometry(.095,1.52,.15,.028),V(side*.43,.78,.095))
         add(b,"Amber",ChamferBoxGeometry(.037,1.20,.043,.01),V(side*.43,.84,.015))
@@ -103,9 +114,23 @@ function L:threshold(name,position,radius)
     return n
 end
 
-function L:stand(name,at,rot)
+-- A shock running across the floor. Built at one metre, scaled by its radius.
+function L:ring(name)
+    if not self.ringProp then
+        local b=Prop.new()
+        for i=0,11 do hoop(b,"Amber",1.,.021,0,25,i*30+2.5) end
+        add(b,"Gold",TorusGeometry(.955,.006,5,96))
+        self.ringProp=b:Build()
+    end
     local n=self.scene:CreateChild(name,LOCAL)
-    attach(self,n,self.rack)
+    attach(self,n,self.ringProp)
+    n.enabled=false
+    return n
+end
+
+function L:stand(name,at,rot,legs)
+    local n=self.scene:CreateChild(name,LOCAL)
+    attach(self,n,legs and reliquary(legs) or self.rack)
     n:SetWorldTransform(at,rot or Q.IDENTITY)
     return n
 end

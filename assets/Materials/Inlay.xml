@@ -1,5 +1,0 @@
-<material>
-    <surfaceshader name="Shaders/BLGL/Suit.shader" />
-    <surfacetexture name="speckle" texture="Textures/Sky/Starlace.png" />
-    <parameter name="mode" value="2" />
-</material>

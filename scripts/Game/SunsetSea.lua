@@ -90,6 +90,8 @@ end
 local function integrate(self,now)
     if not self.waves then allocate(self) end
     if self.last==now then return end
+    self.skip=self.pace==2 and self.last and not self.skip
+    if self.skip then return end
     local dt=self.last and now-self.last or 0.
     local history=dt>0. and dt<=.3
     local cs=self.waves
@@ -116,7 +118,8 @@ end
 function Sea.new(mat)
     mat:SetShaderParameter("sea_active",Variant(0.0))
     -- The analytic surface needs the engine's detail map back if the spectral one fails.
-    return setmetatable({mat=mat,detail=mat:GetSurfaceTexture("sea_tile")},Sea)
+    -- pace 2 leaves out every second frame, see Quality.lua.
+    return setmetatable({mat=mat,detail=mat:GetSurfaceTexture("sea_tile"),pace=1},Sea)
 end
 
 function Sea:update(now)

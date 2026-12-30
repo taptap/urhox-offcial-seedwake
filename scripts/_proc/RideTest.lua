@@ -1,7 +1,7 @@
 -- Check the live saddle, bow rig and two bridge receivers. The route starts
 -- at the bridge checkpoint. After recovery it only supplies normal controls.
 local V,Q=Vector3,Quaternion
-local options=require "Game.Options"
+local options=require "_proc.Flags"
 local petalRig=require "Game.PetalRig"
 local R={}
 local min,max,abs=math.min,math.max,math.abs

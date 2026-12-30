@@ -4,6 +4,7 @@ local P=require "Game.Interface.Pen"
 local T=require "Game.Text"
 local V=Vector3
 local min,max,pi=math.min,math.max,math.pi
+local Moves=require "Game.KeeperMoves"
 local A={}
 local Trail=require "Game.Interface.BeaconTrail"
 local function banner(v,x,y,text,c,size)
@@ -178,6 +179,9 @@ function A.draw(v,g,w,h)
             if i<=broken then
                 P.line(v,bx+segW*.36,54,bx+segW*.30,66,P.mint,132,1.7)
                 P.line(v,bx+segW*.62,54,bx+segW*.56,66,P.mint,132,1.7)
+            else
+                -- Three catches hold every plate. One opening breaks one.
+                for k=1,2 do P.line(v,bx+segW*k/3,51,bx+segW*k/3,50+segH-1,P.oil,235,2.6) end
             end
             P.box(v,bx,50,segW,segH,frameC,isCur and 245 or 165,isCur and 2.2 or 1.3,4)
             P.label(v,bx+segW*.5,81,i<=broken and T"duel.broken" or isCur and T("duel.segment",i) or T"duel.intact",13,
@@ -188,11 +192,15 @@ function A.draw(v,g,w,h)
             banner(v,x,112,T.say(d.notice),P.mint,16)
         elseif (d.flash or 0.)>0 then
             banner(v,x,112,T(d.parry and "duel.parry" or "duel.block"),P.mint,16)
+        else banner(v,x,112,T("duel.how"..max(1,min(3,d.phase))),P.sand,16) end
+        if Moves.open(d) or d.mode=="steam" and d.phase==2 then
+            local at,line=Moves.guide(d,g)
+            if Moves.open(d) then marker(v,g,w,h,at,T(line),P.mint) end
         end
         if d.slot==1 and (not b.holstered or b.drawing or b.sighted) then sight(v,b,w,h,g.flowers) end
-        if (d.mode=="slam" or d.mode=="sweep") and (d.warn or 0.)>0 then
+        if (d.mode=="slam" or d.mode=="sweep") and (d.warn or 0.)>0 or d.mode=="steam" then
             -- Keep the floor readable. Teach the universal dodge once.
-            local action=T("duel."..(d.mode=="sweep" and "sweep" or d.chained and "chain" or "slam"))
+            local action=T("duel."..(d.chained and "chain" or d.mode))
             if d.phase==1 and d.attacks==1 and d.clock<5. then
                 action=T("duel.dodge",action)
             end

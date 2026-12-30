@@ -1,9 +1,10 @@
 -- Retain the engine's target formats and conditions, including the 2:1
 -- shadow filter ratio. Only publish a private path if both targets exist.
-local function cloudPath(path)
+---@param texels integer
+local function cloudPath(path,texels)
     local xml=cache:GetResource("XMLFile","EngineRes/PostProcess/DeferredCloudLighting.xml")
     if not xml then return end
-    local sizes={CloudShadowMap=384,CloudShadowFiltered=192}
+    local sizes={CloudShadowMap=texels,CloudShadowFiltered=texels//2}
     local item=xml:GetRoot():GetChild("rendertarget")
     local copy=path:Clone()
     local count=copy:GetNumRenderTargets()
@@ -25,13 +26,13 @@ end
 
 -- Multiply the two HDR inputs just before their sum, on the main view only.
 ---@param viewport Viewport
----@param balanced boolean
+---@param path RenderPath the engine's own
+---@param texels integer|nil across the cloud shadow map, nil keeps the engine's
 ---@return RenderPath|nil
-local function install(viewport,balanced)
+local function install(viewport,path,texels)
     if GetPlatform()~="Windows" or not renderer:GetHDRRendering() then return end
     local api=graphics:GetApiName()
     if api~="Vulkan" and api~="D3D11" then return end
-    local path=viewport:GetRenderPath()
     local deferred=false
     for i=0,path:GetNumCommands()-1 do
         local cmd=path:GetCommand(i)
@@ -45,9 +46,9 @@ local function install(viewport,balanced)
             local bloom,scene=RenderPathCommand(),RenderPathCommand()
             bloom:Load(first)
             scene:Load(first:GetNext("command"))
-            local copy=balanced and cloudPath(path)
+            local copy=texels and cloudPath(path,texels)
             if not copy then
-                if balanced then print("VH/LENS using default cloud shadow targets") end
+                if texels then print("VH/LENS using default cloud shadow targets") end
                 copy=path:Clone()
             end
             copy:InsertCommand(i,bloom)
@@ -86,19 +87,30 @@ local function lensFit(mask)
     end
 end
 
+---@class ArkLens
+---@field step fun(underwater:boolean) once per frame
+---@field shadows fun(texels:integer) width of the cloud shadow map, see Quality.lua
+
 ---@param viewport Viewport
 ---@param zone Zone
-return function(viewport,zone)
-    -- Keep authored capture settings for the film, probes and asset studies.
-    local opt=require "Game.Options"
-    local balanced=GetPlatform()=="Windows" and graphics.apiName=="Vulkan"
-        and not (opt.director or opt.survey or opt.study)
+---@param authored boolean|nil keep the capture settings for the film, probes and asset studies
+---@return ArkLens
+return function(viewport,zone,authored)
+    local balanced=GetPlatform()=="Windows" and not authored
     renderer:SetWaterMediumHalfResolution(balanced)
-    if balanced then zone.ssrQuality=2 end
     local fit=lensFit(assert(cache:GetResource("Texture2D","Textures/OpticalVignette.png")))
-    local path=install(viewport,balanced)
+    local original=viewport:GetRenderPath():Clone()
+    local width=balanced and 384 or nil
+    local path=install(viewport,original,width)
     local active,diving
-    return function(underwater)
+    local lens={}
+    function lens.shadows(texels)
+        if not balanced or texels==width then return end
+        width=texels
+        path=install(viewport,original,width)
+        active=nil
+    end
+    function lens.step(underwater)
         if not underwater then fit(graphics.width,graphics.height) end
         local hdr=not underwater and path~=nil and renderer:GetMaterialQuality()>=QUALITY_HIGH
             and renderer:GetTextureQuality()>=QUALITY_HIGH and renderer:GetHDRRendering()
@@ -110,4 +122,5 @@ return function(viewport,zone)
         active,diving=hdr,underwater
         print("VH/LENS",underwater and "dive" or hdr and "HDR" or "native",graphics.apiName)
     end
+    return lens
 end

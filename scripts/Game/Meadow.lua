@@ -12,12 +12,16 @@ local skipper
 local canopy={}
 ---@type table<number,GrassField[]>
 local active={}
+---@type table<GrassField,table>
+local kinds={}
 ---@type table<number,Vector3>
 local positions={}
 ---@type table<number,number>
 local radii={}
 ---@type number|nil
 local lastWind
+-- Distances of the current quality level, as a share of the authored ones.
+local shape,spread=1.,1.
 -- The two western regions also have dense path-only layers. They retain the
 -- same interactors and trample history as the surrounding grass.
 local function layer(x,z,trail)
@@ -44,6 +48,12 @@ local plants={
     {"Clover",109,V(.033,.115),V(.0018,.0033),.15,1.14,.014,3},
     {"Rush",886,V(.051,.149),V(.0012,.0031),.097,1.96,0,0},
 }
+local function reach(g,groundCover,idx)
+    g.viewDistance=(groundCover and (idx==5 and 45 or 40) or 110)*(.4+.6*spread)
+    g.lodDistance=17*shape
+    g.farLodDistance=(groundCover and 32 or 44)*shape
+    g.densityFalloffDistance=(groundCover and 17 or 26)*spread
+end
 ---@param region WorldTerrainRegion
 local function attach(region)
     local n=region.node
@@ -91,11 +101,7 @@ local function attach(region)
             g.clumpHeightVariation=idx>2 and .207 or idx==2 and .318 or .407
             g.maxSlope=47
             -- Keep the full curved mesh at original density throughout the near band.
-            local groundCover=carpet and not web
-            g.viewDistance=groundCover and (idx==5 and 45 or 40) or 110
-            g.lodDistance=17
-            g.farLodDistance=groundCover and 32 or 44
-            g.densityFalloffDistance=groundCover and 17 or 26
+            reach(g,carpet and not web,idx)
             g.windDirection=V(.85,-.53)
             g.gustSize=8.3
             g.windSpeed=3.74
@@ -107,9 +113,16 @@ local function attach(region)
             g.trampleAreaSize=73
             g.interactionStrength=1.81
             fields[#fields+1]=g
+            kinds[g]={carpet and not web,idx}
             M.count=M.count+1
         end
     end
+end
+
+-- See Quality.lua.
+function M.detail(finer,wider)
+    shape,spread=finer,wider
+    for g,kind in pairs(kinds) do reach(g,kind[1],kind[2]) end
 end
 
 ---@param scene Scene
@@ -132,6 +145,7 @@ function M.init(scene)
     SubscribeToEvent(scene,"NodeRemoved",function(_,data)
         local node=data["Node"]:GetPtr("Node")
         if node and active[node.ID] then
+            for _,g in ipairs(active[node.ID]) do kinds[g]=nil end
             M.count=M.count-#active[node.ID]
             active[node.ID]=nil
         end
@@ -206,7 +220,8 @@ function M.cull(camera)
     local mask=math.floor(camera.viewMask)
     local view=camera.frustum
     for bit,patch in pairs(coverage) do
-        if intersects(patch,p.x,p.z,view) then mask=mask|bit else mask=mask&(~bit) end
+        -- No blade shows from below the waves.
+        if p.y>-3. and intersects(patch,p.x,p.z,view) then mask=mask|bit else mask=mask&(~bit) end
     end
     if mask~=camera.viewMask then camera.viewMask=mask end
 end

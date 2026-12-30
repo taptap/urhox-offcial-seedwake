@@ -143,7 +143,7 @@ local function badge(b)
 end
 
 function Start()
-    local output=require("Game.Options").output
+    local output=require("_proc.Flags").output
     if output then
         K.root=output.."/"
         assert(cache:AddResourceDir(K.root,false))
@@ -152,7 +152,7 @@ function Start()
     local strip=PlaneGeometry(1.,1.,52,2):ToModel()
     strip.boundingBox=BoundingBox(V(-64.,-48.,-64.),V(64.,48.,64.))
     assert(strip:Save(K.root.."Models/RecallThread.mdl"))
-    if require("Game.Options").strip then engine:Exit() return end
+    if require("_proc.Flags").strip then engine:Exit() return end
     local scene=Scene()
     local group=scene:CreateChild("Heirlooms")
     local names={"Knot","Stool","Drawing","Badge"}

@@ -2,7 +2,7 @@
 local baker=require "urhox-libs/Rendering/TextureBaker"
 local Graph=require "urhox-libs/Rendering/TextureBaker/Graph"
 local R=require "urhox-libs/Rendering/TextureBaker/GraphRecipes"
-local opt=require "Game.Options"
+local opt=require "_proc.Flags"
 local K=require "_proc.Kit"
 
 -- Independent of the weathering UVs. All three stencils use the same code:
@@ -276,7 +276,7 @@ local function step()
     for _,map in ipairs({"albedo","orm","normal"}) do
         local image=assert(set[map]:GetImage(),map)
         assert(image.width==sheets[index].size and image.height==image.width,map)
-        assert(image:SavePNG(opt.root.."/.cache/verdant/"..graph.name.."_"..map..".png"))
+        assert(image:SavePNG(opt.root.."/.cache/play/"..graph.name.."_"..map..".png"))
     end
     receipt:WriteLine(string.format("VH/TILE %s nodes=%d dispatches=%d",graph.name,graph.nodes,graph.dispatches))
     set=nil

@@ -3,20 +3,18 @@
 local Store=require "Game.Store"
 local Keys=require "Game.Keys"
 local Text=require "Game.Text"
-local options=require "Game.Options"
 local file="settings.json"
 
 local S={
     defaults={
-        language="auto",quality="high",fullscreen=false,limit=0,
+        language="auto",quality="medium",fullscreen=false,limit=0,
         master=1.,music=1.,effects=1.,
         look=1.,invert=false,padLook=1.,padInvert=false,
         keys={},
     },
     levels={"high","medium","low"},
-    -- Somebody is playing. Everything scripted passes one of these flags.
-    live=not (options.route or options.clean or options.director or options.study or options.survey
-        or options.meter or options.shot or options.snaps),
+    -- Somebody is playing. A developer run leaves this off.
+    live=false,
 }
 local value={}
 for k,v in pairs(S.defaults) do value[k]=v end
@@ -45,16 +43,18 @@ function apply.music(gain) audio:SetMasterGain("Ark.Song",gain) end
 function apply.effects(gain)
     for _,bus in ipairs({"Wildlife","Gear","Shore","Surface","Vault","Finds","Cue"}) do audio:SetMasterGain("Ark."..bus,gain) end
 end
-function apply.quality(level)
-    if S.onQuality then S.onQuality(level) end
-end
+function apply.quality(level) require("Game.Quality").use(level) end
 
-function S.load()
-    local saved=S.live and Store.read(file) or {}
+---@param live boolean read and keep the player's own file
+---@param lang string|nil language of a developer run
+---@param quality string|nil quality level of a developer run
+function S.load(live,lang,quality)
+    S.live=live
+    local saved=live and Store.read(file) or {}
     for k,v in pairs(S.defaults) do
         if saved[k]~=nil and same(saved[k],v) then value[k]=saved[k] end
     end
-    if not S.live then value.language=options.lang or "zh" end
+    if not live then value.language,value.quality=lang or "zh",quality or "high" end
     for k in pairs(value) do if apply[k] then apply[k](value[k]) end end
 end
 

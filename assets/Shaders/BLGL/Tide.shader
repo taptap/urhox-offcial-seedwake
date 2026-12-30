@@ -475,21 +475,23 @@ void fragment() {
     float transmission = (1.0 - foam) * (1.0 - (0.02 + 0.98 * pow(1.0 - clamp(dot(view, normal), 0.0, 1.0), 5.0)));
     float daylight = smoothstep(-0.02, 0.05, sun_direction.y);
     vec3 emission = vec3(0.0);
+    // The spectral ocean brings its own light through the crests further down.
+    if(sea_active<=.5) {
 #ifdef OCEAN_CREST_SSS
-    // Sunlight through thin crests seen against the sun.
-    float crest = clamp((VERTEX.y - rest_position.y) / crest_height, 0.0, 1.0);
-    float against_sun = pow(clamp(dot(-view, sun_direction) * 0.5 + 0.5, 0.0, 1.0), 6.0);
-    float back_face = clamp(0.6 - 0.6 * dot(normal, sun_direction), 0.0, 1.0);
-    emission += sss_color * sun_color * (crest * crest * against_sun * back_face *
-        (0.3 + 0.7 * clamp(dot(view, normal), 0.0, 1.0)) * daylight * 0.26);
+        // Sunlight through thin crests seen against the sun.
+        float crest = clamp((VERTEX.y - rest_position.y) / crest_height, 0.0, 1.0);
+        float against_sun = pow(clamp(dot(-view, sun_direction) * 0.5 + 0.5, 0.0, 1.0), 6.0);
+        float back_face = clamp(0.6 - 0.6 * dot(normal, sun_direction), 0.0, 1.0);
+        emission += sss_color * sun_color * (crest * crest * against_sun * back_face *
+            (0.3 + 0.7 * clamp(dot(view, normal), 0.0, 1.0)) * daylight * 0.26);
 #endif
 #ifdef OCEAN_FOAM_BUBBLES
-    // Keep subsurface bubble scattering independent of the surface foam opacity.
-    float bubble_trailing = clamp((water_wave_foam(rest_position) - whitecap_threshold + wind_bias) * 2.5, 0.0, 1.0);
-    float bubble_cover = clamp(breaking + bubble_trailing * 0.6, 0.0, 1.0);
-    emission += sss_color * sun_color * (bubble_cover * 0.08 * daylight / 3.14159265);
+        // Keep subsurface bubble scattering independent of the surface foam opacity.
+        float bubble_trailing = clamp((water_wave_foam(rest_position) - whitecap_threshold + wind_bias) * 2.5, 0.0, 1.0);
+        float bubble_cover = clamp(breaking + bubble_trailing * 0.6, 0.0, 1.0);
+        emission += sss_color * sun_color * (bubble_cover * 0.08 * daylight / 3.14159265);
 #endif
-    if(sea_active>.5) {
+    } else {
         vec3 grazing=normalize(vec3(sun_direction.x,-.12,sun_direction.z));
         float back=pow(max(dot(view,-grazing),0.),3.);
         float face=pow(clamp(.5-.5*dot(sun_direction,normal),0.,1.),2.);
@@ -518,4 +520,20 @@ void fragment() {
         float path_m=length(VERTEX-CAMERA_POSITION_WORLD);
         EMISSION+=survey_beam(CAMERA_POSITION_WORLD,-view,path_m,survey_lamp.xyz,survey_axis,survey_right,TIME);
     }
+}
+
+// Whether the camera and the pixels on its near plane are below the waves. Without these two entries the engine asks
+// the CPU, which then rebuilds the whole wave field in every frame, close to 5 ms. The GPU has it already.
+float immersion(vec3 at) {
+    // The shape of the surface only matters next to it. Further off, the rest level will do for the whole picture.
+    float close=1.-smoothstep(3.,4.5,abs(at.y));
+    return close>0. ? water_wave_height(at)*close-at.y : -at.y;
+}
+void occlude_camera() {
+    CAMERA_OCCLUSION_VALID=true;
+    CAMERA_IMMERSION_DEPTH=immersion(CAMERA_POSITION_WORLD);
+}
+void waterline() {
+    WATERLINE_VALID=true;
+    WATERLINE_IMMERSION_DEPTH=immersion(WATERLINE_POSITION_WORLD);
 }
