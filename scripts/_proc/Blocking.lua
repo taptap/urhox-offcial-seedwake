@@ -24,13 +24,20 @@ function B.new(d)
     local s=d.scene
     d.bloomSpread=d.weather.zone.bloomMultiScaleSizeScale
     local orbit={camera=d.camera,yaw=0.}
-    local pilot={active=true,orbit=orbit,pose=d.hero,walk={onGround=true},slide=0.,hold=0.,resonating=0.,
+    local pilot={active=true,orbit=orbit,pose=d.hero,walk={onGround=true},slide=0.,hold=0.,resonating=0.,speed=0.,bonuses={},
         point=function() return d.hero.actor.worldPosition end}
-    local g={scene=s,weather=d.weather,hero=d.hero,network=d.network,herd=d.herd,age=0.,hp=100.,bruise=0.,hurt=0.,
+    local g={scene=s,weather=d.weather,hero=setmetatable({carry={blocking=true}},{__index=d.hero}),network=d.network,herd=d.herd,age=0.,hp=100.,bruise=0.,hurt=0.,
         orbit=orbit,player=pilot,flowers={track=false},report=d.report,homeward=require("Game.Homeward").new(s),
         fx=require("Game.Surge").new(s,d.weather),damage=require("Game.Fracture").new(s,d.herd,d.report),
         sentries={[3]=require("Game.Sentry").new(s,d.herd[3],3)},pressure=require("Game.Pressure").new(s),
         dial=require("Game.Resonance").new(s),journey=require("Game.Voyage").new(s,d.hero.actor.worldPosition)}
+    -- The story logic asks these as well. On the rail nothing is aimed at, fought or
+    -- picked up. She only walks over the treads: the shield counts as raised, the cords as cut.
+    g.signals={armed=true,clock=0.,chartTime=-9.,lit={},byId={},target=function() end,countPair=function() return 2 end}
+    g.duel={slot=0,stem=true,cleared=true,severed={true,true,true}}
+    g.gather={take=function() end}
+    g.puffers={}
+    g.song={completed=0}
     function g:effect(kind,pos,dir,value) self.fx:play(kind,pos,dir,value) end
     -- Leave phone vibration and camera shake to interactive play.
     function g:feedback(kind,pos) self.fx:play(kind,pos,V.UP,1) end

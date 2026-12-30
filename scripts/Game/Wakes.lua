@@ -19,7 +19,7 @@ local W={}
 W.__index=W
 function W.new(g,works)
     local self=setmetatable({channel={},track={},lines={},plumes={},arc={},fuses={},train={},
-        eyes={},notches={},tines={},sails={},mill={},cabinet={}},W)
+        eyes={},sails={},mill={},cabinet={}},W)
     -- Use the real ship track for the inlaid chart, the drawn map and the sea.
     for i=0,16 do
         local p=g.homeward:channel(i/16.)
@@ -37,8 +37,6 @@ function W.new(g,works)
         self.eyes[i]=works:bead("SightSpark",i%2==0 and "Ivory" or "Gold",740)
     end
     for i=1,2 do
-        self.notches[i]=works:line("EmptyMount","Chrome")
-        self.tines[i]=works:line("SheathSocket","Amber")
         self.sails[i]=works:bead("SheetLock","Cerulean")
         self.mill[i]=works:line("PilotTube","Alloy")
         self.lines[i]=works:line("ChargeTube","Cerulean")
@@ -51,8 +49,7 @@ end
 
 function W:clear()
     self.cursor,self.last,self.lastChime,self.saved=0,nil,0,nil
-    for _,row in ipairs({self.cabinet,self.arc,self.eyes,self.sails,self.tines,self.notches,
-            self.lines,self.mill,self.fuses,self.plumes}) do
+    for _,row in ipairs({self.cabinet,self.arc,self.eyes,self.sails,self.lines,self.mill,self.fuses,self.plumes}) do
         for _,node in ipairs(row) do node.enabled=false end
     end
     for _,pulse in ipairs(self.train) do
@@ -87,8 +84,8 @@ local function movePulse(p,g,t,eye)
     if u>=1.27 then p.start,p.rang=nil,nil end
 end
 
--- Show an open, empty ferrule on the saddle. When each sail is released
--- light its matching tip, so the player can read it while still riding.
+-- When each sail is released light its tip, so the player can read it while
+-- still riding.
 function W:rig(g,b,t)
     local step=g.journey.step
     if step>5 and self.last and self.last>5 then return end
@@ -96,11 +93,6 @@ function W:rig(g,b,t)
     local bones=g.herd[1].bone
     for i=1,2 do
         local side=i==1 and -1 or 1
-        local saddle=bones.Saddle
-        local foot=saddle:LocalToWorld(V(.39*side,-.17,-.53))
-        local lip=saddle:LocalToWorld(V(.48*side,.116,-.47))
-        L.span(self.notches[i],step<=5 and foot,lip,.029)
-        L.span(self.tines[i],step<=5 and lip,lip+saddle.worldRight*side*.135,.045)
         local pin=bones[i==1 and "PinnaL" or "PinnaR"]
         local at=pin:LocalToWorld(g.herd[1].spec.sailTip(side))
         local active=step==5 and b.lit["gate"..i]

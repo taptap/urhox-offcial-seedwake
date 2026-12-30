@@ -5,6 +5,7 @@ local P=require "Game.Interface.Pen"
 local T=require "Game.Text"
 local Keys=require "Game.Keys"
 local Book=require "Game.Journal"
+local Settings=require "Game.Settings"
 local min=math.min
 local V=Vector3
 local warm=18
@@ -33,7 +34,8 @@ A.__index=A
 function A.new(g,menu,film)
     local camera=g.orbit.camera.node
     local self=setmetatable({film=film,position=camera.worldPosition,rotation=camera.worldRotation,fov=g.orbit.camera.fov,count=0,
-        shown=0.,reveal=0.,tick=0.,ready=false,menu=menu},A)
+        shown=0.,reveal=0.,tick=film and 1. or 0.,ready=false,menu=menu},A)
+    if film then Settings.busy(true) end
     self.shaders=film and require("Game.Shaders").open()
     if self.shaders then
         -- One frame of the scene would compile half of them in one go.
@@ -132,6 +134,7 @@ function A:step(g,dt)
         g.orbit.camera.fov=self.fov
     end
     if i>=warm then
+        Settings.busy(false)
         if self.menu then
             self.title=require("Game.Interface.Title").new(g)
         else self.ready=true end

@@ -232,6 +232,12 @@ float offshore(vec2 p,vec4 hull) {
     float d=length(rel-axis*station)-2.78*scale;
     return smoothstep(0.,10.,d);
 }
+// The tunnel ends in a pool inside the mountain. The swell of the strait does not reach it. Swell.lua has the same
+// function for everything that swims or floats.
+float sheltered(vec2 p) {
+    float inside=smoothstep(116.,132.,p.y)*(1.-smoothstep(196.,204.,p.y))*(1.-smoothstep(20.,28.,abs(p.x+26.)));
+    return 1.-.88*inside;
+}
 vec3 sea_position(vec2 p,vec3 fft,vec3 eye,out vec3 slopes) {
     vec3 D=vec3(0.);
     vec2 S=vec2(0.);
@@ -280,7 +286,9 @@ void vertex() {
         displacement=mix(displacement,open_wave,coast);
         swell_slope.z*=coast;
     }
-    VERTEX+=displacement*edge_fade;
+    float still=sheltered(rest_position.xz);
+    swell_slope.xy*=still;
+    VERTEX+=displacement*(edge_fade*still);
     VERTEX.y+=packet_sample(VERTEX.xz).a*edge_fade;
 #endif
     // NORMAL keeps the flat mesh normal: refraction offsets by its difference to the pixel normal.
@@ -305,7 +313,9 @@ void fragment() {
 
     float footprint=max(length(dFdx(world_xz)),length(dFdy(world_xz)));
     float dist=length(VERTEX-CAMERA_POSITION_WORLD);
+    float still=sheltered(world_xz);
     vec3 wave_normal=water_wave_normal(rest_position);
+    wave_normal=normalize(wave_normal*vec3(still,1.,still));
     vec2 detail=vec2(0.);
     float detail_variance=0.,cap=0.,gust=0.;
     vec4 t1=vec4(0.),t2=vec4(0.),t3=vec4(0.);
@@ -320,13 +330,14 @@ void fragment() {
         vec2 slope=swell_slope.xy+a.xy+(b.xy*.95+b2.xy*.45)*lull*mix(.35,1.,fadeB);
         vec2 physical=-wave_normal.xz/max(.32,wave_normal.y);
         slope+=physical*(1.-swell_slope.z)*.68;
+        slope*=mix(.32,1.,still);
         wave_normal=normalize(vec3(-slope.x,1.,-slope.y));
         float variance=max(a.z-dot(a.xy,a.xy),0.)+max(b.z-dot(b.xy,b.xy),0.)*lull*lull
                       +max(b2.z-dot(b2.xy,b2.xy),0.)*.2;
         detail_variance=variance;
         float swJ=smoothstep(.08,.30,length(swell_slope.xy))*smoothstep(0.,1.4,VERTEX.y-rest_position.y);
         cap=clamp(a.w*(.50+1.25*swJ)*smoothstep(-.25,.30,gust+.22)*1.15,0.,1.);
-        cap*=mix(1.,.55,smoothstep(120.,700.,dist));
+        cap*=mix(1.,.55,smoothstep(120.,700.,dist))*still;
         t1=texture(sea_tile,world_xz/8.+slope*.06);
         t2=texture(sea_tile,world_xz/3.2+vec2(.37,.11)-slope*.05);
         t3=texture(sea_tile,world_xz+slope*.03+vec2(.2,.7));
@@ -370,7 +381,7 @@ void fragment() {
     // water-test maps coverage through the lace density, including the solid coverage term. Only the onset
     // fades smoothly; the clamped density directly gives opacity, without an extra transparency multiplier.
     float density = (lace - (1.0 - cover)) * 2.5 + cover * cover * 0.6;
-    float whitecap = clamp(density, 0.0, 1.0) * smoothstep(0.0, 0.05, cover);
+    float whitecap = clamp(density, 0.0, 1.0) * smoothstep(0.0, 0.05, cover) * still;
     float wash=shore+.11*sin(13.*shore-2.76*t+wind_lace*7.3);
     float fringe=exp(-abs(wash-.43)*14.)*smoothstep(.28,.78,bubbles);
     float shore_foam=shore*smoothstep(.23,.72,lace+wash*.34)*.86+.21*fringe;
@@ -467,7 +478,7 @@ void fragment() {
         float surface_depth = (VIEW_MATRIX * vec4(VERTEX, 1.0)).z;
         vec3 behind = CAMERA_POSITION_WORLD +
             (VERTEX - CAMERA_POSITION_WORLD) * (SCENE_DEPTH_WITHOUT_WATER / surface_depth);
-        WATER_COLOR_SCALE = vec3(water_caustics(behind, rest_position.y));
+        WATER_COLOR_SCALE = vec3(mix(1.0, water_caustics(behind, rest_position.y), still));
     }
 #endif
 
@@ -527,7 +538,7 @@ void fragment() {
 float immersion(vec3 at) {
     // The shape of the surface only matters next to it. Further off, the rest level will do for the whole picture.
     float close=1.-smoothstep(3.,4.5,abs(at.y));
-    return close>0. ? water_wave_height(at)*close-at.y : -at.y;
+    return close>0. ? water_wave_height(at)*sheltered(at.xz)*close-at.y : -at.y;
 }
 void occlude_camera() {
     CAMERA_OCCLUSION_VALID=true;

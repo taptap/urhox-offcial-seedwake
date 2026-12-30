@@ -15,6 +15,7 @@ local S={
     levels={"high","medium","low"},
     -- Somebody is playing. A developer run leaves this off.
     live=false,
+    loading=false,
 }
 local value={}
 for k,v in pairs(S.defaults) do value[k]=v end
@@ -22,6 +23,16 @@ S.value=value
 
 -- A number that arrived as an integer is still a volume.
 local function same(a,b) return type(a)==type(b) end
+
+-- A window in the background has nothing to animate for, unless it is still loading:
+-- the first start compiles shaders for minutes. Scripted runs often render into such
+-- a window on purpose.
+---@param loading boolean
+function S.busy(loading)
+    S.loading=loading
+    engine.maxInactiveFps=S.live and (loading and 1000 or 10) or 0
+    engine.pauseMinimized=S.live and not loading
+end
 
 local apply={}
 function apply.language(name) S.language=Text.use(name) end
@@ -33,10 +44,7 @@ function apply.limit(fps)
     -- The engine takes the lower of both limits, and 0 would count as the lower
     -- one. No limit is therefore a rate nothing reaches.
     engine.maxFps=S.live and (fps>0 and fps or 1000) or 0
-    -- A window in the background has nothing to animate for. Scripted runs often
-    -- render into one on purpose.
-    engine.maxInactiveFps=S.live and 10 or 0
-    engine.pauseMinimized=S.live
+    S.busy(S.loading)
 end
 function apply.master(gain) audio:SetMasterGain(SOUND_MASTER,gain) end
 function apply.music(gain) audio:SetMasterGain("Ark.Song",gain) end

@@ -10,7 +10,7 @@ return {
         back="返回标题",really_quit="要退出游戏吗？",
         really_start="重新开始会覆盖现有存档",overwrite="重新开始",
         hint="↑ ↓  选择      Enter  确认",pad_hint="LS  选择      A  确认      B  返回",
-        loading="春汛之夜，海峡最后一盏灯熄灭了。",shaders="着色器  %d / %d",first_run="首次启动要编译着色器，需要多等一会儿。",
+        loading="春汛之夜，海峡最后一盏灯熄灭了。",shaders="着色器  %d / %d",first_run="首次启动要编译着色器，需要几分钟，窗口可以放在后台。",
         guide_note="游戏中按 {menu} 打开守灯手记，随时查看操作指南。",
         saved="上次停在    %s",
     },

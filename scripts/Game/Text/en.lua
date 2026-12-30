@@ -10,7 +10,7 @@ return {
         really_start="A new voyage replaces your save",overwrite="Start Over",
         hint="↑ ↓  Select      Enter  Confirm",pad_hint="LS  Select      A  Confirm      B  Back",
         loading="On the night of the spring tide, the last light in the strait went out.",
-        shaders="Shaders  %d / %d",first_run="The first start compiles shaders and takes longer.",
+        shaders="Shaders  %d / %d",first_run="The first start compiles shaders for a few minutes. You can switch to another window.",
         guide_note="Press {menu} in the game to open the keeper's journal and read this again.",
         saved="Last stop    %s",
     },
@@ -287,7 +287,7 @@ return {
         ssgi="SSGI",ssr="SSR",fog="Volumetrics",wet="Wet surfaces",iris="Light cookie",lens="Depth of field",pulse="Lamp scan",perf="Performance",
         camera="Free camera   {camera}",camera_back="Back to play   {camera}",repair="Reset gate and machines",back="Back    {inspect}",
         note="Every switch changes the live scene behind this panel.",
-        beasts="Machine Field Guide",turn="Drag to turn     /     wheel to zoom",rest="At rest",act="In action",
+        beasts="Field Guide",turn="Drag to turn     /     wheel to zoom",rest="At rest",act="In action",
         sketched="Recorded",unsketched="Not sketched yet",sketches="Field sketches   %d / 4",
         beast={
             {habitat="Cape   /   Pilot",notes="Into the wind it lowers both slanted sails.\nThe white band is the old harbor pilot's flag.\nFree it with an arrow, then press {use} to mount."},

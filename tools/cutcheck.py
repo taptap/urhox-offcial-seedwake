@@ -353,7 +353,7 @@ def main():
     if args.vmaf:
         summary['share']=compare_share(take,studio.PV/studio.SHARE)
         print(summary['share'],flush=True)
-    out=studio.ROOT/'docs/captures/M4'/('Alignment_'+take.name+'.json')
+    out=studio.CACHE/('Alignment_'+take.name+'.json')
     assert not out.exists() and out.resolve()==out and hashes==studio.current()
     studio.dump(out,summary)
     print(out)

@@ -3,6 +3,8 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/README.en.md
+!/preview.png
 !/ATTRIBUTION.md
 !/LOCAL-DEV.md
 !/Play.cmd
@@ -55,38 +57,25 @@
 /assets/Animations/*.ani*
 /scripts/FSM/Ground.blendspace*
 
-# Keep only the media linked from the README. Recording needs an empty or complete docs/pv.
+# Keep only the pictures the documentation links to. Recording needs an empty or complete docs/pv.
 !/docs/
 /docs/*
 !/docs/characters.md
+!/docs/walkthrough.md
+!/docs/production.md
 !/docs/captures/
-/docs/captures/*/*
-!/docs/captures/M6/DockTitle.png
-!/docs/captures/M6/HomewardBells.jpg
-!/docs/captures/M6/HomewardLetter.jpg
-!/docs/captures/M6/VoyageGate.png
-!/docs/captures/M6/VoyageWest.png
-!/docs/captures/M6/VoyageEast.png
-!/docs/captures/M6/VoyagePumps.png
-!/docs/captures/M6/VoyageRise.png
-!/docs/captures/M6/VoyageReply.png
-!/docs/captures/M7/TideRelay.jpg
-!/docs/captures/M7/TideStill.jpg
-!/docs/captures/M7/TideStep.jpg
-!/docs/captures/M7/TideSail.jpg
-!/docs/captures/M7/TideMoons.jpg
-!/docs/captures/Characters/Machines.jpg
-!/docs/captures/M23/Arrow.webp
-!/docs/captures/M23/Blade.webp
-!/docs/captures/M16/Gate.jpg
-!/docs/captures/M16/Keeper.jpg
-!/docs/captures/M16/Awards.jpg
-!/docs/captures/M16/Sail.jpg
-!/docs/captures/M16/Fleet.jpg
-!/docs/captures/M16/Home.jpg
-!/docs/captures/M17/Patrol.jpg
-!/docs/captures/M17/Mirrors.jpg
-!/docs/captures/M17/Channel.jpg
+/docs/captures/*
+!/docs/captures/title.jpg
+!/docs/captures/title.en.jpg
+!/docs/captures/inspector.jpg
+!/docs/captures/inspector.en.jpg
+!/docs/captures/cape.jpg
+!/docs/captures/ride.jpg
+!/docs/captures/reef.jpg
+!/docs/captures/hall.jpg
+!/docs/captures/crab.jpg
+!/docs/captures/home.jpg
+!/docs/captures/machines.jpg
 
 __pycache__/
 *.py[cod]

@@ -171,9 +171,10 @@ function J:stage(g,n,quiet)
         p.checkpoint=V(-26,2.22,211.)
         self.visible=0.
         self.foot=p:point()
-        -- Behind the insert shot the shoulder camera can turn to the platform.
+        -- Behind the insert shot the shoulder camera can turn to the platform. From
+        -- straight behind, the lantern on its socket would fill the view.
         local exit=self.lift-self.foot
-        p.orbit.yaw,p.orbit.pitch=math.deg(math.atan(exit.x,exit.z)),13.
+        p.orbit.yaw,p.orbit.pitch=(math.deg(math.atan(exit.x,exit.z))+214.)%360.-180.,13.
     elseif n==15 then
         g.weather:choose("night",false)
         self.manual=nil

@@ -91,10 +91,10 @@ local function build()
     local traversable=traverse.validate(verify)
     local neris=verify:GetChild("Neris",true)
     local skeleton=neris:GetComponent("AnimatedModel").skeleton
-    assert(skeleton.numBones>=119 and skeleton:GetBone("BrowR") and skeleton:GetBone("Digit3R2") and skeleton:GetBone("ThumbL1"),
+    assert(skeleton.numBones==134 and skeleton:GetBone("BrowR") and skeleton:GetBone("Bip001 R Finger32") and skeleton:GetBone("Bip001 L Finger02"),
         "Models/Petal.mdl lost the bones of the face or the fingers.")
     local lock=assert(neris:GetChild("Filament",true),"Missing hair in reloaded actor")
-    assert(lock.parent.name=="Head","Detached hair in Neris")
+    assert(lock.parent.name=="Bip001 Head","Detached hair in Neris")
     local hair=lock:GetComponent("StaticModel")
     assert(hair.model and hair.material.name=="Materials/Filament.xml")
     for name,material in pairs({Tidegrass="Tidegrass",Eveningstar="Marsh",Saltbloom="Marsh"}) do

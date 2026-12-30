@@ -23,6 +23,8 @@ local survey
 local director
 ---@type any
 local meter
+---@type Gallery|nil
+local gallery
 local elapsed,copies,closing=0.,0.,0
 
 local function report(line)
@@ -117,6 +119,7 @@ function Start()
         report("VH/STORY lanterns=8+12 kit=parasol layers="..hero.fsm:GetNumLayers())
     end
     if not game then shoals=require("Game.Puffers").new(scene) end
+    if game and opt.gallery then gallery=require("_proc.Gallery").new(opt,report) end
     if opt.meter and not director then meter=require("_proc.FrameMeter").open(opt,report) end
     report("VH/READY view=S"..view.." "..graphics.width.."x"..graphics.height.." "..graphics.apiName..
         " temporal="..tostring(renderer.temporalShadows).." cache="..tostring(renderer:GetTemporalShadowStaticCache())..
@@ -165,6 +168,7 @@ function HandleUpdate(_,data)
     local dt=data:GetFloat("TimeStep")
     local hero,herd,weather=stage.hero,stage.herd,stage.weather
     if meter then meter:sample(dt,game) end
+    if gallery and gallery:step(game --[[@as ArkSession]],dt) then game.exiting=true return end
     if opt.scan then weather.pulseTime=tonumber(opt.scan) or .45 end
     if director then
         stage.frames=stage.frames+1

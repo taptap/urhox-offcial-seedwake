@@ -4,6 +4,7 @@ local Stage=require "Game.Stage"
 local Session=require "Game.Session"
 local Settings=require "Game.Settings"
 local Save=require "Game.Save"
+local Curtain=require "Game.Interface.Curtain"
 ---@type GameStage
 local stage
 ---@type ArkSession
@@ -12,10 +13,15 @@ local closing=0
 
 function Start()
     Settings.load(true)
+    Curtain.open()
+    SubscribeToEvent("Update","HandleUpdate")
+end
+
+local function open()
     -- The film in the hall takes 633 MB of video memory to loop without decoding.
     stage=Stage.open(nil,{looped=Settings.value.quality~="low"})
     game=Session.new(stage)
-    SubscribeToEvent("Update","HandleUpdate")
+    Curtain.close()
     SubscribeToEvent("PostUpdate","HandlePostUpdate")
     SubscribeToEvent(stage.scene,"SceneDrawableUpdateFinished","HandlePose")
     SubscribeToEvent("InputFocus","HandleFocus")
@@ -23,6 +29,10 @@ end
 
 ---@param data UpdateEventData
 function HandleUpdate(_,data)
+    if not game then
+        if Curtain.up() then open() end
+        return
+    end
     if game.exiting then
         -- The last queued refraction pass still has to reach the GPU.
         closing=closing+1

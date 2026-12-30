@@ -273,10 +273,9 @@ def main():
     ap.add_argument('--resume-pv',default='',help='Finish an existing verified take, e.g. VH_1234abcdef56')
     ap.add_argument('--survey-probes',action='store_true',help="Capture three local HDR probes and convolve GGX mip chains")
     ap.add_argument('--raw-only',action='store_true')
-    ap.add_argument('--shot', help="name of PNG in docs/captures/Mn or .cache/play")
+    ap.add_argument('--shot', help="name of a PNG in .cache/play")
     ap.add_argument('--frame',type=int,default=150)
     ap.add_argument('--camera',type=int,choices=range(1,9))
-    ap.add_argument('--milestone',help='Optional folder name under docs/captures')
     ap.add_argument('--mode',default='')
     ap.add_argument('--tag',default='')
     ap.add_argument('--limit',type=int,default=0)
@@ -344,11 +343,8 @@ def main():
     entry=BENCH if flags or any(token.startswith('-vh-') for token in other) else PLAYER
     if ops.shot:
         assert re.fullmatch('[A-Za-z0-9_-]+',ops.shot)
-        if ops.milestone and not re.fullmatch('[A-Za-z0-9_-]+',ops.milestone):
-            ap.error('--milestone must be a simple folder name')
-        folder=ROOT/'docs/captures'/ops.milestone if ops.milestone else CACHE
-        folder.mkdir(parents=True,exist_ok=True)
-        shot=folder/(ops.shot+'.png')
+        CACHE.mkdir(parents=True,exist_ok=True)
+        shot=CACHE/(ops.shot+'.png')
         if ops.frame < 1:
             ap.error("--frame must be positive")
         entry='tools/runtime_shot.lua'

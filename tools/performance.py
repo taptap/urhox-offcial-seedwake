@@ -21,7 +21,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT/'.cache'/'play'
-OUT = ROOT/'docs'/'captures'/'M5'
+OUT = CACHE/'timing'
 WARM = 120
 DIST = ('wall_ms main_ms gpu_ms submit_ms upload_ms wait_ms acquire_ms present_ms '
         'queue_ms draw primitives atlas_b bands copies source_dc dynamic_dc scheduled '
@@ -297,7 +297,6 @@ def main():
     if not o.export:
         return
     OUT.mkdir(parents=True,exist_ok=True)
-    ensure(OUT.resolve()==ROOT/'docs'/'captures'/'M5','Unexpected output location')
     base=OUT/o.export
     ensure(not any(base.with_suffix(suffix).exists() for suffix in ('.zip','.csv','.json')),
            'Choose a new export name')

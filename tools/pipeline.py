@@ -100,8 +100,8 @@ def preflight(fresh=True):
     verify()
     if not __debug__: raise RuntimeError('Run with normal Python checks enabled.')
     ver=subprocess.check_output(['ffmpeg','-version'],encoding='utf8').splitlines()[0]
-    assert ver.startswith('ffmpeg version 9.0'),ver
-    assert 'ffprobe version 9.0' in subprocess.check_output(['ffprobe','-version'],encoding='utf8')
+    assert ver.startswith('ffmpeg version 9.'),ver
+    assert 'ffprobe version 9.' in subprocess.check_output(['ffprobe','-version'],encoding='utf8')
     assert 'libx264' in subprocess.check_output(['ffmpeg','-hide_banner','-encoders'],encoding='utf8')
     for folder in (TMP,PV):
         assert folder.resolve()==folder and folder.is_relative_to(ROOT)

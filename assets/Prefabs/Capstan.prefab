@@ -25,6 +25,11 @@
 		<attribute name="Size" value="2.53999996 0.200000003 2.53999996" />
 		<attribute name="Offset Position" value="0 0.0359999985 0" />
 	</component>
+	<component type="CollisionShape" id="8">
+		<attribute name="Shape Type" value="Cylinder" />
+		<attribute name="Size" value="1.5 0.75 1.5" />
+		<attribute name="Offset Position" value="0 1.65999997 0" />
+	</component>
 	<node id="3">
 		<attribute name="Is Enabled" value="true" />
 		<attribute name="Name" value="Handwheel" />

@@ -31,7 +31,7 @@
 
 ## 代码从哪里看起
 
-- [main.lua](scripts/main.lua)：正式入口，只做三件事：打开场景、开始旅程、转发引擎事件。
+- [main.lua](scripts/main.lua)：正式入口。先画出标题，再打开场景、开始旅程，之后只转发引擎事件。
 - [Stage.lua](scripts/Game/Stage.lua)：加载烘焙好的场景，启动天气、海面、植被、机械兽、主角和灯塔。
 - [Session.lua](scripts/Game/Session.lua)：把玩家、任务、战斗、收集、声音和界面接到舞台上，规定每帧的先后顺序。
 - `scripts/Game` 里其余文件各管一件事，文件开头写明用途。`Game/Interface` 是界面，`Game/Sound` 用代码合成全部音效。
@@ -45,6 +45,7 @@
 | `.\Play.cmd -vh-route=tour` | 主线加全部收集 |
 | `.\Play.cmd -vh-route=brakes -vh-hud` | 从铸厂开始，打完铁蟹战 |
 | `.\Play.cmd -vh-route=studio` | 逐个点检视台的按钮 |
+| `python -B tools/gallery.py` | 重拍首页的全部配图，见[制作说明](docs/production.md) |
 | `.\Play.cmd -vh-route=express -vh-hud -vh-meter --tag <名称>` | 记录每帧耗时，再用 `python tools/performance.py <名称>` 汇总 |
 
 ## 文案和语言
