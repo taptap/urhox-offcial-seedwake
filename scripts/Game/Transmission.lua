@@ -255,8 +255,11 @@ function T:update(dt,lock,camera)
             self.tried=true
             self.cacheLoop=require("Game.Chronograph").new(self.screen.player_:GetTexture(),self.report)
         end
-        if self.cacheLoop then
-            self.cacheLoop:advance(self.screen,dt,displayPhase,self.parts,take)
+        local loop=self.cacheLoop
+        if loop then
+            -- Two laps are enough. Do not keep the decoder running all game for a last page or two.
+            if not self.prerollStart and loop.ready>=171 and loop.reads>=400 then loop:settle(self.screen:GetCurrentTime()) end
+            loop:advance(self.screen,dt,displayPhase,self.parts,take)
             if self.cacheLoop.failure~="" then
                 self.report("VH/DIAL use stream "..self.cacheLoop.failure)
                 self.cacheLoop=nil
@@ -298,9 +301,11 @@ end
 function T:preload(dt)
     if not self.decoder or not self.looped or not self.parts and self.parked then return 1. end
     if self.tried and not self.cacheLoop then return 1. end
+    local loop,start=self.cacheLoop,self.prerollStart
+    -- Out of time on a slow machine, see update(). The rest is read during the ride.
+    if loop and not start then return 1. end
     -- The decoders drop a page now and then. The last few would cost another lap each.
-    local loop=self.cacheLoop
-    if loop and loop.ready>=171 and (Time:GetSystemTime()-self.prerollStart)%4294967296>3600 then loop:settle() end
+    if loop and loop.ready>=171 and (Time:GetSystemTime()-start)%4294967296>3600 then loop:settle() end
     self:update(dt,nil,shore)
     loop=self.cacheLoop
     return loop and (loop.complete and 1. or min(.99,loop.ready/180.)) or 0.

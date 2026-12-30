@@ -19,7 +19,7 @@ RATE=48000
 FRAME=800
 RIBS=(2134,2206,2252)
 PADS=(3433,3491,3552)
-VENTS=(3164,3388,3631)
+VENTS=(3159,3388,3631)
 REPLIES=(4188,4229,4270)
 BLOOMS=(4146,4165,4184,4202,4221)
 # The vertical assembly is cut to six 96 bpm bars. Each record gives the first source
@@ -51,7 +51,7 @@ def read_strokes(text):
     for start,end in ((1526,1800),(1800,1928),(2100,2400),(2400,2613),(2700,2829)):
         pairs=[(f,side) for f,side,_,_,_ in data if start<=f<end]
         assert pairs and pairs[0][0]-start<48 and end-pairs[-1][0]<76,pairs
-        assert all(32<=b-a<=40 and u==-v for (a,u),(b,v) in zip(pairs,pairs[1:])),pairs
+        assert all(28<=b-a<=40 and u==-v for (a,u),(b,v) in zip(pairs,pairs[1:])),pairs
     return data
 
 

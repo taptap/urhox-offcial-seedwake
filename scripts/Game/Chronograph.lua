@@ -104,8 +104,10 @@ end
 
 -- Close the loop with a few pages missing. Each one repeats its neighbour for a
 -- thirtieth of a second.
-function C:settle()
+---@param t number|nil where the film is now, when it may already be in view
+function C:settle(t)
     if self.complete or self.ready==0 then return end
+    self.phase=(t or self.phase)%6.
     local last=self.pages[180]
     for i=179,1,-1 do last=last or self.pages[i] end
     for i=1,180 do
