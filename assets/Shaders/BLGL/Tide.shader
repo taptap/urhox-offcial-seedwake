@@ -307,6 +307,13 @@ float impact_foam(vec2 world, vec3 basin, float t, float lace) {
     return clamp(foam*(.733+.71*lace)+trails*(.036+.66*lace),.0,1.);
 }
 
+// Schlick's phase function, the one the engine lights the water body with.
+float body_phase(float g,float along) {
+    float k=1.55*g-.55*g*g*g;
+    float d=1.+k*along;
+    return (1.-k*k)/(4.*3.14159265*d*d);
+}
+
 void fragment() {
     float t = scroll_time;
     vec2 world_xz = rest_position.xz;
@@ -314,6 +321,7 @@ void fragment() {
     float footprint=max(length(dFdx(world_xz)),length(dFdy(world_xz)));
     float dist=length(VERTEX-CAMERA_POSITION_WORLD);
     float still=sheltered(world_xz);
+    float storm=smoothstep(8.,15.,wind_speed);
     vec3 wave_normal=water_wave_normal(rest_position);
     wave_normal=normalize(wave_normal*vec3(still,1.,still));
     vec2 detail=vec2(0.);
@@ -404,7 +412,6 @@ void fragment() {
     // One lace threshold for the two histories. Foam and submerged air
     // remain separate. Analytical swimmer and impact rings are composited below.
     if(sea_active>.5) {
-        float storm=smoothstep(8.,15.,wind_speed);
         float collar=smoothstep(.035,.29,pack.a);
         float dens=clamp(pack.r*.76+cap*.82+collar*(.14+.29*t1.b+.09*pack.b)+pack.g*.13,0.,1.25);
         dens*=mix(1.,.68+.39*t2.b,clamp(pack.b,0.,1.));
@@ -460,6 +467,10 @@ void fragment() {
     SPECULAR = 0.25; // F0 0.02: water, IOR 1.33
     // Opacity of the foam layer; 0 keeps the medium transmission and scattering.
     ALPHA = foam;
+    // In a storm the clouds take the sun. Without this its glitter lies white on the sea under a black sky. Occlusion
+    // leaves the reflection of the sky alone, and the foam keeps all of its light.
+    AO=mix(1.-.7*storm,1.,foam);
+    AO_LIGHT_AFFECT=1.;
     WATER_ABSORPTION = absorption;
     WATER_SCATTERING = scattering+vec3(.009,.043,.034)*pack.g;
     float height=VERTEX.y-rest_position.y;
@@ -468,6 +479,8 @@ void fragment() {
     if(sea_active>.5) {
         vec3 deep=mix(vec3(.0035,.015,.036),vec3(.006,.030,.052),high);
         vec3 body=deep+vec3(.018,.175,.165)*(.10+.22*high);
+        // Rain and stirred up silt grey the blue.
+        body*=mix(vec3(1.),vec3(2.1,1.08,.68),storm);
         WATER_SCATTERING=mix(body*.52,vec3(.055,.235,.235),air*.7);
         WATER_ABSORPTION=vec3(.372,.147,.078);
     }
@@ -509,6 +522,18 @@ void fragment() {
         vec3 scatter=vec3(.040,.27,.255)*back*face*smoothstep(-.3,1.7,height)*1.35;
         scatter+=vec3(.55,.28,.06)*pow(back,3.)*face*smoothstep(.2,2.2,height)*.55;
         emission=(scatter+vec3(.02,.11,.10)*air*.14)*daylight*sun_color*.12;
+        // The engine cuts the light inside the water off at the shadow map, so every gap in the dome would lie on the
+        // sea as a hard bright bar. Real water passes light sideways. Leave the engine the share that goes straight on
+        // and spread the rest evenly.
+        float along=dot(-sun_direction,refract(-view,normal,1./1.33));
+        float straight=body_phase(.78,along);
+        float astray=max(0.,body_phase(WATER_PHASE_G,along)-straight);
+        WATER_PHASE_G=mix(WATER_PHASE_G,.78,still);
+        vec3 extinction=WATER_ABSORPTION+WATER_SCATTERING;
+        vec3 body=WATER_SCATTERING/extinction*(1.-exp(-max(thickness,0.)*extinction));
+        // sun_color is the light above the air. The engine's own sun has come through it.
+        body*=exp(-vec3(.06,.12,.26)/max(sun_direction.y,.12));
+        if(FRONT_FACING) emission+=body*sun_color*(3.14159265*astray*mix(.35,.24,storm)*still*daylight);
     }
     // The foam scatters this light itself, so the transmission through the foam does not apply.
     vec3 foam_glow = vec3(0.0);
