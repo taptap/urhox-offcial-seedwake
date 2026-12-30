@@ -45,7 +45,7 @@
 | `.\Play.cmd -vh-route=tour` | 主线加全部收集 |
 | `.\Play.cmd -vh-route=brakes -vh-hud` | 从铸厂开始，打完铁蟹战 |
 | `.\Play.cmd -vh-route=studio` | 逐个点检视台的按钮 |
-| `.\Play.cmd -vh-route=express -vh-meter --tag <名称>` | 记录每帧耗时，再用 `python tools/performance.py <名称>` 汇总 |
+| `.\Play.cmd -vh-route=express -vh-hud -vh-meter --tag <名称>` | 记录每帧耗时，再用 `python tools/performance.py <名称>` 汇总 |
 
 ## 文案和语言
 

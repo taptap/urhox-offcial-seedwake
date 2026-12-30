@@ -29,7 +29,7 @@ function B.new(d)
     local g={scene=s,weather=d.weather,hero=d.hero,network=d.network,herd=d.herd,age=0.,hp=100.,bruise=0.,hurt=0.,
         orbit=orbit,player=pilot,flowers={track=false},report=d.report,homeward=require("Game.Homeward").new(s),
         fx=require("Game.Surge").new(s,d.weather),damage=require("Game.Fracture").new(s,d.herd,d.report),
-        watchers={[3]=require("Game.Sentry").new(s,d.herd[3],3)},pressure=require("Game.Pressure").new(s),
+        sentries={[3]=require("Game.Sentry").new(s,d.herd[3],3)},pressure=require("Game.Pressure").new(s),
         dial=require("Game.Resonance").new(s),journey=require("Game.Voyage").new(s,d.hero.actor.worldPosition)}
     function g:effect(kind,pos,dir,value) self.fx:play(kind,pos,dir,value) end
     -- Leave phone vibration and camera shake to interactive play.
@@ -84,7 +84,7 @@ function B.cut(d)
             g.pressure.pending=g.pressure:nextValve()
             g.pressure:discharge(g)
         end
-        g.watchers[3]:reset()
+        g.sentries[3]:reset()
     end
     for _,a in ipairs(d.herd) do
         a.speed,a.lean,a.nod,a.t,a.cycle=0.,0.,0.,15.,.13
@@ -304,7 +304,7 @@ end
 ---@param d PVDirector
 local function valves(d,t)
     local i,g=d.shot,d.cast
-    local p,w=g.pressure,g.watchers[3]
+    local p,w=g.pressure,g.sentries[3]
     if i==9 then
         local u=smooth(.52,1.74,t)
         explorer(d,V(-26-5.87*u,2.031,183.1-.74*u),-97.*smooth(.45,.82,t),"Ground",29.*u*(1.-u))
@@ -336,7 +336,7 @@ end
 local function insert(d,t)
     local g=d.cast
     explorer(d,V(-26.,2.031,216.31),0.,t>.43 and t<2.37 and "Splice" or "Ground",0.)
-    g.watchers[3]:update(dt,g.player,13,g.pressure)
+    g.sentries[3]:update(dt,g.player,13,g.pressure)
     d.herd[3]:pose(dt)
     if d.frame<0 then return end
     g.player.hold=max(0.,g.player.hold-dt)
@@ -442,7 +442,7 @@ function B.after(d)
     end
     g.damage:update(dt,h.state=="Dive" and limb or nil)
     g.damage.trails:apply()
-    if i>=9 and i<=12 then g.fx:update(dt,g.player,g.watchers[3])
+    if i>=9 and i<=12 then g.fx:update(dt,g.player,g.sentries[3])
     else
         g.fx:lights(dt)
         g.fx:weather(limb,d.camera.node,d.weather.storm,h.speed>6.,h.state=="Dive",h)

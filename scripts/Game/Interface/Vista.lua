@@ -15,7 +15,16 @@ local views={
     {mode="dive",from={V(-23.6,-7.1,41.),V(-28.2,-7.3,66.)},to={V(-24.8,-6.7,43.5),V(-28.6,-7.3,66.)},fov=60.},
     {mode="dive",storm=.97,from={V(-31.,4.6,176.),V(-27.6,6.4,206.)},to={V(-28.6,5.2,178.),V(-27.6,6.4,206.)},fov=60.},
     {mode="night",tower=true,from={V(58.,96.,-196.),V(-14.,16.,-20.)},to={V(48.,104.,-204.),V(-14.,16.,-20.)},fov=50.},
+    -- Not chapters, only for rehearse(): the leap from the bridge and the first strokes.
+    {mode="storm",from={V(-26.,9.,4.),V(-26.,1.,26.)},to={V(-26.,9.,4.),V(-26.,1.,26.)},fov=66.},
+    {mode="dive",from={V(-26.4,-1.6,18.),V(-30.,-3.4,34.)},to={V(-26.4,-1.6,18.),V(-30.,-3.4,34.)},fov=62.},
 }
+---@class Vista
+---@field index integer the view on display
+---@field want integer the view to change to
+---@field time number
+---@field shade number black in front of the scene, for the cut
+---@field drawn integer|nil frames of the rehearsal
 local M={}
 M.__index=M
 
@@ -26,6 +35,22 @@ end
 
 function M:show(i)
     if i~=self.want then self.want=i end
+end
+
+-- Draw every chapter twice behind the loading screen. The graphics driver builds
+-- its pipelines on first sight, which would otherwise be in the middle of a ride.
+---@return boolean done
+function M:rehearse()
+    self.drawn=(self.drawn or -1)+1
+    local i=self.drawn//2+1
+    if i>#views then
+        self:close()
+        self.want,self.shade,self.drawn=1,1.,nil
+        return true
+    end
+    self.want,self.shade=i,1.
+    self:update(1./60.)
+    return false
 end
 
 local function cut(self,i)

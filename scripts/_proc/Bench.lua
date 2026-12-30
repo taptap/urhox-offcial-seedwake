@@ -60,6 +60,9 @@ local function place(camera,focus)
     report("VH/CAMERA eye="..camera.node.worldPosition:ToString().." dir="..camera.node.worldDirection:ToString())
 end
 
+-- Routes that click on panels need them.
+local panels={tour=true,inspect=true,studio=true,pause=true,journal=true}
+
 -- Route name to the controller that plays it.
 local function driver()
     local route=opt.route
@@ -108,7 +111,7 @@ function Start()
         local route=opt.route
         local manual=not opt.clean and not route
         game=Session.new(stage,{driver=driver(),interactive=manual,intro=manual or opt.hud,menu=manual and not opt.meter,
-            visor=manual or opt.hud or route=="tour" or route=="inspect" or opt.revisit})
+            visor=manual or opt.hud or panels[route] or opt.revisit})
         if opt.facing then game.orbit.yaw=tonumber(opt.facing) or 0 end
         if opt.tilt then game.orbit.pitch=tonumber(opt.tilt) or 0 end
         report("VH/STORY lanterns=8+12 kit=parasol layers="..hero.fsm:GetNumLayers())

@@ -319,19 +319,19 @@ function W:update(dt)
     if math.abs(self.wind-speed)>.35 or (st==self.targetStorm and self.wind~=speed) then
         self.wind=speed
     end
-    -- Keep the sail and wake clock above unchanged. Only rebuild the native
-    -- spectrum on a larger step, and always land on the exact final wind.
-    local reached=st==self.targetStorm
-    local remaining=math.abs(self.targetStorm-st)*7.7
-    if not self.spectrumWind or (reached and self.spectrumWind~=speed)
-        or (math.abs(self.spectrumWind-speed)>1.05 and remaining>.35) then
-        self.waves:SetWindSpeed(speed)
+    -- The engine works out a new wave spectrum on the CPU and stands still for
+    -- about 70 ms. Do that once for a change in the weather, at its very start:
+    -- the open sea is still drawn from its other waves then, see openSea in
+    -- Tide.shader. A small change in the wind keeps the spectrum it has.
+    local goal=7.6+self.targetStorm*7.7
+    if not self.spectrumWind or math.abs(self.spectrumWind-goal)>3.5 then
+        self.waves:SetWindSpeed(goal)
         -- The displacement bound is a guaranteed extent, not a sample of the
         -- current wave. Keep half a metre of headroom like the engine example.
         local domain=self.body:GetBounds()
         local peak=self.waves:GetHeight()+self.waves:GetDisplacementBound()+.5
         self.body:SetBounds(domain.min,V(domain.max.x,peak,domain.max.z))
-        self.spectrumWind=speed
+        self.spectrumWind=goal
     end
     local tide=self.ocean:GetTime()
     self.sunset:update(tide)

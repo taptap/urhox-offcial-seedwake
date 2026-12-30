@@ -47,7 +47,7 @@
 
 ## 四只机器兽与泡泡鱼
 
-[主场景](../assets/Scenes/Main.xml) 的 `Menagerie` 里有四只机器兽。四只模型及泡泡鱼与本地定稿逐字节一致，模型在此 Git 基线上的最近一次变更均为 `5a83a7f`。游戏通过 [Species.lua](../scripts/Game/Species.lua) 对应名称与机构，通过 [Machine.lua](../scripts/Game/Machine.lua) 驱动运动与灯色。图鉴由 [Specimen.lua](../scripts/Game/Interface/Specimen.lua) 从实机对象取模型与材质，四种机械兽都能写生。断桥附近放慢帆鹿，按住右键观察响钳。铁蟹开战前也可以写生。
+[主场景](../assets/Scenes/Main.xml) 的 `Menagerie` 里有四只机器兽。游戏通过 [Species.lua](../scripts/Game/Species.lua) 对应名称与机构，通过 [Machine.lua](../scripts/Game/Machine.lua) 驱动运动与灯色。图鉴由 [Specimen.lua](../scripts/Game/Interface/Specimen.lua) 从实机对象取模型与材质，四种机械兽都能写生。断桥附近放慢帆鹿，按住右键观察响钳。铁蟹开战前也可以写生。
 
 | 实景位置 | 角色与内部模型 | 骨骼 / 槽数 | 最容易认的材质与部件 | 模型版本 |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@
 | 右上 · 断桥 | 响钳 R04 · [Pursuer](../scripts/_proc/Pursuer.lua) | 23 / 11 | [Trawl](../assets/Materials/Trawl.xml) 红色耳帆与白纹，Zest 铜钳 | `7d66aba086e4` |
 | 左下 · 海底旧站 | 灯鳐 N09 · [Caiman](../scripts/_proc/Caiman.lua) | 22 / 11 | Trawl 张紧翼膜和尾舵，腹灯配独立探照光束 | `4672fb8d53d8` |
 | 右下 · 山腹泵站 | 铁蟹 K01 · [Keeper](../scripts/_proc/Keeper.lua) | 29 / 11 | [Ember](../assets/Materials/Ember.xml) 炉心、阀灯与六条支撑腿 | `bddf4b239eba` |
-| 水下鱼群 | 泡泡鱼 · [Puffer](../scripts/_proc/Puffer.lua) | 静态模型 / 1 | 83 个实例共用 [Puffer.xml](../assets/Materials/Puffer.xml)。[Puffers.lua](../scripts/Game/Puffers.lua) 传入状态，着色器驱动鼓胀与收鳍。材质版本 `ae67b5184854` | `6182014ef10c` |
+| 水下鱼群 | 泡泡鱼 · [Puffer](../scripts/_proc/Puffer.lua) | 静态模型 / 1 | 83 个实例共用 [Puffer.xml](../assets/Materials/Puffer.xml)，远处换成三级简化模型，由 [lods.py](../tools/lods.py) 生成。[Puffers.lua](../scripts/Game/Puffers.lua) 传入状态，着色器驱动鼓胀与收鳍。材质版本 `ae67b5184854` | `24b16d8e1091` |
 
 - **釉面与铜件**　Nacre 象牙白、Jet 深蓝、Zest 铜色共用 [Ceramic.shader](../assets/Shaders/BLGL/Ceramic.shader)。前两者取 TideEnamel，铜件取 TideBronze。磨损跟随部件 UV。[Tideforge 贴图](../assets/Textures/Tideforge/)也供断桥等物体使用。
 - **骨架与灯光**　Carbon、Alloy、Hose、Chrome 使用 Laminate。Cerulean、Oculus、Strontium 使用 Diode。每只机器兽克隆自己的 Oculus 控制警戒色。[Markings.lua](../scripts/Game/Markings.lua) 另给甲片加编号贴花。

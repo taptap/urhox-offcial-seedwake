@@ -103,7 +103,7 @@ function M:repair()
     g.damage:restore(g.herd)
     g.fx:clear()
     g.focus:clear()
-    for i,a in ipairs(g.watchers) do
+    for i,a in ipairs(g.sentries) do
         if not a.owned and not a.animal.rider then a:reset() end
     end
     j:restored(g)

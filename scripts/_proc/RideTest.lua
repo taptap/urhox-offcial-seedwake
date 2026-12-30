@@ -184,7 +184,7 @@ local cuts={.95,1.29,2.2,3.24,4.16,4.91,5.31,5.6,5.97,6.22,6.38,6.49,6.65,7.,7.9
 function R.input(self,g,c,dt)
     local t,p,j,b=self.time,g.player,g.journey,g.signals
     if not self.mounted then
-        g.watchers[1].owned=true
+        g.sentries[1].owned=true
         b.armed=true
         b.bow:SetDeepEnabled(false)
         j:stage(g,4,true)

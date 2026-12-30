@@ -32,7 +32,7 @@ function S.apply(g,data)
     local step=data.step
     j.elapsed=data.elapsed or 0.
     g.boarded=data.riding or false
-    g.watchers[1].owned=g.boarded
+    g.sentries[1].owned=g.boarded
     for k,v in pairs(data.bonuses or {}) do p.bonuses[k]=v end
     g.dial:load(g,data.dial or {})
     g.signals:load(g,data.signals or {})

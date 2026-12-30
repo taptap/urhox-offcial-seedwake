@@ -110,7 +110,7 @@ function F:observe(g,dt)
     self.framed=nil
     local best=.957
     for i=1,4 do
-        local watch=g.watchers[i]
+        local watch=g.sentries[i]
         local a=watch.animal
         if not a.rider and not a.defeated then
             local at=a.node.worldPosition+V.UP*(a.spec.height*.5)

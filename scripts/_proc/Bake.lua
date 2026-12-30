@@ -92,7 +92,7 @@ local function build()
     local neris=verify:GetChild("Neris",true)
     local skeleton=neris:GetComponent("AnimatedModel").skeleton
     assert(skeleton.numBones>=119 and skeleton:GetBone("BrowR") and skeleton:GetBone("Digit3R2") and skeleton:GetBone("ThumbL1"),
-        "Missing expression or finger articulation. Regenerate with --tailor.")
+        "Models/Petal.mdl lost the bones of the face or the fingers.")
     local lock=assert(neris:GetChild("Filament",true),"Missing hair in reloaded actor")
     assert(lock.parent.name=="Head","Detached hair in Neris")
     local hair=lock:GetComponent("StaticModel")

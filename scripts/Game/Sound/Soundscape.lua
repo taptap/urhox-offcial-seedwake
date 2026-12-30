@@ -233,7 +233,7 @@ function M:update(dt)
         h:SetGain((.814-i*.124)*sat((97.-dist)/28.)*(1.-self.wet*.669))
     end
     self.depth:SetGain(.369*self.wet)
-    local mother=g.watchers[3]
+    local mother=g.sentries[3]
     local swell=mother.winding>0 and 1.-mother.winding/mother.stage or 0.
     self.tide:SetGain(not frozen and .16*swell or 0.)
     self.tide:SetPitch(.64+.69*swell)

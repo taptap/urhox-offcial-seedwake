@@ -410,7 +410,7 @@ function B.update(g,dt)
     local push,pen=resolvePlayer(g,shapes,st,dt)
     st.pre=push
     movePilot(g,push,false)
-    local blocked=g.watchers and g.watchers[3] and g.watchers[3].bodyBlocked or 0.
+    local blocked=g.sentries and g.sentries[3] and g.sentries[3].bodyBlocked or 0.
     if blocked<(st.lastBlocked or 0) then st.lastBlocked=0 end
     if (pen>.012 and push.length>.002) or blocked>(st.lastBlocked or 0)+.01 then
         st.colCount=st.colCount+1

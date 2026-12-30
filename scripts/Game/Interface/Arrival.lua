@@ -23,6 +23,7 @@ local warm=18
 ---@field view Viewport|nil the scene, while it may not be drawn yet
 ---@field film SeedTransmission|nil
 ---@field shown number share of the loading bar
+---@field vista Vista|nil draws every chapter once before play
 local A={}
 A.__index=A
 
@@ -31,7 +32,7 @@ A.__index=A
 ---@param film SeedTransmission|nil to read in behind the loading screen
 function A.new(g,menu,film)
     local camera=g.orbit.camera.node
-    local self=setmetatable({film=film,position=camera.worldPosition,rotation=camera.worldRotation,count=0,
+    local self=setmetatable({film=film,position=camera.worldPosition,rotation=camera.worldRotation,fov=g.orbit.camera.fov,count=0,
         shown=0.,reveal=0.,tick=0.,ready=false,menu=menu},A)
     self.shaders=film and require("Game.Shaders").open()
     if self.shaders then
@@ -46,7 +47,7 @@ end
 ---@param g ArkSession
 function A.back(g)
     local self=A.new(g,true)
-    self.count=warm
+    self.count,self.shown=warm,1.
     self.title=require("Game.Interface.Title").new(g)
     return self
 end
@@ -114,13 +115,21 @@ function A:step(g,dt)
         g.fx:weather(g.player:point(),c,0.,false,false)
     end
     if i>=2 and i<14 then w.zone:SetGBufferPostProcessEnabled(w.wetId,w.rainFX) end
-    self.shown=.5+.12*min(1.,i/warm)
+    if i<=warm then self.shown=.5+.08*i/warm end
     if i==warm then self.waited=self.tick end
     if i>=warm and self.film then
         local filmed=self.film:preload(dt)
-        self.shown=.62+.38*filmed
+        self.shown=.58+.32*filmed
         if filmed<1. and self.tick-self.waited<20. then return end
         self.film=nil
+        self.vista=require("Game.Interface.Vista").new(g)
+    end
+    if self.vista then
+        self.shown=min(.99,self.shown+.005)
+        if not self.vista:rehearse() then return end
+        self.vista,self.shown=nil,1.
+        c:SetWorldTransform(self.position,self.rotation)
+        g.orbit.camera.fov=self.fov
     end
     if i>=warm then
         if self.menu then

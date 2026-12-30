@@ -1086,7 +1086,7 @@ function T:read(g,dt)
         if not self.furnaceTrip then
             self.sluiceDone=self.sluiceDone or self.clock
             assert(self.clock-self.sluiceDone<3.,"Keeper stayed in recoil after the last sluice")
-            if g.watchers[3].retreat>0. or not f:available(5,12) then return c end
+            if g.sentries[3].retreat>0. or not f:available(5,12) then return c end
             self.furnaceTrip=self.clock
             c.botany=true
             return c
@@ -1423,10 +1423,10 @@ function T:read(g,dt)
             local d=pump.valves[index].center-q
             mouse(g,c,heading(d),14,dt)
             if index==1 and d.length<7.4 then c.z=-1. end
-            if g.watchers[3].winding<1.24 then self:proof(60+index) end
-        elseif pump.count>0 and g.watchers[3].retreat>0 then
-            if g.watchers[3].retreat<.81 then self:proof(72+pump.count) end
-            if g.watchers[3].retreat<.15 then self:proof(63+pump.count) end
+            if g.sentries[3].winding<1.24 then self:proof(60+index) end
+        elseif pump.count>0 and g.sentries[3].retreat>0 then
+            if g.sentries[3].retreat<.81 then self:proof(72+pump.count) end
+            if g.sentries[3].retreat<.15 then self:proof(63+pump.count) end
         elseif pump.count>0 then
             assert(not j.interactive)
             local side=pump:nextValve()

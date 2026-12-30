@@ -25,7 +25,7 @@ local Settings=require "Game.Settings"
 ---@field herd WildMachine[]
 ---@field puffers PufferShoals
 ---@field hero ExpeditionPose
----@field watchers WildSentry[]
+---@field sentries WildSentry[]
 ---@field fx ArkSurge
 ---@field damage ArkFracture
 ---@field pressure Pressure
@@ -63,10 +63,10 @@ function G.new(stage,run)
     local player=Pilot.new(scene,hero,orbit)
     ---@type ArkSession
     local self=setmetatable({network=stage.network,scene=scene,driver=run.driver,player=player,orbit=orbit,hero=hero,weather=weather,
-        watchers={},boarded=false,adjacent=0.,hp=100.,bruise=0.,hurt=0.,
+        sentries={},boarded=false,adjacent=0.,hp=100.,bruise=0.,hurt=0.,
         herd=animals,interactive=run.interactive,report=report,age=0.,traceTime=0.,suspended=false,exiting=false},G)
     self.focus=require("Game.Focus").field(weather)
-    for i,a in ipairs(animals) do self.watchers[i]=Sentry.new(scene,a,i) end
+    for i,a in ipairs(animals) do self.sentries[i]=Sentry.new(scene,a,i) end
     self.puffers=require("Game.Puffers").new(scene)
     local works=require("Game.Lampworks").new(scene)
     self.fx=require("Game.Surge").new(scene,weather,hero.ink:projectile(scene))
@@ -171,7 +171,7 @@ function G:sentry(dt,c)
     self.hurt=math.max(0.,self.hurt-dt)
     self.adjacent=(q-self.herd[1].node.worldPosition).length
     if c.use and not p.locked and self.journey.step<7 then
-        local rider=self.watchers[1]
+        local rider=self.sentries[1]
         if p.riding and not p.jumping and self.journey.step~=5 then
             p:release()
         elseif not p.riding and self.journey.step>=3 and not p.submerged and self.journey:within(self.adjacent,3.46) then
@@ -182,7 +182,7 @@ function G:sentry(dt,c)
             c.use=false
         end
     end
-    for i,watch in ipairs(self.watchers) do
+    for i,watch in ipairs(self.sentries) do
         if i==3 and self.journey.step==12 and self.pressure.count==3 then
             self.duel:drive(self,watch,dt)
         elseif i==1 and self.journey.step<=2 then
@@ -224,7 +224,7 @@ function G:update(dt)
     orbit:look(dt,c)
     if self.suspended or orbit.free then
         self.focus:update(dt)
-        self.fx:update(dt,p,self.watchers[3],true)
+        self.fx:update(dt,p,self.sentries[3],true)
         return
     end
     if c.reset then self.journey:recover(self) c=Command.neutral() c.reset=true end
@@ -314,7 +314,7 @@ function G:update(dt)
             self.fx:burst("Scuff",p:point()+V.UP*.035,.6*weight)
         end
     end
-    self.fx:update(dt,p,self.watchers[3])
+    self.fx:update(dt,p,self.sentries[3])
     local j,bow=self.journey,self.signals
     if self.duel.active and self.duel.warn>0 then
         self.fx:warnAt(self.duel.mark+V.UP*.075,self.duel.radius,self.duel.warn)

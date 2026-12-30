@@ -549,7 +549,7 @@ local function carry(self,g,c,dt)
         restartSlots(g)
     end
     if self:cross(41.75) then
-        g.watchers[1].owned=true
+        g.sentries[1].owned=true
         enter(g,4)
         p.checkpoint=Vector3(-26.,12.24,-99.)
         c.reset=true
@@ -910,7 +910,7 @@ function F:read(g,dt)
         if self:cross(0.) then
             -- The bridge checkpoint follows the first ride. Without ownership
             -- the coastal patrol takes the mount back to the meadow on reset.
-            g.watchers[1].owned=true
+            g.sentries[1].owned=true
             enter(g,5)
             c.reset=true
         elseif g.journey.step==5 then
@@ -1012,7 +1012,7 @@ function F:read(g,dt)
             c.reset=true
         elseif self.recalledAt then
             if t-self.recalledAt>1.7 then
-                assert(g.hp==100 and pump.count==0 and pump.pending==0 and g.watchers[3].winding==0 and q.z<179)
+                assert(g.hp==100 and pump.count==0 and pump.pending==0 and g.sentries[3].winding==0 and q.z<179)
                 assert(pump.valves[1].lift<.01 and not pump.wakes[1].enabled)
                 assert(g.signals:countPair("valve")==2 and p.walk.onGround)
                 self.report("VH/SURVIVAL returned floor=true")
@@ -1116,7 +1116,7 @@ function F:read(g,dt)
             p.checkpoint=g.journey.initial
         end
         -- Crossing the hill must not strand the grazer at the third patch.
-        local w=g.watchers[1]
+        local w=g.sentries[1]
         local a=w.animal
         if w.event=="trim" or w.event=="graze" then
             local expected=(self.station or 0)%#w.route+1
@@ -1192,7 +1192,7 @@ function F:read(g,dt)
         turn(g,c,a,dt)
         c.up=q.y<a.y-1.41
         c.boost=q.y>a.y-.87
-        if g.watchers[2].event=="strike" and g.bruise>0 and g.hp<100 then
+        if g.sentries[2].event=="strike" and g.bruise>0 and g.hp<100 then
             self.report("VH/PURSUIT hp="..g.hp)
             g.exiting=true
         end

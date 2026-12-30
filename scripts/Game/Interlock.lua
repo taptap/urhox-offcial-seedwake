@@ -136,7 +136,7 @@ function B:clearFight(g)
     Moves.halt(self,g)
     hideWarnCircle(g)
     self.ring.enabled,self.undertow.enabled=false,false
-    local a,w=g.herd[3],g.watchers[3]
+    local a,w=g.herd[3],g.sentries[3]
     a.strike,a.broadside,a.hammer=1.,0.,0.
     a:signal(-1)
     w.event,w.winding,w.retreat="",0.,0.

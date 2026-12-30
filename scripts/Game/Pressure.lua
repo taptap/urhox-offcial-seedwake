@@ -194,7 +194,7 @@ end
 function B:operate(g,c,dt)
     local p=g.player
     if self.pending~=0 or p.submerged then return end
-    local w=g.watchers[3]
+    local w=g.sentries[3]
     local i=self:nextValve()
     local q=p:point()
     local gap=(self.valves[i].center-q).length
@@ -303,7 +303,7 @@ end
 
 ---@param g ArkSession
 function B:update(g,dt)
-    local j,w=g.journey,g.watchers[3]
+    local j,w=g.journey,g.sentries[3]
     if j.step==12 or j.step==13 and j.timer==0 then self:deck(g,dt) end
     local pumping=self.pending~=0
     local charge=pumping and (1.-w.winding/w.stage) or 0.

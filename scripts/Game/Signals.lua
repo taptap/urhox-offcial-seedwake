@@ -20,7 +20,7 @@ function S.new(g,works)
     local self=setmetatable({works=works,lamps={},byId={},clock=0.},S)
     self.light=require("Game.BowLight").new(g,works)
     self.duration=.43
-    self.flight=Relay.new(g.scene,g.herd,g.watchers,g.damage,g.report,
+    self.flight=Relay.new(g.scene,g.herd,g.sentries,g.damage,g.report,
         function(k,p,d,v)
             if k=="release" then
                 g.fx.power=self.power

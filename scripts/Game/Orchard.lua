@@ -106,11 +106,27 @@ function D.focus(eye)
     end
     return below
 end
+-- The reef sways a few millimetres in a frame. Without its motion vectors every blade
+-- is drawn once less. The pass belongs to the shader, and only opening the shader
+-- again brings it back.
+local moving=true
+---@param on boolean
+local function motion(on)
+    if moving==on then return end
+    moving=on
+    for _,slot in ipairs({"Ribbon","Anthozoa"}) do
+        if on then cache:ReloadResource(cache:GetResource("SurfaceShader","Shaders/BLGL/"..slot..".shader"))
+        else cache:GetResource("Material","Materials/"..slot..".xml"):GetTechnique(0):RemovePass("velocity") end
+    end
+end
+
 -- One of the quality levels. The authored distances belong to the highest one.
 ---@param shape number scale for the distances where a plant changes to a simpler shape
 ---@param spread number scale for the distances where plants thin out and end
 ---@param shadowMask integer lights that see the reef's shadows
-function D.detail(shape,spread,shadowMask)
+---@param lively boolean whether the reef writes motion vectors
+function D.detail(shape,spread,shadowMask,lively)
+    motion(lively)
     for i,layer in ipairs(layers) do
         local s,mesh=populations[i],layer.mesh
         mesh.lodBias=shape

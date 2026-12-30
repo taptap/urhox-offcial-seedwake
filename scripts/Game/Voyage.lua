@@ -208,7 +208,7 @@ function J:again(g,loading)
     g.flowers:clear()
     g.focus:resetJournal()
     g.damage:restore(g.herd)
-    for _,w in ipairs(g.watchers) do w:reset() end
+    for _,w in ipairs(g.sentries) do w:reset() end
     g.focus:clear()
     g.network:reset()
     g.weather:choose("dusk",true)
@@ -297,7 +297,7 @@ function J:recover(g)
     g.puffers:reset()
     g.dial:release()
     p:reset()
-    for i,w in ipairs(g.watchers) do
+    for i,w in ipairs(g.sentries) do
         if i~=1 or not w.owned then
             if not w.animal.defeated then w:reset() w.freeze=1.76 end
         end
@@ -501,7 +501,7 @@ function J:guide(g,position)
         local center=pressure.valves[i].center
         if pressure.pending~=0 then
             target=center+V.UP*1.39
-            local sentry=g.watchers[3]
+            local sentry=g.sentries[3]
             progress=1.-sentry.winding/sentry.stage
             if pressure:outside(q) then text=T"go.vent_safe"
             else key,text="back",T"go.vent_back" end

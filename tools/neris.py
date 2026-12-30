@@ -1,6 +1,6 @@
 """Local player outfit export and repeatable Vulkan sittings.
 
-Run from the game root after Play.cmd --tailor --bake. The editor prefab
+Run from the game root after Play.cmd --bake. The editor prefab
 uses the builder's UUIDs. Native Main.xml stays usable with a raw -p launch.
 """
 import argparse

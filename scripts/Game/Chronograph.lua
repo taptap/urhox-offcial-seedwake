@@ -24,6 +24,7 @@
 ---@field phase number
 ---@field shown integer|nil
 ---@field complete boolean
+---@field resting boolean|nil the decoder has stopped
 ---@field report any
 ---@field failure string
 local C={}
@@ -150,12 +151,14 @@ end
 ---@param screen any
 ---@param displayPhase number|nil Normal-speed clock during offscreen preparation.
 function C:advance(screen,dt,displayPhase,helpers,take)
-    if self.complete then
+    if self.resting then
         self.phase=(self.phase+dt)%6.
     else
-        self:record(screen:GetCurrentTime(),helpers,take)
+        if not self.complete then self:record(screen:GetCurrentTime(),helpers,take) end
         if not self.complete then return end
+        -- The decoder uploads a picture for every page it plays. It is not needed again.
         screen:Pause()
+        self.resting=true
         if displayPhase then self.phase=displayPhase end
     end
     local index=math.floor(self.phase*30.)+1

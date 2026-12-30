@@ -48,7 +48,7 @@ return function()
             return done(g,"riding-reset")
         elseif step==2 then
             if elapsed<.51 then return true end
-            assert(p.riding and g.herd[1].rider and g.watchers[1].owned)
+            assert(p.riding and g.herd[1].rider and g.sentries[1].owned)
             return done(g,"mounted")
         elseif step==3 and n==6 and g.damage.door:WorldToLocal(p:point()).z> -1.4 then
             assert(not g.damage.lock:GetChild("SignalReturn").enabled)
