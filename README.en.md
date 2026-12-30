@@ -21,7 +21,7 @@ KEEP THE LIGHT is a complete game built to show what the [UrhoX engine](https://
 |---|---|---|
 | Graphics card | Vulkan or Direct3D 11, 6 GB | RTX 3070, 8 GB |
 | Processor, memory | 6 cores, 16 GB | 8 cores, 16 GB |
-| Disk | About 0.5 GB for the repository, 20 MB for compiled shaders | Same |
+| Disk | About 0.7 GB for the repository, 20 MB for compiled shaders | Same |
 
 The recommended machine is the one we measured on. The minimum is an estimate from video memory use, not a test on real hardware.
 
