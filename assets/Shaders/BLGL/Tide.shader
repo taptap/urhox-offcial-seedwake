@@ -9,14 +9,26 @@ render_mode shading_model_water, diffuse_lambert_wrap, cull_disabled, world_vert
 // Filter subpixel caustic peaks on both rendering paths. Comment out for an A/B comparison with the point-source area ratio.
 #define OCEAN_CAUSTICS_FILTERED
 
+// Direct3D 11 gives both stages 16 texture locations in total. The engine's lit water takes up to 12 of them (clustered
+// lights with shadows, shadow map, scene color and depth, FFT waves, the environment seen from below), so this file
+// declares four.
+//
+// While sea_active is 0 this is Textures/Water/DetailNormal.ktx: RG detail normal XY, B foam lace density, A the normal
+// XY variance that each mip averages out (stored halved). SunsetSea.lua replaces it with its foam tile when the
+// spectral ocean starts. The two never coexist. Linear data: no color hint.
+uniform sampler2D sea_tile : filter_linear_mipmap, repeat_enable;
+// Two slices of the same tile stand in for the volume noise of the searchlight, with the mean and spread of Westerly.dds.
+#define SURVEY_HAZE_PROVIDED
+vec2 survey_haze(vec3 p) {
+    float crown=textureLod(sea_tile,p.xz*1.7+p.y*vec2(.61,.37),1.).b;
+    float plume=textureLod(sea_tile,p.zy*1.1+p.x*vec2(.43,.71)+.37,1.).b;
+    return vec2(.539,.459)+(vec2(crown,plume)-.5)*vec2(1.25,1.45);
+}
 #include "SurveyBeam.shaderinc"
 uniform vec4 survey_lamp=vec4(0.);
 uniform vec3 survey_axis=vec3(0.,0.,1.);
 uniform vec3 survey_right=vec3(1.,0.,0.);
 
-// Textures/Water/DetailNormal.ktx: RG detail normal XY, B foam lace density, A the normal XY variance that each mip
-// averages out (stored halved). Linear data: no color hint.
-uniform sampler2D detail_map : filter_linear_mipmap, repeat_enable;
 uniform vec4 foam_color : source_color = vec4(0.88, 0.93, 0.93, 1.0);
 // Water medium coefficients per meter. Clear, strongly scattering water shows the bright seabed and hides the
 // wave relief; a darker medium leaves the reflections, where the waves show, in front.
@@ -86,7 +98,7 @@ vec3 detail_stochastic(vec2 uv) {
         float angle = h.x * 6.2831853;
         float c = cos(angle);
         float s = sin(angle);
-        vec4 texel = textureGrad(detail_map, vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c) + h.y * 7.13,
+        vec4 texel = textureGrad(sea_tile, vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c) + h.y * 7.13,
                                  vec2(uv_dx.x * c - uv_dx.y * s, uv_dx.x * s + uv_dx.y * c),
                                  vec2(uv_dy.x * c - uv_dy.y * s, uv_dy.x * s + uv_dy.y * c));
         vec2 n = texel.xy * 2.0 - 1.0;
@@ -155,13 +167,21 @@ float water_caustics(vec3 seabed, float rest_height) {
 
 // The visual wake is an authored material input, independent of the engine wave/velocity/query field.
 #include "Water/WaterWake.shaderinc"
+// Three 512 px tiles side by side: the 59 m wave band, the 8.7 m band, and the patch of water around the boats.
+// Every read names its mip, so the tiles can share one sampler.
+uniform sampler2D sea_lift : filter_linear_mipmap, repeat_enable;
 // RGB = surface froth, entrained air, breakers. A = displacement in metres.
-uniform sampler2D packet_map : filter_linear, repeat_disable;
 uniform vec4 packet_grid=vec4(0.);
 vec4 packet_sample(vec2 pos) {
     vec2 uv=(pos-packet_grid.xy)*packet_grid.z;
     if(packet_grid.w<=0. || any(lessThan(uv,vec2(.002))) || any(greaterThan(uv,vec2(.998)))) return vec4(0.);
-    return textureLod(packet_map,uv,0.)*packet_grid.w;
+    return textureLod(sea_lift,vec2((2.+uv.x)/3.,uv.y),0.)*packet_grid.w;
+}
+// A periodic wave band. The sampler wraps V. In U, stop half a texel of the coarser mip short of the next tile.
+vec3 wave_band(float tile,vec2 uv,float lod) {
+    lod=min(lod,9.);
+    float edge=exp2(ceil(lod))*.5/512.;
+    return textureLod(sea_lift,vec2((tile+clamp(fract(uv.x),edge,1.-edge))/3.,uv.y),lod).xyz;
 }
 uniform int wake_count = 0;
 uniform vec4 wake_bounds = vec4(0.0);
@@ -187,11 +207,8 @@ vec4 wake_field(vec2 world) {
 // Spectral ocean from Pirate-Ship-Sunset. The six non-periodic swells displace
 // the mesh directly. A/B and the foam tile are in fixed world coordinates.
 uniform float sea_active=0.;
-uniform sampler2D sea_mid : filter_linear_mipmap, repeat_enable;
-uniform sampler2D sea_fine : filter_linear_mipmap, repeat_enable;
 uniform sampler2D sea_slopes : filter_linear_mipmap, repeat_enable;
 uniform sampler2D sea_ripples : filter_linear_mipmap, repeat_enable;
-uniform sampler2D sea_tile : filter_linear_mipmap, repeat_enable;
 uniform vec4 mooring_a=vec4(0.);
 uniform vec4 mooring_b=vec4(0.);
 uniform vec4 mooring_c=vec4(0.);
@@ -228,8 +245,8 @@ vec3 sea_position(vec2 p,vec3 fft,vec3 eye,out vec3 slopes) {
     float footprint=max(dist*.012,abs(eye.y)*.011);
     float lodA=max(0.,log2(max(footprint*512./59.,.01)));
     float lodB=max(0.,log2(max(footprint*512./8.7,.01)));
-    D+=textureLod(sea_mid,p/59.,lodA).xyz;
-    D+=textureLod(sea_fine,p/8.7,lodB).xyz*(1.-smoothstep(25.,110.,dist));
+    D+=wave_band(0.,p/59.,lodA);
+    D+=wave_band(1.,p/8.7,lodB)*(1.-smoothstep(25.,110.,dist));
     // Preserve the native physical plane at immersed objects, the diver and
     // waterline. Wind-driven FFT also carries more of the storm displacement.
     float openSea=min(offshore(p,mooring_a),min(offshore(p,mooring_b),offshore(p,mooring_c)));
@@ -315,7 +332,7 @@ void fragment() {
         t3=texture(sea_tile,world_xz+slope*.03+vec2(.2,.7));
     } else {
         vec3 fine=detail_stochastic(world_xz*.34+wind_direction*t*.048);
-        vec4 broad=texture(detail_map,world_xz*.071+wind_direction*t*.02);
+        vec4 broad=texture(sea_tile,world_xz*.071+wind_direction*t*.02);
         coarse=broad.xy*2.-1.;
         detail=(fine.xy*.6+coarse*.55)*detail_strength;
         detail_variance=(fine.z*.36+broad.a*.605)*detail_strength*detail_strength;
@@ -346,9 +363,9 @@ void fragment() {
         float streak=1.+clamp(trailing*.8,0.,1.)*2.2;
         vec2 wind_uv=(wind_xz-vec2(t*.19,0.))/vec2(37.,18.)+vec2(.31,.77);
         wind_uv+=coarse*vec2(.016*streak,.037);
-        wind_lace=texture(detail_map,wind_uv).b;
-        bubbles=texture(detail_map,world_xz*.46+coarse*.047+vec2(.05,.03)*t).b;
-        lace=texture(detail_map,world_xz/7.+detail*.041).b*.43+wind_lace*.41+bubbles*.16;
+        wind_lace=texture(sea_tile,wind_uv).b;
+        bubbles=texture(sea_tile,world_xz*.46+coarse*.047+vec2(.05,.03)*t).b;
+        lace=texture(sea_tile,world_xz/7.+detail*.041).b*.43+wind_lace*.41+bubbles*.16;
     }
     // water-test maps coverage through the lace density, including the solid coverage term. Only the onset
     // fades smoothly; the clamped density directly gives opacity, without an extra transparency multiplier.

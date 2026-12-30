@@ -16,6 +16,10 @@ ANISOTROPIC = {
 }
 
 
+# The game replaces these after loading. The material holds what they fall back to.
+RUNTIME = {('Tide', 'sea_tile')}
+
+
 def bindings():
     assets = horizon.ROOT / 'assets'
     missing = ANISOTROPIC.copy()
@@ -45,7 +49,7 @@ def bindings():
 
 
 def check():
-    slots = list(bindings())
+    slots = [slot for slot in bindings() if slot[:2] not in RUNTIME]
     tag = 'CheckSamplingSource_' + str(time.time_ns())
     entry = horizon.CACHE / (tag + '.lua')
     output = horizon.CACHE / (tag + '.txt.samplers')

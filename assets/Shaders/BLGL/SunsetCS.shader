@@ -4,7 +4,7 @@ shader_type compute;
 workgroup_size(8,8,1);
 readonly buffer vec4 spectrum[];
 uniform sampler2D previous : filter_linear, repeat_enable;
-uniform writeonly image2D displacement : format_rgba16f;
+uniform writeonly image2D displacement : format_rgba16f; // sea_lift, tile 0 or 1
 uniform writeonly image2D slopes : format_rgba16f;
 uniform vec4 tick; // time, delta, valid history, 0 = gravity, 1 = capillary
 
@@ -56,5 +56,5 @@ void compute() {
         cap=min(1.4,cap*exp(-.55*dt)+birth*dt*5.5);
     }
     imageStore(slopes,id,vec4(s,dot(s,s),cap));
-    imageStore(displacement,id,vec4(D,det));
+    imageStore(displacement,id+ivec2(small ? 512 : 0,0),vec4(D,det));
 }

@@ -25,25 +25,29 @@ def _root(variable, key, fallback):
 
 
 SOURCE = _root("URHOX_ENGINE", "engine", "urhox-engine")
-BIN = SOURCE / "build_agent/bin"
+# Platform/Windows/gen_vs.bat builds into the first folder. The others are common out-of-tree builds.
+BUILDS = ("Platform/Windows/build/bin", "build/bin", "build_agent/bin")
+BIN = next((SOURCE / b for b in BUILDS if (SOURCE / b / "UrhoXRuntime.exe").is_file()), SOURCE / BUILDS[0])
 RUNTIME = BIN / "UrhoXRuntime.exe"
-# An explicitly selected editor checkout may still have a nested engine.
 DATA_ROOT = SOURCE / "bin"
-if not DATA_ROOT.is_dir() and (SOURCE / "engine/bin").is_dir():
-    DATA_ROOT = SOURCE / "engine/bin"
 TOOLS = _root("URHOX_TOOLS", "tools", "UrhoXEditor")
 BUILDER = TOOLS / "tools/project-tools/project_builder.py"
 KIT = TOOLS / "ai-dev-kit"
 TERRAIN = BIN / "WorldTerrainCLI.exe"
 CACHE = ROOT / ".cache/verdant"
 GAME = ROOT.as_posix()
+# The launcher's own default. A bare UrhoXRuntime starts with Direct3D 11.
+RENDERERS = ("vulkan", "dx11")
+RENDERER = RENDERERS[0]
 os.chdir(ROOT)
 os.environ.update(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
 
 def source_file(path):
     if not path.is_file() or not path.resolve().is_relative_to(SOURCE):
-        raise SystemExit(f"Missing or external engine file: {path}. "
-                         "Set URHOX_ENGINE or the \"engine\" key in urhox.local.json.")
+        raise SystemExit(f"Missing engine file: {path}\n"
+                         "Build UrhoXRuntime (Release) in the engine checkout, then point URHOX_ENGINE or the "
+                         "\"engine\" key in urhox.local.json at that checkout.\n"
+                         f"Folders searched below {SOURCE}: {', '.join(BUILDS)}")
     return path
 
 
@@ -88,7 +92,7 @@ def doctor():
     runtime = verify()
     print("Project:", ROOT, "\nEngine:", SOURCE, "\nRuntime:", runtime)
     print("Binary:", json.dumps(build_identity(runtime)))
-    cache = SOURCE / "build_agent/CMakeCache.txt"
+    cache = BIN.parent / "CMakeCache.txt"
     if cache.is_file():
         for line in cache.read_text("utf8", errors="replace").splitlines():
             if line.startswith(("CMAKE_BUILD_TYPE:", "URHO3D_LIB_TYPE:")):
@@ -138,23 +142,6 @@ def build():
     print("Source preview manifest:", output, len(manifest["files"]), "resources")
 
 
-def tailor():
-    verify()
-    studio = ROOT / 'scripts/_proc/atelier'
-    if not studio.is_dir():
-        raise SystemExit('--tailor needs the private character fitting tools. '
-                         'The repository ships the baked Petal outfit.')
-    blender = Path(r'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe')
-    version = subprocess.check_output([str(blender), '--version'], encoding='utf8')
-    assert version.startswith('Blender 5.2.'), 'Pinned toolchain requires Blender 5.2'
-    for name in ('Surfaces.py','Bind.py'):
-        subprocess.run([sys.executable,'-B',str(studio/name)],check=True)
-    subprocess.run([str(blender),'--background','--factory-startup','--python-exit-code','9',
-                    '-P',str(studio/'Neris.py')],check=True)
-    for name in ('Transfer.py','Motion.py'):
-        subprocess.run([sys.executable,'-B',str(studio/name)],check=True)
-    meta()
-
 class CaptureFault(RuntimeError):
     """An explicit engine or script error has already disqualified this take."""
 
@@ -171,30 +158,17 @@ def run(entry, tag, extra, w=1920, h=1080, interactive=False, limit=0, *, fit_cl
     runtime = verify()
     CACHE.mkdir(exist_ok=True, parents=True)
     log = CACHE / (tag + ".log")
-    # Load only this engine's resources. Never mount the whole build tree.
-    autoload = ";".join(folder.as_posix() for folder in (DATA_ROOT, DATA_ROOT / "Autoload"))
     identity = build_identity(runtime)
     for artifact in (".build/debug/manifest.json", "dist/latest.json", "offline.json"):
         if (ROOT / artifact).is_file():
             raise SystemExit(f"{artifact} would override source directories. Move that build output out of this project first.")
-    standalone = DATA_ROOT == SOURCE / "bin"
-    if standalone:
-        project_flag = "-project=" + GAME
-        # -project mounts asset_dirs (including scripts/) and applies engine.json.
-        # Private capture and generated entries live outside the mounted roots.
-        script = entry
-        if entry.startswith((".cache/verdant/", "tools/")):
-            script = (ROOT / entry).as_posix()
-        elif entry.startswith("scripts/"):
-            script = entry[len("scripts/"):]
-        project_args = [project_flag, "-ap", (DATA_ROOT / "Autoload").as_posix()]
-    else:
-        project_flag = "-engine_project=" + GAME
-        script = entry if entry.startswith(".cache/verdant/") else "scripts/" + entry
-        project_args = [project_flag, "-tapcode_dir="+GAME, "-tool_mode", "-ap", autoload,
-                        "-project_dir="+GAME+"/assets", "-skip_login"]
-    cmd = [str(runtime), script, *project_args, "-w", "-x", str(w), "-y", str(h),
-           "-use_local_res=only", "-deferred", "-renderertype", "vulkan",
+    # -project mounts asset_dirs (including scripts/) and applies engine.json.
+    # Private capture and generated entries live outside the mounted roots.
+    project_flag = "-project=" + GAME
+    script = (ROOT / entry).as_posix() if entry.startswith((".cache/verdant/", "tools/")) else entry.removeprefix("scripts/")
+    # Load only this engine's resources. Never mount the whole build tree.
+    cmd = [str(runtime), script, project_flag, "-ap", (DATA_ROOT / "Autoload").as_posix(), "-w", "-x", str(w), "-y", str(h),
+           "-use_local_res=only", "-deferred", "-renderertype", RENDERER,
            "-vh-root="+GAME, "-vh-log="+(CACHE/(tag+".txt")).as_posix(), "-log", "info", *extra]
     print("守灯 |", runtime, identity["sha256"], entry, w, h, flush=True)
     with log.open('wb') as out:
@@ -287,14 +261,15 @@ def requested_record(tag,started):
 
 
 def main():
+    global RENDERER
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--size',default='1920x1080')
+    ap.add_argument('--renderer',choices=RENDERERS,default=RENDERER,help='Graphics API of this run')
     ap.add_argument('--kit', nargs='?', const='AGENTS.md', help='Read a file from the source AI Dev Kit')
     ap.add_argument('--doctor', action='store_true', help='Verify and print local source tools and resource paths')
     ap.add_argument('--check-assets', action='store_true', help='Validate scene and assets independently of archived movies')
     ap.add_argument('--check',action='store_true',help='Check the baked scene, local assets and recorded movies without launching the game')
     ap.add_argument('--bake',action='store_true')
-    ap.add_argument('--tailor',action='store_true',help="Maintainers only: refit the source character with the private fitting tools")
     ap.add_argument('--meta',action='store_true')
     ap.add_argument('--build', action='store_true', help='Build a source preview index and check scene references')
     ap.add_argument('--record-pv',action='store_true',help='Shoot and verify the 4K, 1080p and portrait editions')
@@ -310,6 +285,7 @@ def main():
     ap.add_argument('--tag',default='')
     ap.add_argument('--limit',type=int,default=0)
     ops,other=ap.parse_known_args()
+    RENDERER=ops.renderer
     if ops.kit is not None:
         path = (KIT / ops.kit).resolve()
         if not path.is_relative_to(KIT.resolve()) or path.suffix.lower() != ".md":
@@ -338,9 +314,6 @@ def main():
         assert re.fullmatch('[A-Za-z0-9_-]+',tag)
         survey_probes(tag,ops.raw_only)
         return
-    if ops.tailor:
-        tailor()
-        if not ops.bake: return
     if ops.bake:
         if not (CACHE/'coast/headland.raw').exists():
             subprocess.run([sys.executable,'-B',str(ROOT/'scripts/_proc/Coast.py'),'--height-only'],check=True)
@@ -376,11 +349,8 @@ def main():
         shot=folder/(ops.shot+'.png')
         if ops.frame < 1:
             ap.error("--frame must be positive")
-        if DATA_ROOT == SOURCE / "bin":
-            entry='tools/runtime_shot.lua'
-            flags+=['-vh-shot='+shot.as_posix(),'-vh-frame='+str(ops.frame),'-vh-clean']
-        else:
-            flags+=['-screenshot='+shot.as_posix(),'-screenshot-frame='+str(ops.frame),'-vh-clean']
+        entry='tools/runtime_shot.lua'
+        flags+=['-vh-shot='+shot.as_posix(),'-vh-frame='+str(ops.frame),'-vh-clean']
     started=time.time()
     # Runtime tokenizes commas even inside a single argv value. Keep all camera axes intact.
     other=[token.replace(',', '_') if token.startswith(('-vh-eye=', '-vh-aim=')) else token for token in other]

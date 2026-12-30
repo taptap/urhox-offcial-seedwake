@@ -1,6 +1,10 @@
 // The underwater pass draws the surface over transparent volumes. Integrate
 // the same light up to either receiver: a solid object or the moving sea.
+// A shader without a free texture location defines survey_haze() itself, see Tide.shader.
+#ifndef SURVEY_HAZE_PROVIDED
 uniform sampler3D eddies : repeat_enable, filter_linear;
+vec2 survey_haze(vec3 p) { return textureLod(eddies,p,0.).rg; }
+#endif
 
 // Clip a view ray to the positive half-space of each of three planes.
 vec2 beam_planes(vec3 side,vec3 rate) {
@@ -31,7 +35,7 @@ vec3 survey_beam(vec3 eye,vec3 dir,float receiver,vec3 lamp,vec3 axis,vec3 right
         vec2 radial=p.xy/(.117+.263*max(0.,p.z));
         float edge=dot(radial,radial);
         // The ribs move with the lantern. Silt hangs in world space as they pass.
-        vec2 haze=textureLod(eddies,(eye+dir*distanceM)*.117-current,0.).rg;
+        vec2 haze=survey_haze((eye+dir*distanceM)*.117-current);
         float density=.35+1.13*smoothstep(.31,.74,.76*haze.x+.52*haze.y);
         float flute=radial.x+.035*(haze.x-.5);
         float slit=radial.y+.045*(haze.y-.5);

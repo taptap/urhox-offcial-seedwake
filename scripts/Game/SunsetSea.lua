@@ -42,19 +42,25 @@ local function kernel(name)
     assert(cs:SetShader("Shaders/BLGL/"..name..".shader"),cs:GetLastError())
     return cs
 end
-local function image(n)
+local function image(w,h)
     local tex=Texture2D:new()
     tex:SetNumLevels(0)
     tex:SetComputeWrite(true)
     tex:SetSRGB(false)
-    assert(tex:SetSize(n,n,Graphics:GetRGBAFloat16Format()),"sea image")
+    assert(tex:SetSize(w,h or w,Graphics:GetRGBAFloat16Format()),"sea image")
     return tex
 end
-local function reduce(cs,tex)
+-- Box-filter a mip chain. Columns limits it to the first tiles of sea_lift.
+local function reduce(cs,tex,columns)
     for level=1,tex:GetLevels()-1 do
+        local w,h=tex:GetLevelWidth(level),tex:GetLevelHeight(level)
+        if columns then
+            w=columns>>level
+            if w<2 then break end -- one texel per tile is the last level
+        end
         assert(cs:SetImage("coarse_input",tex,level-1),cs:GetLastError())
         assert(cs:SetImage("coarse_output",tex,level),cs:GetLastError())
-        assert(cs:DispatchThreads(tex:GetLevelWidth(level),tex:GetLevelHeight(level)),cs:GetLastError())
+        assert(cs:DispatchThreads(w,h),cs:GetLastError())
     end
 end
 local function bind(mat,name,tex)
@@ -74,10 +80,10 @@ local function allocate(self)
     reduce(self.down,self.tile)
     self.caps={image(512),image(512)}
     self.index=1
-    self.mid,self.fine,self.ripples=image(512),image(512),image(512)
+    -- Two wave bands, then the wake patch that PacketSea.lua writes.
+    self.lift,self.ripples=image(1536,512),image(512)
     bind(self.mat,"sea_tile",self.tile)
-    bind(self.mat,"sea_mid",self.mid)
-    bind(self.mat,"sea_fine",self.fine)
+    bind(self.mat,"sea_lift",self.lift)
     bind(self.mat,"sea_ripples",self.ripples)
 end
 
@@ -89,17 +95,16 @@ local function integrate(self,now)
     local cs=self.waves
     local out=self.caps[self.index]
     assert(cs:SetTexture("previous",self.caps[3-self.index]),cs:GetLastError())
+    assert(cs:SetImage("displacement",self.lift),cs:GetLastError())
     for band=0,1 do
-        local d=band==0 and self.mid or self.fine
         local s=band==0 and out or self.ripples
         local tick=V4(now,history and dt or 0.,history and 1. or 0.,band)
         assert(cs:SetShaderParameter("tick",tick),cs:GetLastError())
-        assert(cs:SetImage("displacement",d),cs:GetLastError())
         assert(cs:SetImage("slopes",s),cs:GetLastError())
         assert(cs:DispatchThreads(512,512),cs:GetLastError())
-        reduce(self.down,d)
         reduce(self.down,s)
     end
+    reduce(self.down,self.lift,1024)
     bind(self.mat,"sea_slopes",out)
     if not self.last then
         self.mat:SetShaderParameter("sea_active",Variant(1.0))
@@ -110,7 +115,8 @@ end
 
 function Sea.new(mat)
     mat:SetShaderParameter("sea_active",Variant(0.0))
-    return setmetatable({mat=mat},Sea)
+    -- The analytic surface needs the engine's detail map back if the spectral one fails.
+    return setmetatable({mat=mat,detail=mat:GetSurfaceTexture("sea_tile")},Sea)
 end
 
 function Sea:update(now)
@@ -118,6 +124,7 @@ function Sea:update(now)
     local ok,err=pcall(integrate,self,now)
     if not ok then
         self.mat:SetShaderParameter("sea_active",Variant(0.0))
+        bind(self.mat,"sea_tile",self.detail)
         self.failed=true
         print("VH/SUNSET FFT fallback "..tostring(err))
     end

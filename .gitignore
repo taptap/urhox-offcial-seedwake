@@ -6,7 +6,6 @@
 !/LOCAL-DEV.md
 !/Play.cmd
 !/Play.ps1
-!/PlayWeb.cmd
 !/.project/
 /.project/*
 !/.project/engine.json

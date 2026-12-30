@@ -16,7 +16,15 @@
 
 ## 运行
 
-**需要**　Windows 10/11、支持 Vulkan 的显卡、Python 3.12，以及一份 UrhoX 引擎源码版 Windows Release（`build_agent/bin/UrhoXRuntime.exe`）。仓库已包含完整脚本、场景和烘焙资源，普通游玩不需要重新制作任何内容。
+**需要**　Windows 10/11、Python 3.11 或更高版本，以及自行编译的 UrhoX 引擎 Windows Release。仓库已包含完整脚本、场景和烘焙资源，不需要重新制作任何内容。
+
+**编译引擎**　安装 Git LFS、Visual Studio 2022 和 CMake，克隆引擎仓库后运行：
+
+```bat
+cd urhox-engine\Platform\Windows
+gen_vs.bat
+cmake --build build --target UrhoXRuntime --config Release
+```
 
 **指定引擎**　启动器按以下顺序查找引擎根目录：环境变量 `URHOX_ENGINE`；项目根目录下的 `urhox.local.json`（不纳入版本管理）；与本项目同级的 `urhox-engine/` 目录。构建器和文档的位置用 `URHOX_TOOLS` 或同一文件的 `tools` 字段指定，普通游玩和截图不需要。
 
@@ -24,13 +32,13 @@
 { "engine": "C:/UrhoX/urhox-engine", "tools": "C:/UrhoX/UrhoXEditor" }
 ```
 
-双击 [Play.cmd](Play.cmd) 启动游戏。首次编译着色器需要一点时间。出现「开始游戏」后点击或按 Enter，红帆开场后进入「白穗测风」。在标题页用 ↑ ↓ 或 W、S 选择，Enter 或空格确认。可先看「操作指南」，按 Esc 返回。
+也可以不用启动器，直接让引擎打开本项目：`UrhoXRuntime.exe main.lua -project=<本项目目录> -w`。
+
+**图形接口**　启动器默认用 Vulkan。加 `--renderer dx11` 改用 Direct3D 11，直接运行引擎时默认就是它。两者画面一致。首次启动要编译着色器，Vulkan 约一分钟。Direct3D 11 可能要十分钟左右，期间窗口是空白的，请不要关闭。编译结果会缓存，以后启动不再等待。
+
+双击 [Play.cmd](Play.cmd) 启动游戏。出现「开始游戏」后点击或按 Enter，红帆开场后进入「白穗测风」。在标题页用 ↑ ↓ 或 W、S 选择，Enter 或空格确认。可先看「操作指南」，按 Esc 返回。
 
 运行 `.\Play.cmd --doctor` 核对引擎和资源路径，`.\Play.cmd --build` 构建本地预览索引并检查场景，`.\Play.cmd --check-assets` 只读检查游戏资产。修改运行时纹理配方后重启游戏即可。地表和断桥的离线贴图按[程序化制作入口](#程序化制作入口)分别重烘。更多参数见[本地开发指引](LOCAL-DEV.md)。
-
-**浏览器试玩**　[PlayWeb.cmd](PlayWeb.cmd) 用源码构建器准备本机 Web 预览，需要同一引擎仓已生成的 `build_agent_wasm/bin` Web Runtime、联网获取的官方播放器，以及支持 WebGPU 的桌面 Chrome 或 Edge。保持命令窗口打开，等场景预热约一分钟，看到望船岬后点击画面开始。
-
-**准备 Web 构建目录**　运行 `python -B -X utf8 tools\web_release.py --directory`。脚本检查资源完整性，输出包含 `.project/project.json` 和 `dist/` 的独立目录，供官方上传器读取。省略 `--directory` 则生成本机试玩 ZIP。两种方式均不上传。
 
 | 动作 | 键鼠 |
 |---|---|

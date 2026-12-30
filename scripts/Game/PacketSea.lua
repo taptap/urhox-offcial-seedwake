@@ -24,6 +24,7 @@ local function create(sunset)
         assert(cs:SetTexture("sea_tile",sunset.tile),cs:GetLastError())
         pair[i]={cs=cs,air=assert(cs:CreateImage2D("new_air",512,512),cs:GetLastError()),
             flow=assert(cs:CreateImage2D("new_flow",512,512),cs:GetLastError())}
+        assert(cs:SetImage("sea_lift",sunset.lift),cs:GetLastError())
     end
     for i,p in ipairs(pair) do
         local other=pair[3-i]
@@ -181,7 +182,6 @@ local function step(self,count,now,dt,wind,sunset)
         self.origin={x=x,z=z}
         self.index=3-self.index
     end
-    assert(self.water:SetSurfaceTexture("packet_map",self.pair[3-self.index].air),"water sampler")
     set(self.water,"packet_grid",V4(x,z,1./112.,clamp((self.live+18.-now)/3.,0.,1.)))
 end
 

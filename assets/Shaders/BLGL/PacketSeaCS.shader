@@ -5,6 +5,7 @@ uniform sampler2D old_air : filter_linear, repeat_disable;
 uniform sampler2D old_flow : filter_linear, repeat_disable;
 uniform writeonly image2D new_air : format_rgba16f;
 uniform writeonly image2D new_flow : format_rgba16f;
+uniform writeonly image2D sea_lift : format_rgba16f; // tile 2 is what the sea surface reads
 uniform vec4 patch_step; // lower corner, dt, water time
 uniform vec4 rebase;     // integer-cell shift in UV, history valid, wind speed
 uniform vec4 keel_a;
@@ -140,5 +141,6 @@ void compute() {
     displace(world,keel_b,drive_b,air,flow);
     displace(world,keel_c,drive_c,air,flow);
     imageStore(new_air,id,air);
+    imageStore(sea_lift,id+ivec2(1024,0),air);
     imageStore(new_flow,id,vec4(flow,0.));
 }
