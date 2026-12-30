@@ -308,7 +308,7 @@ return {
         window="显示模式",windowed="窗口",fullscreen="全屏",
         limit="帧率上限",unlimited="不限",fps="%d 帧",
         quality="画质",high="高",medium="中",low="低",
-        quality_note_high="采样最细。适合 RTX 4070 一级或更高的显卡。",quality_note_medium="效果一样齐全，采样少一些。适合 RTX 3070 一级的显卡。",quality_note_low="效果一样齐全，植物更早简化，投影的灯更少，省约 600 MB 显存。",
+        quality_note_high="采样最细。适合 RTX 4070 一级或更高的显卡。",quality_note_medium="效果一样齐全，采样少一些。适合 RTX 3070 一级的显卡。",quality_note_low="效果一样齐全，植物更早简化，投影的灯更少。重启后再省约 550 MB 显存。",
         master="总音量",music="音乐",effects="音效与环境",
         look="鼠标灵敏度",invert="鼠标上下反转",pad_look="手柄灵敏度",pad_invert="手柄上下反转",
         pad_none="未检测到手柄",press="按下新的按键",taken="已与「%s」互换",keys_reset="恢复默认按键",

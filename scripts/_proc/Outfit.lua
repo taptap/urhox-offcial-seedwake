@@ -8,9 +8,9 @@ local function build()
     assert(check:LoadXML(path))
     local body=check:GetChild("Neris",true)
     local model=body:GetComponent("AnimatedModel")
-    assert(model.skeleton.numBones==119 and #body:GetComponents("KawaiiPhysics")==3)
+    assert(model.skeleton.numBones==134 and #body:GetComponents("KawaiiPhysics")==3)
     for i=0,model.model.numGeometries-1 do assert(model:GetMaterial(i)) end
-    assert(body:GetChild("Filament",true).parent.name=="Head")
+    assert(body:GetChild("Filament",true).parent.name=="Bip001 Head")
     return model.model.name
 end
 

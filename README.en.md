@@ -105,9 +105,14 @@ The settings offer high, medium and low. Medium is the default. Every effect run
 | Global illumination, reflections | Level 2 | Level 1 | Level 1 |
 | Lamps with shadows on screen | 8 | 5 | 2 |
 | Distance to simpler plants and fish | 100% | 60% | 40% |
-| The film in the hall | Cached, 633 MB of video memory | Same | Decoded while it plays |
+| The film in the hall | 720p, 633 MB of video memory | Same | 360p, 83 MB |
 
-The three stations on the sea floor are the heaviest part. On an RTX 3070 at 1920×1080 with Vulkan, the interface on and no frame limit, medium averages about 70 frames per second there, with a 95th percentile frame time of 20 ms.
+Measured on an RTX 3070 with an i7-10700K at 1920×1080, Vulkan, interface on, no frame limit. An automatic playthrough takes the same route at every level, in turns, three to six times. These are averages, with the 95th percentile frame time in brackets.
+
+| Frames per second | High | Medium | Low |
+|---|---|---|---|
+| From the cape to the leap into the sea | 53 (26 ms) | 61 (24 ms) | 63 (20 ms) |
+| The three stations on the sea floor | 51 (25 ms) | 69 (20 ms) | 72 (19 ms) |
 
 ## License
 

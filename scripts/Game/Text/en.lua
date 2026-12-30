@@ -305,7 +305,7 @@ return {
         window="Display",windowed="Window",fullscreen="Fullscreen",
         limit="Frame limit",unlimited="None",fps="%d fps",
         quality="Quality",high="High",medium="Medium",low="Low",
-        quality_note_high="The finest sampling. For an RTX 4070 or better.",quality_note_medium="Every effect, with fewer samples. For an RTX 3070.",quality_note_low="Every effect. Simpler plants, fewer shadows, 600 MB less video memory.",
+        quality_note_high="The finest sampling. For an RTX 4070 or better.",quality_note_medium="Every effect, with fewer samples. For an RTX 3070.",quality_note_low="Every effect. Simpler plants, fewer shadows. After a restart, 550 MB less video memory.",
         master="Master volume",music="Music",effects="Effects and ambience",
         look="Mouse sensitivity",invert="Invert mouse Y",pad_look="Stick sensitivity",pad_invert="Invert stick Y",
         pad_none="No gamepad detected",press="Press a key",taken="Swapped with %s",keys_reset="Restore default keys",
