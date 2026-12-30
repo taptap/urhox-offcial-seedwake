@@ -2,6 +2,7 @@
 local V,Q=Vector3,Quaternion
 local cos,min,max=math.cos,math.min,math.max
 local Meadow=require "Game.Meadow"
+local lens=require("Game.Links").lens
 local sites={V(-26,2.09,185),V(-36,2.09,196),V(-16,2.09,202)}
 -- Put both echoes on the dry side of the steam perimeter, within sight of the wheel.
 local west=V(-32,2.031,190.2)
@@ -75,6 +76,11 @@ function B:prime(g)
         local wheel=base:GetChild("Handwheel")
         local indicator=wheel:GetChild("PilotLight")
         indicator.enabled=false
+        -- The wheel stands above the collider of its base, and higher still once open. Keep
+        -- the camera out of it. Sight lines and arrows pass between the spokes.
+        local guard=wheel:CreateComponent("RigidBody",LOCAL)
+        guard:SetCollisionLayerAndMask(lens,lens)
+        wheel:CreateComponent("CollisionShape",LOCAL):SetCylinder(1.5,.5,V.UP*1.26)
         -- The handwheel pivot is flush with the wet floor. Light the dial from
         -- its lens instead, including during the amber cue before it opens.
         local socket=wheel:CreateChild("LensLight",LOCAL)

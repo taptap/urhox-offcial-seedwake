@@ -27,8 +27,6 @@ local function valves(scene)
     body:SetCollisionLayerAndMask(CollisionLayerStatic,CollisionMaskStatic)
     base:CreateComponent("CollisionShape"):SetCylinder(1.57,1.31,V.UP*.645)
     base:CreateComponent("CollisionShape"):SetCylinder(2.54,.2,V.UP*.036)
-    -- The wheel at the top of its travel, mostly to keep the camera out of it.
-    base:CreateComponent("CollisionShape"):SetCylinder(1.5,.75,V.UP*1.66)
     local spindle=K.new()
     K.pipe(spindle,"Chrome",V.UP*.121,V.UP*1.11,.269,32)
     for i=0,4 do K.ring(spindle,"Jet",V.UP*(.39+.09*i),.271,.021) end

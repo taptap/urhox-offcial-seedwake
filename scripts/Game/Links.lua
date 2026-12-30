@@ -8,6 +8,8 @@ function M.deck(point)
     return point.z>=-128.34 and point.z< -7.6 and math.abs(point.x+26.)<6.4
 end
 M.deckY=12.0
+-- Collision layer of parts that only the camera keeps clear of.
+M.lens=1<<12
 
 ---@param u Vector3
 ---@param v Vector3

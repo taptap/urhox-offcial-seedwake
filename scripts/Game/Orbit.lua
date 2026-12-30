@@ -3,7 +3,7 @@ require "urhox-libs.Camera.ThirdPersonCamera"
 local Meadow=require "Game.Meadow"
 local V,Q=Vector3,Quaternion
 local max,min,abs=math.max,math.min,math.abs
-local obstacles=CollisionLayerStatic|CollisionLayerPlatform
+local obstacles=CollisionLayerStatic|CollisionLayerPlatform|require("Game.Links").lens
 local followSpeed=10.
 ---@class SurveyCamera
 ---@field camera Camera
