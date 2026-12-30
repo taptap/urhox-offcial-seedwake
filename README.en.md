@@ -111,12 +111,12 @@ The settings offer high, medium and low. Medium is the default. Every effect run
 | Reach of the grass | 100% | 100% | 76% |
 | The film in the hall | 720p, 633 MB of video memory | Same | 360p, 83 MB |
 
-Measured on an RTX 3070 with an i7-10700K at 1920×1080, Vulkan, interface on, no frame limit. An automatic playthrough takes the same route at every level, in turns, three to six times. These are averages, with the 95th percentile frame time in brackets.
+Measured on an RTX 3070 with an i7-10700K at 1920×1080, Vulkan, interface on, no frame limit. An automatic playthrough takes the same route at every level, in turns, three times. These are averages, with the 95th percentile frame time in brackets.
 
 | Frames per second | High | Medium | Low |
 |---|---|---|---|
-| From the cape to the leap into the sea | 53 (26 ms) | 61 (24 ms) | 63 (20 ms) |
-| The three stations on the sea floor | 51 (25 ms) | 69 (20 ms) | 72 (19 ms) |
+| From the cape to the leap into the sea | 53 (23 ms) | 60 (21 ms) | 65 (19 ms) |
+| The three stations on the sea floor | 51 (24 ms) | 67 (18 ms) | 74 (17 ms) |
 
 ## License
 
