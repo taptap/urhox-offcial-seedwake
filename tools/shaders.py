@@ -17,6 +17,7 @@ import play
 RUNS = [('tour', ['-vh-route=tour', '-vh-quality=medium']),
         ('main', ['-vh-route=express', '-vh-hud', '-vh-quality=high']),
         ('desk', ['-vh-route=studio', '-vh-quality=low'])]
+LIST = play.ROOT / 'assets/ShaderList/Desktop.json'
 
 
 def convert(source):
@@ -37,12 +38,11 @@ def convert(source):
         else:
             draws.append([number(names, get['vs']), number(defines, get['vsdefines']),
                           number(names, get['ps']), number(defines, get['psdefines'])])
-    out = play.ROOT / 'assets/ShaderList/Desktop.json'
-    out.parent.mkdir(exist_ok=True)
+    LIST.parent.mkdir(exist_ok=True)
     data = {'names': list(names), 'defines': list(defines), 'draws': draws, 'kernels': kernels}
-    out.write_text(json.dumps(data, separators=(',', ':')) + '\n', 'utf8', newline='\n')
+    LIST.write_text(json.dumps(data, separators=(',', ':')) + '\n', 'utf8', newline='\n')
     kinds = collections.Counter(n.split('/')[0] for n in names)
-    print({'draws': len(draws), 'kernels': len(kernels), 'names': dict(kinds), 'bytes': out.stat().st_size})
+    print({'draws': len(draws), 'kernels': len(kernels), 'names': dict(kinds), 'bytes': LIST.stat().st_size})
 
 
 def main():
@@ -50,11 +50,19 @@ def main():
     p.add_argument('--convert', action='store_true')
     o = p.parse_args()
     source = play.CACHE / 'shaders.xml'
-    if not o.convert:
-        source.unlink(missing_ok=True)
+    if o.convert:
+        return convert(source)
+    source.unlink(missing_ok=True)
+    # The game would compile the old list first, and the recorder would note that down too.
+    old = LIST.read_bytes() if LIST.exists() else None
+    LIST.unlink(missing_ok=True)
+    try:
         for tag, flags in RUNS:
             play.run(play.BENCH, 'shaders_' + tag, ['-vh-shaders=' + source.as_posix(), *flags])
-    convert(source)
+        convert(source)
+    finally:
+        if old and not LIST.exists():
+            LIST.write_bytes(old)
 
 
 if __name__ == '__main__':
