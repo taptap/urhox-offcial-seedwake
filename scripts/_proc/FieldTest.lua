@@ -1183,19 +1183,6 @@ function F:read(g,dt)
                 (shoal.wave.node.position-self.reefOrigin).length<.001 and
                 (shoal.boundary.node.position-self.reefOrigin).length<.001,"Warning moved during charge")
         else self.reefOrigin=nil end
-    elseif name=="lantern" then
-        if self:cross(.151) then
-            g.journey:stage(g,7)
-            p:reset() -- Enter at the dive checkpoint, on the sea side of the closed gate.
-        end
-        local a=g.herd[2].node.worldPosition
-        turn(g,c,a,dt)
-        c.up=q.y<a.y-1.41
-        c.boost=q.y>a.y-.87
-        if g.sentries[2].event=="strike" and g.bruise>0 and g.hp<100 then
-            self.report("VH/PURSUIT hp="..g.hp)
-            g.exiting=true
-        end
     elseif name=="resonate" or name=="unplug" then
         if self:cross(.141) then g.journey:stage(g,7) end
         c.use=self:cross(.533) or (name=="unplug" and self:cross(2.738))

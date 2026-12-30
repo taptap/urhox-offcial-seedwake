@@ -63,7 +63,7 @@ local function place(camera,focus)
 end
 
 -- Routes that click on panels need them.
-local panels={tour=true,inspect=true,studio=true,pause=true,journal=true}
+local panels={tour=true,inspect=true,studio=true,pause=true,journal=true,retrace=true}
 
 -- Route name to the controller that plays it.
 local function driver()
