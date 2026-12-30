@@ -3,7 +3,7 @@
 local K=require "_proc.Kit"
 local M=require "_proc.Machining"
 local V,Q=Vector3,Quaternion
-local spec=require("Game.Species").Strider
+local spec=require("Game.Species").Sailhart
 local fair,cowl,hub,jack=M.fair,M.cowl,M.hub,M.jack
 local beam,box,pipe,cable,ring=K.beam,K.box,K.pipe,K.cable,K.ring
 local sin,cos,pi=math.sin,math.cos,math.pi
@@ -690,5 +690,5 @@ return function()
     M.cells(b,spec.plates)
     louvre(b,1,-1)
     louvre(b,2,1)
-    return M.skin(b,"Strider")
+    return M.skin(b,"Sailhart")
 end

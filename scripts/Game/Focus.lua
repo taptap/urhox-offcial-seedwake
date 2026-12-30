@@ -95,6 +95,13 @@ function F:resetJournal()
     self.framed=nil
 end
 
+function F:save() return self.studied end
+function F:load(_,data)
+    for i=1,4 do
+        if data[i] then self.studied[i],self.study[i],self.count=true,1.,self.count+1 end
+    end
+end
+
 -- A sketch needs sustained framing, independent of the signal pulse.
 ---@param g ArkSession
 function F:observe(g,dt)
@@ -118,7 +125,7 @@ function F:observe(g,dt)
                     self.studied[i]=true
                     self.count=self.count+1
                     if g.hp>0 then g.hp=math.min(100.,g.hp+12.) end
-                    g.journey:notify("野外图鉴   "..self.count.." / 4     "..a.spec.title.."  ·  已记录",3.16)
+                    g.journey:notify({"toast.sketch",self.count,"beast."..a.kind},3.16)
                     g:feedback("resolve",at)
                     g.report("VH/OBSERVED "..a.kind.." total="..self.count)
                 end

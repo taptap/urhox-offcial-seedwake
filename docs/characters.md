@@ -51,7 +51,7 @@
 
 | 实景位置 | 角色与内部模型 | 骨骼 / 槽数 | 最容易认的材质与部件 | 模型版本 |
 |---|---|---|---|---|
-| 左上 · 望船岬 | 帆鹿 A17 · [Strider](../scripts/_proc/Strider.lua) | 23 / 12 | [Windcloth](../assets/Materials/Windcloth.xml) 双帆，[Saddlery](../assets/Materials/Saddlery.xml) 皮鞍和束带，静息时琥珀眼 | `b2f3299f8b4d` |
+| 左上 · 望船岬 | 帆鹿 A17 · [Sailhart](../scripts/_proc/Sailhart.lua) | 23 / 12 | [Windcloth](../assets/Materials/Windcloth.xml) 双帆，[Saddlery](../assets/Materials/Saddlery.xml) 皮鞍和束带，静息时琥珀眼 | `b2f3299f8b4d` |
 | 右上 · 断桥 | 响钳 R04 · [Pursuer](../scripts/_proc/Pursuer.lua) | 23 / 11 | [Trawl](../assets/Materials/Trawl.xml) 红色耳帆与白纹，Zest 铜钳 | `7d66aba086e4` |
 | 左下 · 海底旧站 | 灯鳐 N09 · [Caiman](../scripts/_proc/Caiman.lua) | 22 / 11 | Trawl 张紧翼膜和尾舵，腹灯配独立探照光束 | `4672fb8d53d8` |
 | 右下 · 山腹泵站 | 铁蟹 K01 · [Keeper](../scripts/_proc/Keeper.lua) | 29 / 11 | [Ember](../assets/Materials/Ember.xml) 炉心、阀灯与六条支撑腿 | `bddf4b239eba` |

@@ -158,12 +158,12 @@ function M:answer(t,passage)
     self.corona.brightness=self.corona.brightness+wave*156.
     self.column:SetShaderParameter("response",Variant(wave))
     self.beam:SetShaderParameter("response",Variant(wave))
-    self.trails:SetShaderParameter("response",Variant(passage=="灯鳐印" and -wave or wave))
+    self.trails:SetShaderParameter("response",Variant(passage=="ray" and -wave or wave))
     for i,shaft in ipairs(self.shafts) do
         local s=shaft.scale
         local side=i%2==0 and -1 or 1
         local width=1.+wave*1.9
-        if passage=="灯鳐印" then
+        if passage=="ray" then
             shaft.rotation=shaft.rotation*Q(36.*side*wave,V.FORWARD)
         else
             width=width+wave*(1.+sin(t*9.24-i*.36))

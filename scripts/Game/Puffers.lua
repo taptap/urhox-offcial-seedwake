@@ -3,7 +3,7 @@
 local V,Q=Vector3,Quaternion
 local sin,cos,min,max=math.sin,math.cos,math.min,math.max
 local radius,charge,travel,fade=2.15,.98,.42,.22
-local hint="泡泡鱼正在蓄压，游出光圈或按 F 安抚"
+local hint="toast.puffer"
 local function ease(x)
     x=min(1.,max(0.,x))
     return x*x*(3.-2.*x)
@@ -367,7 +367,7 @@ function P:update(t,dt,diver,g)
         if self.active then
             burst(self.active,self.relief)
             if g.journey.visible<=0 or g.journey.toast==hint then
-                g.journey:notify("泡泡鱼合上了甲瓣，趁现在游过去",2.1)
+                g.journey:notify("toast.puffer_calm",2.1)
             end
         end
         self.quiet=4.

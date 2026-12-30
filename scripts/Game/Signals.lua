@@ -4,7 +4,6 @@ local Relay=require "Game.Relay"
 local KeeperBody=require "Game.KeeperBody"
 local ReedWinch=require "Game.ReedWinch"
 local L=require "Game.Lampworks"
-local Keepsakes=require "Game.Keepsakes"
 local V,Q=Vector3,Quaternion
 local min,max,sin,cos,abs=math.min,math.max,math.sin,math.cos,math.abs
 local mask=CollisionLayerStatic|CollisionLayerPlatform
@@ -29,9 +28,10 @@ function S.new(g,works)
                 g.sound:bow("loose",self.power)
             else g:effect(k,p,d,v) end
         end)
+    -- The title is a text id, see Text.say.
     local function add(id,title,at,scale,first,last,side)
         local a=works:lamp(id,at,scale)
-        a.title,a.first,a.last,a.side=title,first,last,side
+        a.title,a.first,a.last,a.side=title or "lamp."..id,first,last,side
         self.lamps[#self.lamps+1]=a
         self.byId[id]=a
     end
@@ -48,14 +48,14 @@ function S.new(g,works)
     self.clasps={works:line("BrassDoor","Amber"),works:line("BrassDoor","Amber")}
     self.pennant=works:line("RedSailKnot","Zest")
     self.base=V(-30.7,20.,-226.7)
-    add("wind","风向灯",self.base+V.UP*ReedWinch.height,1.04,2,3)
+    add("wind",nil,self.base+V.UP*ReedWinch.height,1.04,2,3)
     for i,side in ipairs({-1,1}) do
-        add("gate"..i,i==1 and "左帆灯" or "右帆灯",
+        add("gate"..i,nil,
             g.damage.lock:LocalToWorld(V(side*2.52,4.12,-2.03)),1.12,5,5)
-        add("lens"..i,i==1 and "西展柜" or "东展柜",V(-26+side*4.78,-7.71,55.8),.92,8,9)
-        add("valve"..i,i==1 and "西侧压力灯" or "东侧压力灯",V(-26+side*3.66,5.31,189.2),.84,12,12)
-        add("bell"..i,Keepsakes.lanterns[i+1],g.homeward.markers[i].worldPosition+V(side*3.78,3.54,-.49),.86,4,5,true)
-        add("memory"..i,i==1 and "西站旧照" or "东站留影",
+        add("lens"..i,nil,V(-26+side*4.78,-7.71,55.8),.92,8,9)
+        add("valve"..i,nil,V(-26+side*3.66,5.31,189.2),.84,12,12)
+        add("bell"..i,"lantern."..(i+1),g.homeward.markers[i].worldPosition+V(side*3.78,3.54,-.49),.86,4,5,true)
+        add("memory"..i,nil,
             i==1 and V(-43.4,-6.28,12.6) or V(-10,-4.1,31.2),.65,7,9,true)
     end
     -- This actual buoy is on the curve the homeward sail takes.
@@ -66,16 +66,16 @@ function S.new(g,works)
     self.column=works:line("SignalPlumb","Gold")
     self.column:GetComponent("StaticModel").drawDistance=690
     self.signalTop=V(self.origin.x,g.journey.lift.y+143.,self.origin.z)
-    add("home","新航道首灯",self.signalTop,18.,15,15)
+    add("home",nil,self.signalTop,18.,15,15)
     for i,pump in ipairs(g.network.impellers) do
         local id="pump"..i
-        add(id,"潮汐泵 "..i.." · 借流",pump.worldPosition,.57,i==1 and 10 or 11,11,true)
+        add(id,{"lamp.pump",i},pump.worldPosition,.57,i==1 and 10 or 11,11,true)
         self.byId[id].rotor=pump
     end
     for i,flower in ipairs(g.flowers.flower) do
         local first=i<=2 and 2 or i==3 and 7 or i==4 and 10 or 12
         local last=i<=2 and 4 or i==3 and 9 or i==4 and 10 or 14
-        add("flower"..i,"野花 · "..g.flowers:observation(i)[1],
+        add("flower"..i,{"lamp.flower","flower."..i..".name"},
             flower.worldPosition+V(0,i==3 and 2.6 or 2.12,0),.54,first,last,true)
         self.byId["flower"..i].flower=i
     end
@@ -119,6 +119,25 @@ function S:reset()
     for _,a in ipairs(self.lamps) do L.show(a,false) end
     self.winch:reset()
     self.leash.enabled,self.column.enabled=false,false
+end
+
+function S:save()
+    local lit={}
+    for id in pairs(self.lit) do lit[#lit+1]=id end
+    return {lit=lit,armed=self.armed,slot=self.holstered and 0 or 1}
+end
+function S:load(g,data)
+    self.armed=data.armed or false
+    -- The kit carries the bow from its first update on. Take it off the rack.
+    if self.armed then self.bow:SetDeepEnabled(false) end
+    for _,id in ipairs(data.lit or {}) do
+        local a=self.byId[id]
+        if a and not self.lit[id] then
+            self.lit[id]=true
+            if a.side then self.optional=self.optional+1 else self.required=self.required+1 end
+        end
+    end
+    if self:countPair("lens")==2 then self.chartTime=self.clock-1. end
 end
 
 function S:countPair(key)
@@ -275,11 +294,11 @@ function S:receive(g,a)
     local dest,anchor
     if kind=="valve" then
         if not j:within((g.player:point()-g.pressure.valves[1].center).length,4.25) then
-            j:notify("走进主阀刻度圈，再点压力灯",2.4)
+            j:notify("toast.valve_range",2.4)
             return
         end
         if a~=self.next then
-            j:notify("先点亮来水侧的灯，已亮的灯会保留",2.25)
+            j:notify("toast.valve_order",2.25)
             return
         end
         dest=g.pressure.valves[1].center+V.UP*1.18
@@ -287,17 +306,17 @@ function S:receive(g,a)
         if not g.player.riding then return end
         anchor=g.herd[1].bone[i==1 and "PinnaL" or "PinnaR"]
         dest=anchor.worldPosition
-        if self:countPair("gate")==0 then j:notify(i==1 and "左帆已展开，右边还差一束光" or "右帆已展开，左边还差一束光",2.1) end
+        if self:countPair("gate")==0 then j:notify(i==1 and "toast.sail_left" or "toast.sail_right",2.1) end
     elseif id=="wind" then
         anchor=g.herd[1].bone.Saddle
         dest=anchor.worldPosition
-        j:notify("缆绳松开了！帆鹿正朝你走来",2.6)
+        j:notify("toast.freed",2.6)
     elseif kind=="lens" then
         dest=j.seed.worldPosition
         if self:countPair("lens")==1 then
             self.chartTime=self.clock
-            j:notify("双路汇光  ·  灯室铜环已打开",3.3)
-            j.subtitle,j.line="这道弯绕开了断桥。妈，你画了条新航道。",5.
+            j:notify("toast.chart",3.3)
+            j.subtitle,j.line="line.chart",5.
         end
     elseif kind=="memory" then
         g.keeps:memory(g,i,a.at)
@@ -306,22 +325,22 @@ function S:receive(g,a)
     elseif kind=="pump" then
         dest=a.rotor.worldPosition
         self.turbo=3.2
-        j:notify("泵灯已亮  ·  顺流加速",2.3)
+        j:notify("toast.pump",2.3)
     elseif kind=="flower" then
         local f=g.flowers
         dest=f.flower[i].worldPosition
         if f.saved[i] then
-            j:notify("引路灯已点亮",2.1)
+            j:notify("toast.guide_lit",2.1)
         else
             f.pollinated[i]=true
-            j:notify(f:observation(i)[1].."  ·  花径显现",2.1)
+            j:notify({"toast.path","flower."..i..".name"},2.1)
         end
     elseif id=="home" then
         self.ignited=j.timer
         g.orbit.pitch=min(g.orbit.pitch,4.5)
         g.network:lead(self.beacon,self.paths.channel)
         g.report("VH/CHANNEL first="..g.network.firstLight.." markers="..#g.network.order)
-        j.subtitle,j.line="第一盏，第二盏……爸，跟着灯走！",5.2
+        j.subtitle,j.line="line.first_beacon",5.2
     end
     if dest then self.paths:send(a,dest,self.clock,anchor) end
     self:mark(g,id)
@@ -339,9 +358,9 @@ function S:update(g,c,dt)
     self.turbo=max(0.,self.turbo-dt)
     if j.step==2 and not self.armed and (p:point()-self.rack).length<3.8 then
         self.armed=true
-        g:feedback("resolve",self.rack+V.UP,"获得引缆弓",true)
+        g:feedback("resolve",self.rack+V.UP,"done.bow",true)
         g.gather:take(g,"gear",1,self.rack+V.UP*.84)
-        j.subtitle,j.line="爸缠的红帆布还在。先把帆鹿救出来。",4.2
+        j.subtitle,j.line="line.bow",4.2
     end
     for i=1,2 do if g.homeward.lit[i] then self:mark(g,"bell"..i) end end
     self:show(g)

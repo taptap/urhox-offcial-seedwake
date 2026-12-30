@@ -58,6 +58,19 @@ function H:reset()
     end
 end
 
+function H:save() return {self.lit[1] or false,self.lit[2] or false} end
+function H:load(_,data)
+    for i,pair in ipairs(self.markers) do
+        if data[i] and not self.lit[i] then
+            self.lit[i]=true
+            self.count=self.count+1
+            self.boats[self.count]:SetDeepEnabled(true)
+            for _,arm in ipairs(pair:GetChildren()) do arm:GetChild("Answer").enabled=true end
+        end
+    end
+    self.intro=false
+end
+
 ---@param g ArkSession
 function H:chime(g,i)
     if self.lit[i] then return end
@@ -69,7 +82,7 @@ function H:chime(g,i)
         lamp.enabled=true
         g.fx:burst("Splice",lamp.worldPosition,.43)
     end
-    g.journey:notify(self.count==2 and "桥灯亮了！一条小艇转过来了。" or "两条小艇都跟上了红帆。",2.12)
+    g.journey:notify(self.count==2 and "toast.boat" or "toast.boats",2.12)
     g.report("VH/BRIDGELIGHT pair="..i.." vessels="..self.count)
 end
 
@@ -148,7 +161,7 @@ function H:update(g)
     if self.intro and j.step==1 and j.timer<opening then
         self.filming=true
         j.idle=0.
-        self.line=j.timer<3.34 and "那面红帆……爸还在等灯。" or "妈，灯塔怎么暗了？"
+        self.line=j.timer<3.34 and "line.sail_wait" or "line.tower_dark"
     elseif j.step==16 then
         -- If the player signals before (or during) the arrival shot, let
         -- the last earned figure unfold before returning to the boats.
@@ -167,10 +180,7 @@ function H:update(g)
             if late and late>=0 and (late>=arrival or t<late) then return end
             self.progress=t/duration
             self.filming=true
-            if self.called then self.line="爸，今晚窗边的灯，是我点的。"
-            elseif self.count==3 then self.line="红帆后面，两条小艇一条也没落下。"
-            elseif self.count==2 then self.line="循着桥灯的小艇，也跟着红帆进来了。"
-            else self.line="红帆绕过断桥了。" end
+            self.line=self.called and "line.home" or "line.fleet"..self.count
         end
     end
 end

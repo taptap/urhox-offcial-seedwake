@@ -9,11 +9,13 @@ local function space(x) return "Ark."..x end
 local Sea,Life,Near,Far,Hall,Song=space("Surface"),space("Wildlife"),space("Gear"),space("Shore"),space("Vault"),space("Song")
 local cues={approach=.29,engage=.37,resolve=.48}
 local Finds=space("Finds")
+-- Confirmation notes share the music's reverb but not its volume. They answer the player.
+local Cue=space("Cue")
 local archery={taut=true,nock=true,anchor=true,bowshot=true,strikebell=true,string=true}
 local pickup={drawn=true,wick=true,petals=true,locket=true,pearl=true}
 local function setup(camera,scene)
     audio:SetListener(camera.node:CreateComponent("SoundListener",LOCAL))
-    Voice.Init({scene=scene,voices={[Life]=14,[Near]=9,[Far]=7,[Song]=4,[Finds]=8},seed=17457})
+    Voice.Init({scene=scene,voices={[Life]=14,[Near]=9,[Far]=7,[Song]=4,[Finds]=8,[Cue]=4},seed=17457})
     local tone=AudioBiquadEffect()
     tone.frequency=19100
     local vault=AudioReverbEffect()
@@ -26,6 +28,7 @@ local function setup(camera,scene)
     assert(audio:AddBusEffect(Hall,vault))
     assert(audio:SetBusSend(Sea,Hall,.12))
     assert(audio:SetBusSend(Song,Hall,.158))
+    assert(audio:SetBusSend(Cue,Hall,.158))
     -- A separate, low send keeps the soft click above hoofbeats and the dive filter.
     assert(audio:SetBusSend(Finds,Hall,.108))
     assert(audio:AddBusEffect("Master",comp))
@@ -37,9 +40,9 @@ local function setup(camera,scene)
     for _,name in ipairs(Palette.names) do
         local k=name:sub(5)
         -- Keep confirmation notes clear of the underwater low pass and hoof pool.
-        local bus=(pickup[k] or archery[k]) and Finds or (music[k] or cues[k]) and Song or far[k] and Far or near[k] and Near or Life
+        local bus=(pickup[k] or archery[k]) and Finds or cues[k] and Cue or music[k] and Song or far[k] and Far or near[k] and Near or Life
         Voice.Register(name,{bus=bus,max=4,priority=pickup[k] and 9 or near[k] and 7 or 4,nearDistance=5.,rolloff=.693,
-            wait=.16,pitchJitter=(bus==Song or bus==Finds) and 0. or .032,gainJitter=pickup[k] and 0. or .022})
+            wait=.16,pitchJitter=(bus==Song or bus==Finds or bus==Cue) and 0. or .032,gainJitter=pickup[k] and 0. or .022})
     end
     Synth.SetFrameBudget(2.55)
     -- Prime the world once. Synthesis cannot block an arrow impact or a late camera cut.

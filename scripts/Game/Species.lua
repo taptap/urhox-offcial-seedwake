@@ -1,9 +1,9 @@
 -- Rest poses shared by the modeller, locomotion solvers and field journal.
 local V,Q=Vector3,Quaternion
 local S={}
-S.names={"Strider","Caiman","Keeper","Pursuer"}
-S.Strider={
-    title="帆鹿",serial="A 17",code="WINDCUTTER",span=5.22,height=3.53,
+S.names={"Sailhart","Caiman","Keeper","Pursuer"}
+S.Sailhart={
+    serial="A 17",code="WINDCUTTER",span=5.22,height=3.53,
     root=V(0,1.49,0),seat=V(0,.444,-.144),
     sailRoot=function(s) return V(s*.451,.548,1.248) end,
     sailTip=function(s) return V(s*1.63,1.36,-3.19) end,
@@ -16,7 +16,7 @@ S.Strider={
 for i=1,4 do
     local s=i%2==0 and 1 or -1
     local fore=i<3
-    S.Strider.legs[i]={
+    S.Sailhart.legs[i]={
         s=s,fore=fore,phase=({.11,.63,.48,.04})[i],gallop=({.195,.364,.74,-.097})[i],
         hip=V(s*(fore and .393 or .338),fore and 0 or .057,fore and .798 or -.874),
         -- Raise the pivots without moving the four neutral shoe contacts.
@@ -25,7 +25,7 @@ for i=1,4 do
     }
 end
 S.Pursuer={
-    title="响钳",serial="R 04",code="LOCKJAW",span=4.28,height=2.42,
+    serial="R 04",code="LOCKJAW",span=4.28,height=2.42,
     root=V(0,1.27,0),legs={},legsN=4,
     plates={
         {"Hull",V(-.473,.178,-.64),Q(-14,-108,14),.624},
@@ -48,7 +48,7 @@ for i=1,4 do
     }
 end
 S.Caiman={
-    title="灯鳐",serial="N 09",code="LAMPLUME",span=8.25,height=1.87,
+    serial="N 09",code="LAMPLUME",span=8.25,height=1.87,
     root=V.ZERO,plates={
         {"Hull",V(0,.492,.52),Q(-88,0,180),.938},
         {"Waist",V(0,.413,-.383),Q(-98,0,180),.846},
@@ -61,7 +61,7 @@ function S.Caiman.spar(s,u)
     return V(s*(2.94*u+.212*edge),.173+.263*edge-.215*u+.593*u^6,.936+.368*edge-.217*u-1.344*u^4)
 end
 S.Keeper={
-    title="铁蟹",serial="K 01",code="CAISSON",span=8.65,height=5.91,
+    serial="K 01",code="CAISSON",span=8.65,height=5.91,
     root=V(0,2.314,0),plates={
         {"Hull",V(-1.39,.826,1.089),Q(-12,-26,18),1.628},
         {"Hull",V(1.39,.826,1.089),Q(-12,26,-18),1.628},

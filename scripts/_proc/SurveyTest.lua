@@ -14,16 +14,6 @@ end
 ---@param c ArkCommand
 function Q.run(controller,g,c)
     local s=assert(g.visor)
-    if controller.name=="record" then
-        c.inspect=controller:cross(.51)
-        if controller:cross(1.41) then
-            assert(s.open)
-            press("record")
-            assert(g.exiting)
-            g.report("VH/RECORD_CLICK hitTest=true")
-        end
-        return
-    end
     local function at(t) return controller:cross(t) end
     if controller.name=="journal" then
         -- Pin the farther of the two real plants by mouse. Clear by keyboard.

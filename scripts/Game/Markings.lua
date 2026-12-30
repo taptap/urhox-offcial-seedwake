@@ -8,7 +8,7 @@ local M={}
 local atlas=DA.new({size=2048})
 M.atlas=atlas
 local function stamp(c,key)
-    local ground=key=="Strider" and P.slate or key=="Caiman" and P.ocean or P.oxide
+    local ground=key=="Sailhart" and P.slate or key=="Caiman" and P.ocean or P.oxide
     P.band(c,6,9,500,238,ground,255,68)
     P.box(c,19,22,474,212,P.amber,239,6,56)
     for _,x in ipairs({69,443}) do
@@ -17,7 +17,7 @@ local function stamp(c,key)
         P.dot(c,x,67,6,P.amber)
         P.dot(c,x,189,6,P.amber)
     end
-    if key=="Strider" then P.crest(c,256,128,181,P.sand)
+    if key=="Sailhart" then P.crest(c,256,128,181,P.sand)
     elseif key=="Caiman" then P.capsule(c,256,128,141,P.aqua)
     else
         for _,x in ipairs({197,315}) do P.kite(c,x,128,50,76,P.amber,255,18) end
@@ -79,8 +79,8 @@ end
 ---@type table<string,Model>
 local meshes={}
 function M.prepare()
-    local keys={"Strider","Caiman","Pursuer","K1","K2","K3","Impact"}
-    for _,key in ipairs({"Strider","Caiman","Pursuer"}) do
+    local keys={"Sailhart","Caiman","Pursuer","K1","K2","K3","Impact"}
+    for _,key in ipairs({"Sailhart","Caiman","Pursuer"}) do
         atlas:Add(key,512,256,function(c) stamp(c,key) end,{distress=.047,seed=11})
     end
     for i=1,3 do

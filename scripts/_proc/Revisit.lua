@@ -79,7 +79,7 @@ return function()
         elseif step==7 and n==12 and held<3.5 and (held>0 or g.pressure.pending~=0) then
             assert(g.pressure.pending==1 and g.pressure.count==0 and g.hp==100)
             assert(not g.pressure:outside(p:point()) and not g.pressure.valves[1].opened)
-            assert(j.near and j.progress and j.progress<1 and j.button=="S" and not j.interactive)
+            assert(j.near and j.progress and j.progress<1 and j.button=="back" and not j.interactive)
             held=held+dt
             if held>=3.5 then g.report("VH/REVISIT protected-inside-ring") end
             return true
@@ -153,7 +153,7 @@ return function()
             if not j.reply then
                 c.use=j.timer>5.94
             elseif j.timer-j.reply>2.3 then
-                assert(n==16 and j.up and d.passage=="灯鳐印")
+                assert(n==16 and j.up and d.passage=="ray")
                 assert(flashes==3 and g.network.corona.brightness<120)
                 local h=g.homeward
                 assert(h.count==1 and not h.boats[2].enabled and not h.boats[3].enabled)

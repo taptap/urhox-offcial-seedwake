@@ -6,23 +6,8 @@ local K=require "Game.Keepsakes"
 local Song={}
 Song.__index=Song
 
-local names={"风过白穗","雾下鲸歌","炉心轮舞"}
-local area={"望船岬 · 步行","双站 · 水下","铸厂 · 解锁后"}
-local leads={
-    "跑过风铃，转弯时放慢，贴近光羽跳起来。",
-    "下潜追鱼，松开方向停一拍，再顺流浮起。",
-    "跟着火星换位。金拍挥剑，青拍举伞，红拍侧闪。"
-}
-local answers={
-    "风里有人在哼歌。是爸教我打帆结时唱的那一段。",
-    "妈的旋律藏在泡泡里。原来它们还记得她。",
-    "铁蟹敲的不是警报。那是每天交班时的最后一拍。"
-}
-local verbs={
-    run="穿过风铃", jump="迎着光羽起跳", glide="游入光群", hush="松开方向，停一拍",
-    dive="下潜接音",rise="按空格上浮", cut="松开右键，挥剑应拍", hold="举伞接住火星", dash="点按 Shift 侧闪"
-}
-local keys={run="W",jump="空格",glide="W",hush="松手",dive="Shift",rise="空格",cut="左键",hold="右键",dash="Shift"}
+-- The action behind each note. Notes without one are played by moving through them.
+local keys={jump="jump",dive="boost",rise="jump",cut="fire",hold="aim",dash="boost"}
 local scale={1.,1.12246,1.25992,1.49831,1.68179,2.}
 -- Use the meadow ridge, the navigable space above the arch, and the
 -- outside of the locking circle. None leads a player into the next act.
@@ -79,8 +64,6 @@ function Song.new(g,works)
         end
         self.notes[zone]=notes
     end
-    self.score=names
-    self.area,self.leads=area,leads
     for k=1,18 do
         self.dots[k]=works:bead("NoteCrown",k%3==0 and "Gold" or "Cerulean")
         self.spark[k]=works:bead("NotePhrase",k%3==0 and "Ivory" or "Gold")
@@ -112,6 +95,16 @@ function Song:reset()
     self.shown={}
     for _,row in ipairs(self.ribbons) do
         for _,n in ipairs(row) do n.enabled=false end
+    end
+end
+
+function Song:save() return {progress=self.progress,best=self.best} end
+function Song:load(_,data)
+    for i=1,#routes do
+        self.progress[i]=data.progress and data.progress[i] or 0
+        self.best[i]=data.best and data.best[i] or 0
+        if self.progress[i]==#routes[i] then self.completed=self.completed+1 end
+        self.shown[i]=self.progress[i]>0
     end
 end
 
@@ -159,7 +152,7 @@ function Song:command(g,c)
     if c.botany and self.current then
         self:release()
         c.botany=false
-        g.journey:notify("已回到主线，乐谱进度保留",1.66)
+        g.journey:notify("toast.song_left",1.66)
     end
 end
 
@@ -179,10 +172,10 @@ function Song:note(g,step)
     g:effect("engage",step.at)
     g.report(("VH/NOTE zone=%d step=%d streak=%d action=%s"):format(z,index,self.streak,step.action))
     if index==total then
-        self.message=names[z].."  ·  奏完一曲     最长连音 "..self.bestRun.." / "..total
+        self.message={"song.finished","song."..z..".name",self.bestRun,total}
         self.remaining=4.6
         if fresh then self.completed=self.completed+1 end
-        if g.journey.line<=0 then g.journey.subtitle,g.journey.line=answers[z],4.65 end
+        if g.journey.line<=0 then g.journey.subtitle,g.journey.line="song."..z..".answer",4.65 end
         if g.sound then
             for k=1,3 do g.sound:emit("spring",nil,.29,.74*scale[2*k],k*.21) end
         end
@@ -271,7 +264,7 @@ function Song:update(g,dt,c)
             if self.last and self.time-self.last>5.8 then self.streak=0 end
             if play(g,c,self,dt) then self:note(g,note) end
             if self.current and self.target then
-                self.hint,self.key=verbs[self.target.action],keys[self.target.action]
+                self.hint,self.key="song."..self.target.action,keys[self.target.action]
                 show(self,g,self.target)
             end
         end
@@ -282,7 +275,7 @@ function Song:update(g,dt,c)
         if z and not self.shown[z] and not self.pin and not g.flowers.track and self.remaining<=0
             and g.journey.timer>1.1 and not g.player.aiming and not g.duel.melee then
             self.shown[z]=true
-            self.message="巡灯曲   ·   "..names[z].."     Esc  打开拾光册"
+            self.message={"song.offer","song."..z..".name"}
             self.remaining=4.4
         end
     end
@@ -360,14 +353,13 @@ function Song:nearest(g,page,only)
         if a.kind==wanted and a.node.enabled and not k.seen[a.kind][a.index] then
             local id=a.kind..a.index
             if page==1 then
-                try(id,a.node.worldPosition,K.lanterns[a.index],a.index==1 and "追上风灯" or "靠近并举伞接灯")
-            elseif page==2 then try(id,a.node.worldPosition,K.memories[a.index][1],"靠近拾取")
-            else try(id,a.node.worldPosition,K.treasure[a.index][1],"靠近拾取") end
+                try(id,a.node.worldPosition,K.title(a.kind,a.index),a.index==1 and "trail.chase" or "trail.catch")
+            else try(id,a.node.worldPosition,K.title(a.kind,a.index),"trail.pick") end
         end
     end
     if page==1 and j.step>=7 and j.step<=9 and g.dial.first~=0 then
         for i,at in ipairs(g.dial.fans) do
-            if not g.dial.visited[i] then try("reef"..i,at+V.UP*3.3,K.lanterns[i+3],"潜入断拱下层") end
+            if not g.dial.visited[i] then try("reef"..i,at+V.UP*3.3,"lantern."..(i+3),"trail.reef") end
         end
     end
     local s=g.signals
@@ -383,8 +375,7 @@ function Song:nearest(g,page,only)
                 if a.rotor and here.z>a.at.z+7.8 then available=false end
                 if available then
                     local picked=a.flower and g.flowers.saved[a.flower]
-                    try(id,a.at,picked and "野花引路灯" or a.title,
-                        bell and "疾驰穿过或补射" or "射中灯心")
+                    try(id,a.at,picked and "lamp.flower_guide" or a.title,bell and "trail.bell" or "trail.shoot")
                 end
             end
         end
@@ -418,17 +409,17 @@ function Song:warning(g)
     local msg
     if step==3 and g.adjacent<6.3 and not self.shown[1] then return end
     if step==3 and g.adjacent<6.3 and (not k.seen.memory[3] or not k.seen.memory[4] or not k.seen.light[1]) then
-        msg="上鞍前还可逛花坡"
+        msg="song.warn_mount"
     elseif step==5 and g.homeward.count<3 and j.gust==0 then
-        msg="桥上还有雾钟可补射"
+        msg="song.warn_gate"
     elseif (step==8 or step==9) and (#g.dial.corals<3 or not k.seen.memory[1] or not k.seen.memory[2]) then
-        msg="取芯前可回双站补收"
+        msg="song.warn_core"
     elseif step==13 and (not k.seen.memory[6] or not k.seen.light[7] or not k.seen.light[8]) then
-        msg="升塔前可去两舷拾光"
+        msg="song.warn_lift"
     end
     if msg then
         self.exitNote[step]=true
-        self.message=msg.."    ·    Esc  拾光册"
+        self.message=msg
         self.remaining=4.
     end
 end

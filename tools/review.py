@@ -7,17 +7,26 @@ capture's project fingerprint, the local scene graph and material bindings.
 from collections import Counter
 from fractions import Fraction
 from pathlib import Path
+import hashlib
 import json
 import re
 import xml.etree.ElementTree as ET
 
+import check_text
 import horizon
-import pipeline as studio
-from filmcheck import digest, probe
 
 ROOT = horizon.ROOT
 ART = ROOT / 'assets'
 SCRIPTS = ROOT / 'scripts'
+SCENE = ART / 'Scenes/Main.xml'
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def string(path):
+    return path.read_text('utf8')
 
 
 def check(condition, message):
@@ -43,7 +52,7 @@ def scene():
         check(uid and uid not in uids, f'Bad UUID in {meta} (other entry: {uids.get(uid)})')
         uids[uid] = path
 
-    level = ET.parse(studio.TARGET).getroot()
+    level = ET.parse(SCENE).getroot()
     nodes = list(level.iter('node'))
     check(len({n.get('id') for n in nodes+[level]}) == len(nodes)+1, 'Duplicate node id')
     components = list(level.iter('component'))
@@ -101,17 +110,17 @@ def scene():
 
     for file in (SCRIPTS/'FSM').iterdir():
         if file.suffix in ('.fsm', '.blendspace'):
-            json.loads(studio.string(file), object_hook=motion_refs)
-    terrain = json.loads(studio.string(ART/'WorldTerrain/world.json'))
+            json.loads(string(file), object_hook=motion_refs)
+    terrain = json.loads(string(ART/'WorldTerrain/world.json'))
     refs.add(terrain['globalMap']['path'])
     regions = terrain['regions']
     tiles = {regions['pathPattern'].format(x=x,z=z)
              for x in range(regions['countX']) for z in range(regions['countZ'])}
-    index = json.loads(studio.string(ART/'WorldTerrain/WorldPartition.json'))
+    index = json.loads(string(ART/'WorldTerrain/WorldPartition.json'))
     layer = next(s for s in index['streamingLayers'] if s['name'] == 'WorldTerrain')
     resources = set()
     for entry in layer['cells']:
-        cell = json.loads(studio.string(ART/entry))
+        cell = json.loads(string(ART/entry))
         refs.update((entry, cell['sceneData']))
         resources.update(r['name'] for r in cell['resources'] if r['type'] == 'WorldTerrainRegionData')
     check(tiles == resources and len(tiles) == len(layer['cells']), 'Terrain index mismatch')
@@ -122,13 +131,16 @@ def scene():
     external = sorted(r for r in refs if not (ART/r).is_file() and not (SCRIPTS/r).is_file())
     for ref in external:
         check(any((horizon.BIN/k/ref).is_file() for k in ('Data', 'CoreData')), f'Not found: {ref}')
-    return dict(scene=digest(studio.TARGET), uuids=len(uids), scene_material_refs=scene_refs,
+    return dict(text=check_text.check(), scene=digest(SCENE), uuids=len(uids), scene_material_refs=scene_refs,
                 references=len(refs), terrain_cells=len(tiles),
                 builtin=external, shaders=len(bound), compute=len(kernels),
                 nodes=len(nodes), components=types, rect_lights=len(rects))
 
 
 def movies():
+    # Only the recording tools need NumPy, SciPy and FFmpeg.
+    import pipeline as studio
+    from filmcheck import probe
     known = studio.current()
     check(len(known) == 4, 'Missing local prints or Projection.json')
     slate = json.loads(studio.string(studio.PV/studio.REGISTRY))

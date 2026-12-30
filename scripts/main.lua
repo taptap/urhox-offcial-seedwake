@@ -12,6 +12,7 @@ local hero_
 local Meadow=require "Game.Meadow"
 local Finish=require "Game.Finish"
 local Weather=require "Game.Weather"
+local Settings=require "Game.Settings"
 ---@type ArkWeather
 local weather_
 ---@type fun(underwater:boolean)
@@ -67,8 +68,7 @@ function Start()
     assert(scene_:LoadXML(file),"Invalid scene")
     file:Close()
     Meadow.readBounds(scene_)
-    engine.maxFps=0
-    engine.maxInactiveFps=0
+    Settings.load()
     renderer:SetHDRRendering(true)
     renderer:SetShadowQuality(SHADOWQUALITY_PCF_24BIT)
     -- Largest power of two for a desktop four-split static source + temporal atlas in 256 MiB.
@@ -141,6 +141,7 @@ function Start()
         report("VH/STORY lanterns=8+12 kit=parasol layers="..hero_.fsm:GetNumLayers())
     end
     SubscribeToEvent("PostUpdate","AfterMove")
+    SubscribeToEvent("InputFocus","ChangeFocus")
     if not game_ then shoals_=require("Game.Puffers").new(scene_) end
     if opt.meter and not director_ then meter_=require("_proc.FrameMeter").open(opt,report) end
     report("VH/READY view=S"..index.." "..graphics.width.."x"..graphics.height.." "..graphics.apiName..
@@ -156,6 +157,12 @@ function AfterMove(_,data)
     local submerged=camera_.node.worldPosition.y<0
     weather_:afterMove(submerged)
     lens_(submerged)
+end
+
+-- Alt-Tab must not leave the crab swinging at nobody.
+---@param data InputFocusEventData
+function ChangeFocus(_,data)
+    if Settings.live and game_ and not data:GetBool("Focus") then game_:rest() end
 end
 
 function ConformRig()
@@ -237,6 +244,7 @@ function HandleUpdate(_,eventData)
 end
 
 function Stop()
+    if game_ then require("Game.Save").flush(game_) end
     if meter_ then meter_:finish() end
     if director_ then director_:close() end
     if game_ and game_.sound then game_.sound:close() end

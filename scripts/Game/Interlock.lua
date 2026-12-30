@@ -5,6 +5,7 @@
 local V,Q=Vector3,Quaternion
 local L=require "Game.Lampworks"
 local Ink=require "Game.InkStroke"
+local T=require "Game.Text"
 local min,max,abs,sin,pi=math.min,math.max,math.abs,math.sin,math.pi
 local door=V(-26,2.07,197.8)
 local home=door+V(0,0,7.7)
@@ -44,7 +45,6 @@ end
 local B={}
 B.__index=B
 B.centre=door
-B.names={"封锁一段","封锁二段","封锁三段"}
 
 function B.new(g,w)
     local self=setmetatable({cords={},clock=0.},B)
@@ -95,6 +95,20 @@ function B:reset()
     self:retry()
 end
 
+function B:save()
+    return {stem=self.stem,cleared=self.cleared,phase=self.phase,armor=self.armor,broken=self.broken,choice=self.choice}
+end
+function B:load(g,data)
+    self.stem=data.stem or false
+    self.choice=data.choice
+    if data.cleared then
+        self.cleared,self.phase,self.armor,self.broken=true,4,0.,3
+        g.herd[3]:signal(-1)
+    elseif data.phase then
+        self.phase,self.armor,self.broken=data.phase,data.armor or self.maxArmor,data.broken or 0
+    end
+end
+
 function B:state(g,name,duration)
     self.mode,self.time,self.duration=name,0.,duration
     self.follow,self.chained=false,false
@@ -127,7 +141,7 @@ function B:clearFight(g)
     a:signal(-1)
     w.event,w.winding,w.retreat="",0.,0.
     g.hp=min(100.,g.hp+18.)
-    g.journey.subtitle,g.journey.line="铁蟹退开了……它的灯还亮着。轮到我把主轴接上了。",4.8
+    g.journey.subtitle,g.journey.line="line.keeper",4.8
     g.report("VH/KEEPER released alive")
     g.report(("VH/DUEL END seconds=%.2f bowHits=%d swordHits=%d"):format(self.clock,self.bowHits,self.swordHits))
 end
@@ -162,7 +176,7 @@ function B:hitKeeper(g,kind,point,normal,power)
             g.herd[3]:signal(1)
             -- One short factual line only; clear stale caption so a previous
             -- segment's subtitle never survives into the next break.
-            self.notice=("封锁 %d / 3 已破"):format(self.broken)
+            self.notice={"duel.notice",self.broken}
             self.noticeTime=1.4
             g.journey.subtitle,g.journey.line="",0.
         end
@@ -276,8 +290,8 @@ function B:input(g,c,dt)
         self:begin(g)
         g.flowers.track,g.flowers.pin=false,0
         p.checkpoint=V(-26,2.22,190)
-        j.title="守灯铁蟹"
-        j.subtitle,j.line="打掉封锁甲，留住它的灯。",5.4
+        j.title="duel.title"
+        j.subtitle,j.line="line.duel",5.4
     end
     self.ring.enabled=atLock and not self.active and not exploring and g.hp>0
     local catch=false
@@ -313,7 +327,7 @@ function B:input(g,c,dt)
             if self.held>=.68 then
                 self.stem=true
                 g:effect("remember",q+V.UP,V.UP,1.)
-                j:notify("伞面稳住了水流  ·  继续借力",2.7)
+                j:notify("toast.stem",2.7)
                 g.report("VH/SHIELD current steadied")
             end
         else
@@ -607,17 +621,17 @@ function B:guide(g)
     local p=g.player:point()
     local root=g.herd[3].node.worldPosition
     if self.cleared or self.phase>3 then
-        return g.journey.core,"W","封锁已解除，前往主轴嵌入灯芯"
+        return g.journey.core,"forward",T"duel.go_core"
     end
     if not self.active then
-        return door,"W","踏入主轴前的光圈，迎战守灯铁蟹"
+        return door,"forward",T"duel.go_ring"
     end
-    if self.outside>0 then return door,"W","回到前庭地灯之间" end
+    if self.outside>0 then return door,"forward",T"duel.go_back" end
     if n=="slam" or n=="sweep" then
-        return self.mark,"",n=="sweep" and "横扫" or self.chained and "追砸" or "重砸"
+        return self.mark,"",T("duel."..(n=="sweep" and n or self.chained and "chain" or "slam"))
     elseif n=="break" then
-        return root+V.UP*1.9,"","硬直可追击"
+        return root+V.UP*1.9,"",T"duel.opening"
     end
-    return root+V.UP*2.,"","弓剑都能削甲"
+    return root+V.UP*2.,"",T"duel.chip"
 end
 return B

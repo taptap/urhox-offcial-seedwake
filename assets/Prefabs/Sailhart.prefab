@@ -1,14 +1,14 @@
 <?xml version="1.0"?>
 <node id="2">
 	<attribute name="Is Enabled" value="true" />
-	<attribute name="Name" value="Strider" />
+	<attribute name="Name" value="Sailhart" />
 	<attribute name="Tags" />
 	<attribute name="Position" value="0 0 0" />
 	<attribute name="Rotation" value="1 0 0 0" />
 	<attribute name="Scale" value="1 1 1" />
 	<attribute name="Variables" />
 	<component type="AnimatedModel" id="1">
-		<attribute name="Model" value="Model;Models/Strider.mdl" />
+		<attribute name="Model" value="Model;Models/Sailhart.mdl" />
 		<attribute name="Material" value="Material;Materials/Carbon.xml;Materials/Alloy.xml;Materials/Hose.xml;Materials/Nacre.xml;Materials/Jet.xml;Materials/Zest.xml;Materials/Chrome.xml;Materials/Saddlery.xml;Materials/Cerulean.xml;Materials/Oculus.xml;Materials/Windcloth.xml;Materials/Strontium.xml" />
 		<attribute name="Cast Shadows" value="true" />
 	</component>

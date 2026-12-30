@@ -1,6 +1,6 @@
 """Deterministic local 4K finishing session. The engine supplies every picture and sound.
 
-Use Play.ps1 --record-pv, or the 'record' control on the live inspection desk.
+Use Play.ps1 --record-pv.
 Each take has a private staging directory. Existing deliveries are replaced only
 after decoding and checking the new files, and only if they are still ours.
 """

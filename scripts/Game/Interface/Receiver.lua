@@ -6,7 +6,7 @@ return function(v,passage,x,y,size,ink)
     nvgSave(v)
     nvgTranslate(v,x,y)
     nvgScale(v,size/80,size/80)
-    if passage=="气泡印" then
+    if passage=="bubble" then
         for i=1,3 do
             local dx=(i-2)*21
             local dy=i==2 and -9 or 8

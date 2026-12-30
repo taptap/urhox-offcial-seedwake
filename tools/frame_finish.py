@@ -15,7 +15,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 ROOT = Path(__file__).resolve().parents[1]
-MODELS = """Strider Caiman Pursuer Keeper Panel Heliograph Keystone Lock Tread Armature MillRunner Rotor1 Rotor2 Rotor3 SealArch Rails Treads Pins Caisson Escapement TidalRings Genebank Tuyeres PilotCutter RedRig FogDavit FogBell Puffer Deck""".split()
+MODELS = """Sailhart Caiman Pursuer Keeper Panel Heliograph Keystone Lock Tread Armature MillRunner Rotor1 Rotor2 Rotor3 SealArch Rails Treads Pins Caisson Escapement TidalRings Genebank Tuyeres PilotCutter RedRig FogDavit FogBell Puffer Deck""".split()
 WIDTH = 2048
 RAYS = 32
 
@@ -178,7 +178,7 @@ def occlusion(v, normals, tris, bounds, nodes, radius):
 def covers(name, slot, centre, span):
     x, y, z = centre.T
     dx, dy, dz = span.T
-    if (name, slot) == ('Strider', 3):
+    if (name, slot) == ('Sailhart', 3):
         # Replaceable skid above the rear nacelle. Keep the crest and saddle ivory.
         return (x > .64) & (y > 1.68) & (z < -.52) & (dz > .72)
     if (name, slot) == ('Pursuer', 4):

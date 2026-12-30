@@ -434,7 +434,7 @@ end
 function S:motion(a,at,dt)
     local near=not a.defeated and (a.node.worldPosition-at).length<51
     local striking=a.strike>=.14 and a.strike-dt<.14
-    if a.kind=="Strider" then
+    if a.kind=="Sailhart" then
         for s=-1,1,2 do
             local tip=a.bone[s<0 and "PinnaL" or "PinnaR"]:LocalToWorld(a.spec.sailTip(s))
             self:loop("Slip"..s,tip,near and a.gait>10. and tip.y>0.,"Slip")

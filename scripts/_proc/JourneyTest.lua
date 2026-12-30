@@ -910,7 +910,7 @@ function T:read(g,dt)
         end
         return c
     end
-    if j.interactive and not j.detour then assert(j.near and j.button=="E" and not j.progress) end
+    if j.interactive and not j.detour then assert(j.near and j.button=="use" and not j.progress) end
     if j.gust>0 then assert(not j.interactive and j.progress==j.gust) end
     if n~=self.step then
         self.triggered=false
@@ -1002,7 +1002,7 @@ function T:read(g,dt)
     -- Return through the lower arch after delivering both letters. Go
     -- against the normal 1,2,3 order without replacing the upper seal.
     if settings.explore and n==8 and not self.backtrack then
-        assert(board.passage=="灯鳐印" and board.first==1 and t<47.)
+        assert(board.passage=="ray" and board.first==1 and t<47.)
         if not self.visitArch then
             assert(#board.corals==0)
             self.visitArch=true
@@ -1156,7 +1156,7 @@ function T:read(g,dt)
             c.boost=not self.revisit
             c.jump=not self.revisit and q.z> -11.82 and not self.jumped
             if c.jump then self.jumped=true
-            elseif j.button=="空格" and p.walk.onGround and not self.vaulted then
+            elseif j.button=="jump" and p.walk.onGround and not self.vaulted then
                 self:proof(978)
                 self.lipTime=(self.lipTime or 0.)+dt
                 if self.lipTime>=.4 then self.vaulted,c.jump=true,true end
@@ -1187,9 +1187,9 @@ function T:read(g,dt)
                 if q.x> -29 then self:proof(24) end
             elseif self.revisit and board.lit>0 and (j.point-q).length<5.5 then
                 -- Keep looking straight ahead and use just the indicated key.
-                c.x=j.button=="D" and 1. or j.button=="A" and -1. or 0.
-                c.z=j.button=="W" and 1. or j.button=="S" and -1. or 0.
-                c.up,c.boost=j.button=="空格",j.button=="Shift"
+                c.x=j.button=="right" and 1. or j.button=="left" and -1. or 0.
+                c.z=j.button=="forward" and 1. or j.button=="back" and -1. or 0.
+                c.up,c.boost=j.button=="jump",j.button=="boost"
                 if c.x~=0 then self:proof(27) end
             elseif not board.ribs[1].enabled then dive(g,c,V(-16.2,-6.48,30.5),dt)
             elseif not board.ribs[2].enabled then dive(g,c,V(-14,-6.48,32),dt)
@@ -1216,7 +1216,7 @@ function T:read(g,dt)
         end
     elseif n==8 then
         assert(board.lit==3 and board.received[1] and board.received[2])
-        assert(board.passage==((self.revisit or settings.explore) and "灯鳐印" or "气泡印"))
+        assert(board.passage==((self.revisit or settings.explore) and "ray" or "bubble"))
         assert(table.concat(board.corals)==(self.revisit and "" or settings.explore and "321" or "123"))
         if t>.39 then self:proof(71) end
         if t>wait then

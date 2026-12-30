@@ -114,7 +114,7 @@ function A:signal(level)
     self.alert=level
     local hue=level<0 and V(.024,4.3,3.11) or level==0 and V(.043,2.93,7.986) or
         (level==1 and V(6.54,3.16,.053) or V(8.65,.063,.012))
-    if self.kind=="Strider" and level==0 then hue=V(7.6,2.15,.09) end
+    if self.kind=="Sailhart" and level==0 then hue=V(7.6,2.15,.09) end
     if self.kind=="Keeper" and level==2 then hue=V(1.38,4.93,3.64) end
     self.light:SetShaderParameter("hue",Variant(hue))
 end
@@ -157,7 +157,7 @@ local shoeHeight=.202
 ---@return Vector3
 local function stancePoint(animal,leg,motion)
     local footfall=animal.spec.root+leg.hip+leg.upper+leg.lower
-    if animal.kind=="Strider" then
+    if animal.kind=="Sailhart" then
         footfall=footfall-V.FORWARD*((leg.upper.z+leg.lower.z)*.44*motion)
         -- Brace on the starboard pair. The other two shoes gather under the
         -- chassis for the first stride; give up the long reach on a bank.
@@ -212,7 +212,7 @@ local function step(animal,i,leg,motion,pace,stride,dt)
     foot.phase=p
     local release=min(1.,swing*3.3)
     touchdown=foot.anchor+(touchdown-foot.anchor)*(release*release*(3.-2.*release))
-    if animal.kind=="Strider" then
+    if animal.kind=="Sailhart" then
         -- A tight turn can carry the chassis across a planted shoe. Keep the
         -- split toes and both brake cylinders on their own side of the keel.
         local out=base.worldRight*leg.s
@@ -226,7 +226,7 @@ local function step(animal,i,leg,motion,pace,stride,dt)
     local pole
     if keeper then
         pole=V(leg.s*.74,1,leg.tier*.1)
-    elseif animal.kind=="Strider" and fore then
+    elseif animal.kind=="Sailhart" and fore then
         -- Fold between the stirrup and the opposite damper on the return stroke.
         local tuck=min(1.,max(0.,(.54-aim.z)*2.65))
         pole=V(leg.s*(.09-.54*tuck),0,-1)
@@ -259,7 +259,7 @@ function A:flinch(i)
     self.recoil,self.strike=0.,1.
 end
 
-local function strider(a,dt,hit)
+local function sailhart(a,dt,hit)
     local t,b=a.t,a.bone
     local root=a.node.worldPosition --[[@as Vector3]]
     local s,pace,stride=a:gaitStep(dt)
@@ -477,7 +477,7 @@ function A:pose(dt)
     self.recoil=min(1.,self.recoil+dt)
     self.t=self.t+dt*(self.defeated and (1.-self.recoil)^2 or 1.)
     local hit=pulse(self.recoil,.09,.38)-.21*pulse(self.recoil-.29,.096,.256)
-    if self.kind=="Strider" then strider(self,dt,hit)
+    if self.kind=="Sailhart" then sailhart(self,dt,hit)
     elseif self.kind=="Pursuer" then pursuer(self,dt,hit)
     elseif self.kind=="Caiman" then caiman(self,dt,hit)
     elseif self.kind=="Keeper" then keeper(self,dt,hit) end

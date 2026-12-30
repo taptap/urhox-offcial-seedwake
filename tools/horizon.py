@@ -253,13 +253,6 @@ def survey_probes(tag='prism', raw_only=False):
         subprocess.run([sys.executable,'-B',str(ROOT/'scripts/_proc/Prefilter.py')],check=True)
         meta()
 
-def requested_record(tag,started):
-    record=CACHE/(tag+'.txt')
-    if not record.is_file() or record.stat().st_mtime<started-1: return False
-    messages=record.read_text('utf8').splitlines()
-    return messages.count('VH/REQUEST_RECORD')==1 and 'VH/EXIT after final present' in messages
-
-
 def main():
     global RENDERER
     ap=argparse.ArgumentParser(description=__doc__)
@@ -357,10 +350,6 @@ def main():
     lines=run(entry,tag,flags+other,width,height,
               not ops.shot and ('-vh-meter' in other or not any(arg.startswith('-vh-route=') for arg in other)),
               ops.limit or (150 if ops.shot else 0), fit_client=bool(ops.shot))
-    if not ops.shot and requested_record(tag,started):
-        from pipeline import record
-        record(ops.keep_rushes)
-        return
     if ops.shot:
         assert shot.exists() and shot.stat().st_size>1000 and shot.stat().st_mtime>started-1, "No new capture"
         text=(CACHE/(tag+".txt")).read_text('utf-8')

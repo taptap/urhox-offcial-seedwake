@@ -1,4 +1,4 @@
--- The same travelling spark that freed the Strider answers at the tower.
+-- The same travelling spark that freed the Sailhart answers at the tower.
 -- Keep signal paths independent: firing at two sails in quick succession
 -- must not steal the first pulse from a moving attachment.
 local L=require "Game.Lampworks"

@@ -290,7 +290,7 @@ function M.ride(game,options)
     assert(file:IsOpen())
     local total,peak=0,0.
     local actor=game.hero.mesh.skeleton
-    local mount=assert(game.herd[1],"missing Strider").mesh.skeleton
+    local mount=assert(game.herd[1],"missing Sailhart").mesh.skeleton
     file:WriteUInt(actor.numBones+mount.numBones)
     for _,sk in ipairs({actor,mount}) do
         for i=0,sk.numBones-1 do file:WriteString(sk:GetBone(i).name) end

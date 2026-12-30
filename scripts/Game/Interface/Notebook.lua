@@ -5,33 +5,30 @@ local watermark=require "Game.Interface.Receiver"
 local C=require "Game.Interface.Controls"
 local Book=require "Game.Journal"
 local Chronicle=require "Game.Interface.Chronicle"
+local T=require "Game.Text"
+local Keys=require "Game.Keys"
 local cos,sin,pi=math.cos,math.sin,math.pi
-local species={"Spring Orchid","Windseeker","Tidal Lantern","Coral Star","Ember Lotus"}
 local pigments={{252,173,167},{255,205,128},{152,215,237},{206,183,240},{255,164,127}}
-local places={
-    {"望船岬  /  南坡","转身朝南，沿花径回到坡顶。","小径旁有一朵合拢的粉色花苞。"},
-    {"望船岬  /  西脊","沿着花径西南侧的山脊走。","夕阳下，灌木间透出温暖的金光。"},
-    {"海底旧站  /  水下","穿过西侧观测站后的两根桥桩，","沿海带林向西，留意水下的青光。"},
-    {"海底旧站  /  展厅外","带上灯芯，绕过巨屏向东游。","在展厅外墙的暗影里寻找紫光。"},
-    {"山腹铸厂  /  西炉","等三道阀泄压，向西侧炉口走。","最后一朵红花生长在余烬中。"}
-}
----@type string[][]
-local hints={
-    {"西观测站","游到西边金色铜壳旁的泡泡鱼身边。","松开方向键，等它们吐出气泡。"},
-    {"东观测站","横游穿过东边铜壳前的银鱼群。","游到哪，鳐灯就照到哪。"},
-    {"泵站值班簿","射亮两盏压力灯，退圈排汽。西舷架盾，","东舷斩缆踏灯。过铁蟹再嵌芯。"}
-}
+-- Key label and guide text of each row, six per column.
 local controls={
-    {"W A S D","移动，鼠标转向"},{"V","按住慢走"},{"C","蹲伏，跑动中滑铲"},{"Shift","点按翻滚，长按冲刺"},
-    {"空格","跳跃或上浮，Shift 下潜"},{"R","返回最近的落脚点"},
-    {"E","上鞍、嵌芯，终章可回应"},{"F / Q","探灯唤花 / 手记追踪"},{"左键","攻击时自动拔出，持弓长按蓄力"},
-    {"右键","举伞格挡 / 举弓瞄准"},{"X","收拔当前武器，脱战 5 秒自动收起"},{"1 / 2","松翎弓 / 伞盾剑　滚轮切换"}
+    {"move","move"},{"walk","walk"},{"crouch","crouch"},{"boost","boost"},{"jump","jump"},{"recover","recover"},
+    {"use","use"},{"calls","scan"},{"fire","fire"},{"aim","aim"},{"stow","stow"},{"slots","slots"},
 }
+-- The same table on the title page and in the journal.
+local function keyTable(v,left,top,column,room,step)
+    for i,row in ipairs(controls) do
+        local x=left+column*((i-1)//6)
+        local y=top+step*((i-1)%6)
+        local cap=P.key(v,x,y,Keys.label(row[1]),P.paper)
+        local indent=math.max(i<=6 and 108 or 83,cap+14)
+        P.label(v,x+indent,y-1,T("guide."..row[2]),18,P.foam,P.left,255,0,false,room-indent)
+    end
+end
 local function achievements(v,g)
     local left,right=824,1194
     local total=0
     P.band(v,left-22,212,right-left+44,364,P.ocean,179,7)
-    P.label(v,left,242,"本轮成就",19,P.gold,P.left,255,2.4,true)
+    P.label(v,left,242,T"award.heading",19,P.gold,P.left,255,2.4,true)
     for i,a in ipairs(Book.achievements) do
         local y=292+(i-1)*75
         local earned=g.player.bonuses[a.key]~=nil
@@ -40,34 +37,27 @@ local function achievements(v,g)
         P.fade(v,left,y-28,right-left,1,P.gold,i==1 and 170 or 74,0)
         P.kite(v,left+8,y,6,9,ink,241,1.3)
         if earned then P.gleam(v,left+8,y,2.5,ink,1.6) end
-        P.label(v,left+28,y,a.name,18,P.foam,P.left,255,1.1,true)
-        P.label(v,right,y,a.task.."   "..math.min(a.goal,a.count(g)).." / "..a.goal,16,ink,P.right)
-        P.label(v,left+28,y+26,a.reward,16,ink,P.left,255,.4)
-        if earned then P.label(v,right,y+26,"已生效",15,P.mint,P.right,255,1) end
+        local line="award."..a.key
+        P.label(v,left+28,y,T(line..".name"),18,P.foam,P.left,255,1.1,true,160)
+        P.label(v,right,y,T(line..".task").."   "..math.min(a.goal,a.count(g)).." / "..a.goal,16,ink,P.right,255,0,false,176)
+        P.label(v,left+28,y+26,T(line..".stat").." +"..a.percent.."%",16,ink,P.left,255,.4,false,250)
+        if earned then P.label(v,right,y+26,T"award.active",15,P.mint,P.right,255,1) end
     end
     P.label(v,right,242,total.." / "..#Book.achievements,18,P.gold,P.right,255,1,true)
 end
 
 local function instructions(v,g)
-    P.title(v,22,161,"操作指南",54,P.foam,P.left,5)
-    P.title(v,282,172,"Field guide",36,P.gold,P.left,1,245,"caption")
-    P.text(v,26,242,"行进与潜泳",17,P.gold,P.left,255,2.4)
-    P.text(v,401,242,"与世界互动",17,P.gold,P.left,255,2.4)
-    for i,item in ipairs(controls) do
-        local x=26+375*((i-1)//6)
-        local y=294+51*((i-1)%6)
-        if item[1]=="松手" then P.text(v,x+5,y,item[1],17,P.gold,P.left,255,1.1)
-        else P.key(v,x,y,item[1],P.paper) end
-        P.label(v,x+(i<=6 and 105 or 69),y,item[2],18,P.foam)
-    end
+    P.title(v,22,161,T"guide.title",54,P.foam,P.left,5)
+    if T.language~="en" then P.title(v,282,172,"Field guide",36,P.gold,P.left,1,245,"caption") end
+    P.text(v,26,242,T"guide.moving",17,P.gold,P.left,255,2.4)
+    P.text(v,401,242,T"guide.acting",17,P.gold,P.left,255,2.4)
+    keyTable(v,26,294,375,362,51)
     local first=g.dial.first
-    local tip=first==0 and "先在哪边收到信，就先去哪边。" or first==1 and "这次先去西舷，再去东舷。" or "这次先去东舷，再去西舷。"
+    local tip=T(first==0 and "guide.side_any" or first==1 and "guide.side_west" or "guide.side_east")
     P.fade(v,26,597,702,1,P.gold,143,0)
     P.envelope(v,39,636,25,P.gold,false)
-    P.label(v,74,636,"海底的信会自动收好。开主阀后，退到圈外。"..tip,18,P.paper)
-    local extra=g.duel.active and "弓和剑都能直接削甲：左键攻击，右键格挡或瞄准，点按 Shift 翻滚。" or
-        "拾光册按 Q 跟随音符或追踪附近收藏。游戏中按 Q 可回到主线。"
-    P.label(v,74,669,extra,18,P.gold)
+    P.label(v,74,636,T("guide.letters",tip),18,P.paper,P.left,255,0,false,1110)
+    P.label(v,74,669,T(g.duel.active and "guide.fight" or "guide.album"),18,P.gold,P.left,255,0,false,1110)
     achievements(v,g)
 end
 
@@ -87,29 +77,17 @@ local function specimen(v,i,t,age,dir)
     end
 end
 
-local function split(s)
-    -- Keep clause boundaries and punctuation together at all UI scales.
-    if utf8.len(s)<=13 then return {s} end
-    local a,b=s:find("。")
-    if not a or utf8.len(s:sub(1,b))>17 or b==#s then a,b=s:find("，",utf8.offset(s,6)) end
-    if b and b<#s then return {s:sub(1,b),s:sub(b+1)} end
-    return {s}
-end
-
+-- Heading, title, paragraph and whether the player has earned the entry.
 ---@param g ArkSession
 local function contents(g,tab,index)
     if tab==1 then
-        local p=assert(places[index],"Missing location")
-        local entry=g.flowers:observation(index)
+        local id="flower."..index
         local owned=g.flowers.saved[index]
-        return p[1],entry[1],owned and split(entry[2]) or {p[2],p[3]},owned
+        return T(id..".place"),T(id..".name"),T(id..(owned and ".line" or ".hint")),owned
     end
-    local read=g.dial.received[index]
-    local l=g.dial:page(index)
-    local h=hints[index]
-    if not h then error("Missing record") end
-    return read and l[1] or "尚未收到",read and l[2] or h[1],
-        read and {l[3],l[4],l[5]} or {h[2],h[3]},read
+    local id="letter."..index
+    if g.dial.received[index] then return T(id..".from"),T(id..".title"),T(id..".body"),true end
+    return T"notebook.missing",T(id..".from"),T(id..".hint"),false
 end
 
 local function thumbnail(v,g,i,selected,hover,bloom)
@@ -120,11 +98,11 @@ local function thumbnail(v,g,i,selected,hover,bloom)
     end
     P.posy(v,i,48,40-5*hover,size,selected and 1 or .87+.13*hover)
     if g.flowers.saved[i] then P.checked(v,81,17,9,P.mint) end
-    P.label(v,48,87,g.flowers:observation(i)[1],16,ink,P.mid,255,1.1,selected)
+    P.label(v,48,87,T("flower."..i..".name"),16,ink,P.mid,255,1.1,selected,92)
     if selected then P.line(v,9,109,9+78*bloom,109,P.gold,230,1.4) end
 end
 
-local M={bindings=controls}
+local M={keyTable=keyTable}
 ---@param s ExpeditionConsole
 function M.open(s,panel)
     local g=s.g
@@ -242,31 +220,30 @@ function M.open(s,panel)
         local x=30
         local ink=tab==1 and pigments[i] or P.gold
         local number="0"..i
-        if tab==2 and saved then number,tag=tag:sub(1,2),tag:gsub("^%d+%s*/%s*","") end
         P.title(v,x,163,number,34,P.gold,P.left,1,255*k,"caption")
         P.line(v,x+49,164,x+97,164,P.gold,167*k)
         P.kite(v,x+98,164,5,2,P.gold,245*k)
         P.label(v,x+118,161,tag,17,P.gold,P.left,255*k,2)
-        P.title(v,x-4,240+14*(1-k),title,tab==1 and 78 or 47,P.foam,P.left,tab==1 and 8 or 1.9,255*k)
-        P.title(v,x,310,tab==1 and species[i] or "Letters from the tide",38,ink,P.left,.5,255*k,"caption")
-        for j,word in ipairs(body) do
+        P.title(v,x-4,240+14*(1-k),title,tab==1 and 78 or 47,P.foam,P.left,tab==1 and 8 or 1.9,255*k,nil,560)
+        P.title(v,x,310,T(tab==1 and "flower."..i..".latin" or "letter.latin"),38,ink,P.left,.5,255*k,"caption")
+        for j,word in ipairs(P.wrap(v,body,21,560,1.2)) do
             local f=P.ease((age-.045*j)/.32)
             P.label(v,x,378+36*(j-1)+9*(1-f),word,21,P.paper,P.left,255*f,1.2)
         end
         if canPin() then
-            P.label(v,284,494,g.flowers.pollinated[i] and "已唤醒 · 待采集" or "未采集",16,P.mist,P.left,249,.7,true)
+            P.label(v,284,494,T(g.flowers.pollinated[i] and "notebook.awake" or "notebook.wild"),16,P.mist,P.left,249,.7,true)
         else
             local note
             if tab==1 then
                 local lit=g.signals.lit["flower"..i]
-                note=saved and ("花粉已采集    /    "..(lit and "引路灯已点亮" or "引路灯未点亮")) or
-                    g.player.riding and g.flowers:available(i,g.journey.step) and "未采集    /    下鞍后可追踪" or "未采集    /    当前区域无法追踪"
-            else note=saved and (i==3 and "已交接    /    灯芯已嵌入主轴" or "已收入守灯手记")
-                or i==3 and "在主轴下方按 E 装入灯芯" or "无需按键，信会自动收好" end
+                note=saved and (lit and "picked_lit" or "picked_dark") or
+                    g.player.riding and g.flowers:available(i,g.journey.step) and "wild_riding" or "wild_far"
+            else note=saved and (i==3 and "core_in" or "letter_kept") or i==3 and "core_wait" or "letter_wait" end
+            note=T("notebook."..note)
             local y=tab==1 and 494 or 510
             if tab==2 and saved and i==3-g.dial.first and g.dial.passage~="" then
                 watermark(v,g.dial.passage,x+18,y,39,ink)
-                note=note.."    /    "..g.dial.passage
+                note=note.."    /    "..T("passage."..g.dial.passage)
             elseif saved then P.crest(v,x+13,y,27*k,ink)
             else P.line(v,x,y,x+22*k,y,P.mist,164*k,1.3) end
             P.label(v,x+46,y,note,17,saved and ink or P.mist,P.left,255*k,1.1)
@@ -277,10 +254,10 @@ function M.open(s,panel)
             function() selectPage(i) end,function() return current()==i end)
     end
     for i=1,4 do
-        C.key(panel,"index-"..i,222+(i-1)*163,4,142,72,"section",function()
-            if i==4 then return "拾光册" end
-            if i==3 then return "操作指南" end
-            return i==1 and ("野花册    "..g.flowers.count.." / 5") or ("海底来信    "..letters().." / 3")
+        C.key(panel,"index-"..i,254+(i-1)*158,4,142,72,"section",function()
+            if i==4 then return T"notebook.album" end
+            if i==3 then return T"notebook.guide" end
+            return i==1 and T("notebook.flowers_tab",g.flowers.count) or T("notebook.letters_tab",letters())
         end,function() if tab~=i then flip(i) end end,function() return tab==i end)
     end
     for i=1,5 do
@@ -291,7 +268,7 @@ function M.open(s,panel)
                 thumbnail(v,g,i,current()==i,hot and t or 1-t,P.ease((s.clock-turned)/.36))
                 return
             end
-            local name=({"上一页","春分","大潮","交接","下一页"})[i]
+            local name=T("notebook."..({"previous","tab1","tab2","tab3","next"})[i])
             local active=current()==i-1
             if i==1 or i==5 then
                 local side=i==1 and -1 or 1
@@ -307,7 +284,7 @@ function M.open(s,panel)
                     for side=-1,1,2 do P.kite(v,48+31*side,39,3,5,P.sand) end
                 end
             end
-            P.label(v,48,90,name,17,active and P.gold or hot and P.foam or P.mist,P.mid,255,1.3,active)
+            P.label(v,48,90,name,17,active and P.gold or hot and P.foam or P.mist,P.mid,255,1.3,active,94)
             if active or hot then P.line(v,18,109,78,109,P.gold,225,1.5) end
         end,{id="journal-"..i,cursor="pointer",
             onPointerEnter=function() hot,changed=true,s.clock end,
@@ -319,20 +296,23 @@ function M.open(s,panel)
             end})
     end
     bookmark=C.key(panel,"guide",25,466,240,56,"track",function()
-        return g.flowers.track and g.flowers.index==memory[1] and "返回主线" or "追踪这朵花"
+        return T(g.flowers.track and g.flowers.index==memory[1] and "notebook.stop" or "notebook.follow")
     end,track)
     patrol=C.key(panel,"pin-patrol",794,130,251,56,"track",function()
         local song=g.song
         if memory[4]==5 then
-            if song.current then return "返回主线" end
+            if song.current then return T"album.main_quest" end
             local z=song:zone(g)
-            return z and song.progress[z]==9 and "再奏一曲" or "跟随音符"
+            return T(z and song.progress[z]==9 and "album.tune_again" or "album.tune")
         end
-        return song.pin and song.pin.page==memory[4] and "取消追踪" or "追踪附近"
+        return T(song.pin and song.pin.page==memory[4] and "album.stop" or "album.follow")
     end,track)
     return {enter=reset,background=background,update=function(c)
         if c.botany then track() return end
-        local dir=c.z~=0 and c.z*2. or c.x
+        -- A stick rests between readings. Round it to the same steps as a key.
+        local x=math.abs(c.x)>.5 and (c.x>0 and 1. or -1.) or 0.
+        local z=math.abs(c.z)>.5 and (c.z>0 and 1. or -1.) or 0.
+        local dir=z~=0 and z*2. or x
         if dir~=0 and dir~=s.pageKey then
             if math.abs(dir)>1 then flip((tab-1+(dir>0 and -1 or 1))%4+1)
             elseif tab~=3 then selectPage(current()+(dir<0 and -1 or 1)) end

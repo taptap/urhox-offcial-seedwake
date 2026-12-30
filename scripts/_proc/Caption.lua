@@ -32,7 +32,7 @@ function W:Render(v)
     P.line(v,x+60,y-142,x+193,y-142,ochre,183,1.53)
     P.kite(v,x-194,y-142,5.,3.,ochre)
     P.kite(v,x+194,y-142,5.,3.,ochre)
-    P.label(v,x+9,y-39,Book.title,104,cream,P.mid,255,18,true)
+    P.label(v,x+9,y-39,"守灯",104,cream,P.mid,255,18,true)
     P.label(v,x+8,y+54,"红帆归港",39,ochre,P.mid,255,16,true)
     nvgRestore(v)
 end

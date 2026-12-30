@@ -1210,7 +1210,7 @@ function F:read(g,dt)
         if t>3.87 then g.exiting=true end
     elseif name=="inspect" then
         c.inspect=self:cross(.8)
-    elseif name=="studio" or name=="pause" or name=="record" or name=="journal" then
+    elseif name=="studio" or name=="pause" or name=="journal" then
         if name=="pause" then c.menu=self:cross(.32)
         else require("_proc.SurveyTest").run(self,g,c) end
     elseif name=="hike" or name=="seal" then

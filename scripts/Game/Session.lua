@@ -5,6 +5,8 @@ local Orbit=require "Game.Orbit"
 local Sentry=require "Game.Sentry"
 local Meadow=require "Game.Meadow"
 local KeeperBody=require "Game.KeeperBody"
+local Save=require "Game.Save"
+local Settings=require "Game.Settings"
 ---@class ArkSession
 ---@field scene Scene
 ---@field journey IslandVoyage
@@ -95,6 +97,20 @@ function G.new(scene,hero,weather,animals,opt,report,network)
     return self
 end
 
+-- The window lost focus. Open the pause menu, unless a menu is already up.
+function G:rest()
+    if self.visor and not self.arrival and not self.suspended and not self.orbit.free then self.visor:panels(false,true) end
+end
+
+-- Leave the voyage for the title. The save already holds everything earned.
+function G:home()
+    Save.flush(self)
+    self.orbit.free=false
+    self.suspended=false
+    self.arrival=require("Game.Interface.Arrival").back(self)
+    Command.cursor(true)
+end
+
 function G:effect(kind,point,dir,value)
     self.fx:play(kind,point,dir,value)
     if self.sound then self.sound:play(kind,point,value) end
@@ -114,6 +130,7 @@ function G:feedback(kind,point,receipt,customSound,customVisual)
         j.arrived=j.elapsed
     elseif kind=="resolve" then
         j.confirmed,j.receipt=j.elapsed,receipt or ""
+        Save.touch()
     end
     local strength=kind=="resolve" and .48 or kind=="engage" and .34 or .19
     self.orbit.jiggle=math.max(self.orbit.jiggle,strength)
@@ -162,7 +179,7 @@ function G:sentry(dt,c)
             rider.owned=true
             self.boarded=true
             p:board(rider.animal)
-            self:feedback("resolve",rider.animal.bone.Saddle.worldPosition,"已上鞍")
+            self:feedback("resolve",rider.animal.bone.Saddle.worldPosition,"done.mounted")
             c.use=false
         end
     end
@@ -192,6 +209,7 @@ function G:update(dt)
         return
     end
     self.age=self.age+dt
+    Save.update(self,dt)
     local c=self:actions(dt)
     local acting=c.weapon or c.wheel~=0 or c.inspect or c.menu or c.free or c.press or c.fire or c.x~=0 or c.z~=0 or c.scan or c.aim or c.jump
         or c.reset or c.botany or c.crouch or c.use or math.abs(c.dx)+math.abs(c.dy)>3

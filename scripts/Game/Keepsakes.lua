@@ -1,26 +1,12 @@
 -- Keepsakes have their own proximity and lifetime, never a quest gate.
 local V,Q=Vector3,Quaternion
 local sin,cos,min,max=math.sin,math.cos,math.min,math.max
+local Save=require "Game.Save"
 local K={}
 K.__index=K
 
-K.memories={
-    {"伞下旧照","西站浮灯","妈举着伞，伞骨顶住浪头。我躲在她身后，偷偷数那些发光的铆钉。"},
-    {"封桥留影","东站汇光","铁蟹还托着旧灯。妈从伞柄抽出剑，一刀就切断了引向桥墩的缆索。"},
-    {"红帆结","望船岬的花坡","爸教我打的结，拉紧就成了两片小帆。弓柄上还留着同样的红线。"},
-    {"窗边的木凳","白穗尽头","我总嫌那张凳子太矮。现在站在这里，终于能看见爸当年看见的海。"},
-    {"一张童画","灯室西廊","画上的船歪歪扭扭。妈竟把它压在值班簿底下，一直带到了这里。"},
-    {"夜班名牌","铸厂西炉","旧铜牌背面刻着一行小字。小满接班，晴雨皆宜。"},
-}
-K.treasure={
-    {"潮纹螺","西站钟壳下","海水推过螺口，像雾钟的余音。"},
-    {"银鳞贝","东站鱼群外","贝壳里的微光跟着鱼群转向。"},
-    {"深蓝珠","断拱下层","从海底往上看，天光只有这么大。"},
-    {"珊瑚枝","沉没展厅入口","它从铜窗里长出来，和桥拱一样弯。"},
-    {"月光贝","巨屏东廊","两扇贝壳，一扇留着一个月亮。"},
-    {"航标石","暗河泵架之间","石头里有一粒蓝色的小灯。"},
-}
-K.lanterns={"草坡风灯","桥头雾钟","闸前雾钟","西礁珊瑚","中礁珊瑚","东礁珊瑚","西舷热灯","东舷热灯"}
+-- How many there are of each kind. Their words are memory.N, treasure.N and lantern.N.
+K.totals={memory=6,light=8,sea=6}
 
 function K.new(g,works)
     local self=setmetatable({items={},stars={},catch={},reefs={}},K)
@@ -63,14 +49,12 @@ function K.new(g,works)
     return self
 end
 
-local categories={memory="家庭回忆",light="归航小灯",sea="海洋珍藏"}
 local pages={light=1,memory=2,sea=3}
-local verbs={memory="已收录",light="已收集",sea="已拾取"}
-local entries={memory=K.memories,light=K.lanterns,sea=K.treasure}
 
-local function nameOf(kind,i)
-    local entry=entries[kind][i]
-    return kind=="light" and entry or entry[1]
+-- Text id of a find.
+function K.title(kind,i)
+    if kind=="light" then return "lantern."..i end
+    return (kind=="memory" and "memory." or "treasure.")..i..".name"
 end
 
 function K:reset()
@@ -91,19 +75,38 @@ function K:reset()
     for _,n in ipairs(self.stars) do n.enabled=false end
 end
 
+function K:save()
+    local out={}
+    for kind,seen in pairs(self.seen) do
+        out[kind]={}
+        for i=1,K.totals[kind] do out[kind][i]=seen[i] or false end
+    end
+    return out
+end
+function K:load(_,data)
+    for kind,total in pairs(K.totals) do
+        for i=1,total do
+            if data[kind] and data[kind][i] then
+                self.seen[kind][i]=true
+                self.count[kind]=self.count[kind]+1
+            end
+        end
+    end
+end
+
 function K:collect(g,kind,i,source,item)
     if self.seen[kind][i] then return false end
     self.seen[kind][i]=true
     self.count[kind]=self.count[kind]+1
     local n=self.count[kind]
-    local entry=kind~="light" and entries[kind][i]
     -- Each receipt keeps its own total, even when several drops arrive together.
-    self.notices[#self.notices+1]={kind=kind,index=i,title=nameOf(kind,i),category=categories[kind],
-        label=verbs[kind],page=pages[kind],count=n,total=#entries[kind],age=0.,duration=3.4}
+    self.notices[#self.notices+1]={kind=kind,index=i,title=K.title(kind,i),
+        page=pages[kind],count=n,total=K.totals[kind],age=0.,duration=3.4}
     local j=g.journey
-    if entry and j.line<=0 then j.subtitle,j.line=entry[3],4.75 end
+    if kind~="light" and j.line<=0 then j.subtitle,j.line=(kind=="memory" and "memory." or "treasure.")..i..".line",4.75 end
     g.gather:take(g,kind,i,source,item,self.notices[#self.notices])
     g.report(("VH/KEEPSAKE %s id=%d count=%d"):format(kind,i,n))
+    Save.touch()
     return true
 end
 
@@ -237,7 +240,7 @@ function K:update(g,dt)
                 g.fx:burst(p.submerged and "Sounding" or "Splice",at,.31)
             elseif d<nearest then
                 nearest=d
-                self.near={at=at,label=hot and "举伞接灯" or k=="light" and "追上风灯" or k=="memory" and K.memories[i][1] or "拾取海藏"}
+                self.near={at=at,label=hot and "near.catch" or k=="light" and "near.chase" or k=="memory" and K.title(k,i) or "near.sea"}
             end
         else
             a.node.enabled=false

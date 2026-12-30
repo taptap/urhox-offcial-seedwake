@@ -2,11 +2,6 @@
 -- three listening posts on the east side sit along the silver shoal, not inside it.
 local V,Q=Vector3,Quaternion
 local min,max,abs,sin=math.min,math.max,math.abs,math.sin
-local letters={
-    {"01    /    西观测站","春分，窗边的小凳子","小时候，你踩着凳子等船。","你爸说，隔着一整个海湾，","他也认得你窗边那盏灯。"},
-    {"02    /    东观测站","大潮，最后一班岗","小满，灯是我亲手熄的。","桥塌了。顺着旧灯进港，","你爸的船会撞上桥墩。"},
-    {"03    /    泵站值班簿","守灯人交接","顺着航图上的弯道引船。","柜里的伞盾剑交给你了。","窗边的凳子，我给你留着。"}
-}
 -- The sixth ribbon in Habitat.silversides, stretched along its long axis.
 local bank=V(-14,-5.15,32)
 local across=V(math.cos(.58),0,math.sin(.58))
@@ -41,7 +36,6 @@ end
 local D={}
 D.__index=D
 D.fans=fans
-D.channels={"西站借泡","东站借光"}
 
 ---@param scene Scene
 function D.new(scene)
@@ -66,10 +60,6 @@ function D.new(scene)
     return self
 end
 
-function D:page(i)
-    return assert(letters[i],"Unknown archive index")
-end
-
 -- A recovery interrupts motion, never a letter, impression or lit rib.
 function D:release()
     self.pause,self.lift,self.supported,self.fast=0.,0.,false,false
@@ -89,6 +79,28 @@ function D:clear()
     for i=1,2 do
         self.lamps[i].color=Color(1,.416,.102)
         self.buoy[i]:GetComponent("StaticModel").enabled=true
+    end
+end
+
+function D:save()
+    return {received={self.received[1],self.received[2]},first=self.first,passage=self.passage,corals=self.corals}
+end
+function D:load(g,data)
+    self.first,self.passage=data.first or 0,data.passage or ""
+    for i=1,2 do
+        if data.received and data.received[i] then
+            self.received[i]=true
+            self.buoy[i]:GetComponent("StaticModel").enabled=false
+            self.lamps[i].color=Color(.103,.873,1.)
+        end
+    end
+    if self.received[2] then
+        self.lit=3
+        for _,lamp in ipairs(self.ribs) do lamp.enabled=true end
+    end
+    for k,i in ipairs(data.corals or {}) do
+        self.corals[k],self.visited[i]=i,true
+        self.sparks[k]=self.sparks[k] or g.network:spark()
     end
 end
 
@@ -245,7 +257,7 @@ end
 function D:crossing(g,q)
     local upper=q.y> -9.1
     if self.passage=="" and abs(q.x+27)<4.8 then
-        self.passage=upper and "灯鳐印" or "气泡印"
+        self.passage=upper and "ray" or "bubble"
         g.report("VH/PASSAGE "..self.passage)
     end
     if upper then return 1.52 end
@@ -347,7 +359,7 @@ function D:swim(g,c,dt)
             self.fast=p.tow>1.
         end
         if self.first~=0 and g.journey.line<=0 and #self.corals==3 and self.chime>.8 then
-            g.journey.subtitle,g.journey.line="珊瑚的光跟过来了。把它带回灯塔吧。",3.
+            g.journey.subtitle,g.journey.line="line.corals",3.
         end
         if n==7 then return self:listen(g,q,still,stroke,dt) end
     elseif n==10 then
@@ -364,7 +376,7 @@ function D:swim(g,c,dt)
             if self.pause>.62 and not self.supported and p.depth>1.6 then
                 self.supported=true
                 g.fx:burst("Sounding",q-V.UP,1.4)
-                g:feedback("resolve",q,"借流上浮")
+                g:feedback("resolve",q,"done.updraft")
                 if g.sound then g.sound:emit("sounding",q,.54,1.28) end
                 g.report("VH/UPDRAFT at="..q:ToString())
             end

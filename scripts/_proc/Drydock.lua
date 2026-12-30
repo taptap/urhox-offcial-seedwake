@@ -113,14 +113,14 @@ local function gust(scene)
 end
 
 local function build()
-    local slots={Strider="Carbon Alloy Hose Nacre Jet Zest Chrome Saddlery Cerulean Oculus Windcloth Strontium",
+    local slots={Sailhart="Carbon Alloy Hose Nacre Jet Zest Chrome Saddlery Cerulean Oculus Windcloth Strontium",
         Keystone="Lightwell Zest Jet Beam",
         Keeper="Carbon Alloy Ember Chrome Zest Nacre Hose Jet Oculus Cerulean Strontium"}
     for name,expected in pairs(slots) do
         local prop=require("_proc."..name)()
         local actual=table.concat(prop.models[1].materials," ")
         assert(#prop.models==1 and actual==expected,name..": "..actual)
-        if name=="Strider" then
+        if name=="Sailhart" then
             local studio=Scene()
             save(K.attach(studio,prop,name))
         end

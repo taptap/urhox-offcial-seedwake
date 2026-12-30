@@ -3,6 +3,8 @@ local Command=require "Game.Command"
 local Pane=require "Game.Interface.Visor"
 local Desk=require "Game.Interface.Desk"
 local Specimen=require "Game.Interface.Specimen"
+local Options=require "Game.Interface.Options"
+local Keys=require "Game.Keys"
 local min,max=math.min,math.max
 ---@class ExpeditionConsole
 ---@field g ArkSession
@@ -106,15 +108,12 @@ function M:repair()
     end
     j:restored(g)
     self.flags.pulse=false
-    self:hint("闸门与机械兽已复位，泄压进度保留")
+    self:hint(require("Game.Text")"toast.repaired")
     g.report("VH/RESTORED gate="..tostring(g.damage.lock.enabled).." broken="..g.herd[3].damage)
-end
-function M:record()
-    self.g.report("VH/REQUEST_RECORD")
-    self.g.exiting=true
 end
 function M:panels(open,menu)
     local g=self.g
+    self:closeOptions()
     self.open,self.menu=open,menu
     g.suspended=open or menu
     if open then
@@ -151,6 +150,26 @@ function M:panels(open,menu)
     self.block=.119
     self.ignoreHeld=true
 end
+-- Settings open on top of the pause menu and return to it.
+function M:options()
+    local g=self.g
+    if self.settings then return end
+    self.settings=Options.new(g,{
+        recover=function() self:panels(false,false) g.journey:recover(g) end,
+        restart=function() self:panels(false,false) g.journey:again(g) end,
+        to_title=function() self:panels(false,false) g:home() end,
+        quit=function() g.exiting=true end,
+    })
+    self.pause:SetVisible(false)
+    self.root:AddChild(self.settings.layer)
+end
+function M:closeOptions()
+    if not self.settings then return end
+    self.root:RemoveChild(self.settings.layer)
+    self.settings=nil
+    if self.pause then self.pause:SetVisible(self.menu) end
+    self.block=.12
+end
 function M:flight()
     local orbit=self.g.orbit
     self:panels(false,false)
@@ -170,14 +189,18 @@ function M:update(dt,c)
         self.span,self.count=0.,0
     end
     self.flyTime=max(0.,self.flyTime-dt)
-    if c.inspect then self:panels(not self.open,false)
+    if self.settings then
+        if self.settings:update(dt,Command.menu(dt)) then self:closeOptions() end
+    elseif c.inspect then self:panels(not self.open,false)
     elseif c.menu then
         if self.open then self:panels(false,false)
         elseif self.g.orbit.free then self:flight()
         else self:panels(false,not self.menu) end
     elseif c.free then self:flight()
     elseif self.menu and self.block<=0 then
-        if c.reset then
+        if c.weapon==0 then self:options()
+        elseif c.burst and Keys.device=="pad" then self:panels(false,false)
+        elseif c.reset then
             self:panels(false,false)
             self.g.journey:recover(self.g)
         else self.journal.update(c) end

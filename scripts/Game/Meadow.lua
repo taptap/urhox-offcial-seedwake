@@ -256,11 +256,11 @@ function M.brush(dt,hero,herd)
     reef.materials[1]:SetShaderParameter("diver",Variant(diver))
     for _,a in ipairs(herd) do
         local moving=a.node.enabled and not a.defeated and not a.wreck
-        if a.kind=="Strider" or a.kind=="Pursuer" then
+        if a.kind=="Sailhart" or a.kind=="Pursuer" then
             local feet=a.node.worldPosition+Vector3.UP*.28
-            trample(a.slot,feet,moving and (a.kind=="Strider" and 1.176 or 1.24) or 0.)
+            trample(a.slot,feet,moving and (a.kind=="Sailhart" and 1.176 or 1.24) or 0.)
             if moving then bank:touch(a.kind,feet,1.59,1.24,1.62) end
-            if a.kind=="Strider" then
+            if a.kind=="Sailhart" then
                 local bite=moving and a.activity=="graze" and a.weight or 0.
                 local muzzle=bite>0. and a:cuePoint("graze") or feet
                 trample(5,muzzle,bite*1.06)

@@ -259,8 +259,8 @@ function F:rupture(a,i,hit,charge)
     a.damage=a.damage+1
     a:flinch(i)
     a.defeated=a.damage>=#a.spec.plates
-    -- The first Strider carries the player across the bridge. Its saddle must survive.
-    if a.defeated and a.node.name~="Strider" then
+    -- The first Sailhart carries the player across the bridge. Its saddle must survive.
+    if a.defeated and a.node.name~="Sailhart" then
         self.failures[#self.failures+1]={animal=a,origin=center}
     end
     local h=self.scene:GetComponent("PhysicsWorld"):RaycastSingle(Ray(center,V.DOWN),9.2,CollisionLayerStatic)

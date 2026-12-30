@@ -1,8 +1,11 @@
 -- Prewarm the crossing first. Only a player-controlled session waits at the title.
 local P=require "Game.Interface.Pen"
+local T=require "Game.Text"
+local Keys=require "Game.Keys"
 local Book=require "Game.Journal"
 local min=math.min
 local V=Vector3
+local warm=18
 ---@class Arrival
 ---@field position Vector3
 ---@field rotation Quaternion
@@ -22,6 +25,15 @@ function A.new(g,menu)
     local camera=g.orbit.camera.node
     return setmetatable({position=camera.worldPosition,rotation=camera.worldRotation,count=0,
         reveal=0.,tick=0.,ready=false,menu=menu},A)
+end
+
+-- Back to the title from a running voyage. The scene is warm already.
+---@param g ArkSession
+function A.back(g)
+    local self=A.new(g,true)
+    self.count=warm
+    self.title=require("Game.Interface.Title").new(g)
+    return self
 end
 
 ---@param g ArkSession
@@ -79,7 +91,7 @@ function A:step(g,dt)
         g.fx:weather(g.player:point(),c,0.,false,false)
     end
     if i>=2 and i<14 then w.zone:SetGBufferPostProcessEnabled(w.wetId,w.rainFX) end
-    if i>=18 then
+    if i>=warm then
         if self.menu then
             self.title=require("Game.Interface.Title").new(g)
         else self.ready=true end
@@ -88,37 +100,7 @@ function A:step(g,dt)
     end
 end
 
-function A:draw(v,w,h)
-    local t=self.tick
-    local x,y=w*.22,h*.5-174
-    local f=min(1.,self.reveal/.71)
-    local a=1.-f*f*(3.-2.*f)
-    if a<=0 then return end
-    nvgSave(v)
-    nvgGlobalAlpha(v,a)
-    -- Keep the fingertip and lantern together as the aspect ratio changes.
-    local span=math.max(w,min(h*16/9,w*1.29))*(1+.019*P.ease(t*.69)+.005*math.sin(t*.23))
-    local height=span*9/16
-    local left,top=(w-span)*.91,(h-height)*.34
-    P.band(v,0,0,w,h,P.oil)
-    P.painting(v,"Lamplight.jpg",left,top,span)
-    if top>0 then
-        P.fade(v,0,top,w,64,P.oil,255,0,true)
-        P.fade(v,0,top+height-84,w,84,P.oil,0,255,true)
-    end
-    P.fade(v,0,0,w*.53,h,P.oil,147,0)
-    P.fade(v,0,h-163,w,163,P.oil,0,165,true)
-    local light=.5+.5*math.sin(t*1.83)
-    local lx,ly=left+.876*span,top+.293*height
-    local r=height*.19
-    nvgBeginPath(v)
-    nvgCircle(v,lx,ly,r)
-    nvgFillPaint(v,nvgRadialGradient(v,lx,ly,r*.16,r,nvgRGBA(255,211,118,22+40*light),nvgRGBA(255,165,48,0)))
-    nvgFill(v)
-    P.motes(v,w,h,t)
-    if self.title and self.title.page~="main" then nvgRestore(v) return end
-    local k=P.ease(t*3.)
-    local size=math.min(668,w*.49)
+function A:wordmark(v,x,y,size,k)
     P.rose(v,x,y-134,78)
     P.print(v,"WakeTitle.png",x-size*.5,y-size*.1125+10*(1-k),size,size*.225,.5+.5*k)
     P.title(v,x+4,y+108,Book.wordmark,23,P.sand,P.mid,8,255*k)
@@ -126,16 +108,47 @@ function A:draw(v,w,h)
         P.fade(v,x+(sign<0 and -229 or 171),y+108,58,1,P.gold,sign<0 and 0 or 196,sign<0 and 196 or 0)
         P.kite(v,x+sign*168,y+108,5,2.3,P.amber)
     end
-    if self.count<18 then
-        local progress=self.count/18
-        P.label(v,x,h-106,"春汛之夜，海峡最后一盏灯熄灭了。",18,P.paper,P.mid,241,1.7)
-        P.line(v,x-171,h-74,x+171,h-74,P.sand,84)
+end
+
+function A:draw(v,w,h)
+    local t=self.tick
+    local f=min(1.,self.reveal/.71)
+    local a=1.-f*f*(3.-2.*f)
+    if a<=0 then return end
+    nvgSave(v)
+    nvgGlobalAlpha(v,a)
+    local k=P.ease(t*3.)
+    local size=math.min(668,w*.49)
+    if self.title then
+        local title=self.title
+        local x,y=w*.22,h*.5-174
+        P.band(v,0,0,w,h,P.oil,255*title.vista.shade)
+        if title.settings or title.page~="main" then nvgRestore(v) return end
+        P.fade(v,0,0,w*.62,h,P.oil,214,0)
+        P.fade(v,0,h-150,w,150,P.oil,0,150,true)
+        P.motes(v,w,h,t)
+        self:wordmark(v,x,y,size,1.)
+        if title.saved then
+            P.label(v,x,y+152,T("title.saved",T(require("Game.Save").place(title.saved))),16,P.gold,P.mid,235,.8)
+        end
+        P.label(v,x,h-44,T(Keys.device=="pad" and "title.pad_hint" or "title.hint"),16,P.sand,P.mid,203,1.2)
+        nvgRestore(v)
+        return
+    end
+    -- Nothing in the scene is ready to be seen while it warms up.
+    P.band(v,0,0,w,h,P.oil)
+    P.motes(v,w,h,t)
+    local x,y=w*.5,h*.5-96
+    self:wordmark(v,x,y,size,k)
+    if self.count<warm then
+        local progress=self.count/warm
+        P.label(v,x,h-128,T"title.loading",18,P.paper,P.mid,241,1.7,false,w-80)
+        P.line(v,x-171,h-94,x+171,h-94,P.sand,84)
         local endX=x-171+342*progress
-        P.line(v,x-171,h-74,endX,h-74,P.amber,245,1.4)
-        P.kite(v,endX,h-74,7,3,P.sand)
-        P.gleam(v,endX,h-74,2.43,P.amber,1.53)
-    elseif self.title then
-        P.label(v,x,h-50,"↑ ↓  选择      Enter  确认",16,P.sand,P.mid,203,1.2)
+        P.line(v,x-171,h-94,endX,h-94,P.amber,245,1.4)
+        P.kite(v,endX,h-94,7,3,P.sand)
+        P.gleam(v,endX,h-94,2.43,P.amber,1.53)
+        P.label(v,x,h-58,T"title.first_run",15,P.mist,P.mid,220,.6,false,w-80)
     end
     nvgRestore(v)
 end

@@ -7,13 +7,6 @@ local inlets={
     [3]={V(-46.5,-8.8,13.4),V(-62,-10.3,13.5)},
     [4]={V(-15.5,-8.2,80.8),V(-9.8,-7.6,81.5)}
 }
-local journal={
-    {"二月兰","太阳要落山了。它还以为现在是春天。"},
-    {"风葵","你看，山脊上每一朵花，都朝着那座穹顶。"},
-    {"海灯花","帆尖也缺了一角。爸的船，小时候我画过好多遍。"},
-    {"紫珊瑚","原来站在海底，也能看见两个月亮。"},
-    {"炉心花","在炉火里也能开花。原来它们早就走出了旧站。"}
-}
 local function active(i,n)
     if i<3 then return n<=4 end
     if i==3 then return n>=7 and n<=9 end
@@ -79,14 +72,6 @@ function H.new(scene)
     self:clear()
     return self
 end
--- The logbook reads the same field names and observations that the player heard.
----@param i integer
----@return string[]
-function H:observation(i)
-    local entry=assert(journal[i],"Unknown botanical plate")
-    return entry
-end
-
 function H:available(i,step)
     if i==5 and step==12 then return self.furnaceOpen and not self.saved[i] or false end
     return not self.saved[i] and active(i,step)
@@ -109,6 +94,24 @@ function H:clear()
         self.flower[i].scale=V(.57,1.19,.57)*self.radius[i] --[[@as Vector3]]
         self.lamps[i].brightness=self.strength[i]*.57
         self.pigment[i]:SetShaderParameter("afterglow",Variant(.0))
+    end
+end
+
+function H:save()
+    local out={}
+    for i=1,5 do out[i]=self.saved[i] end
+    return out
+end
+function H:load(_,data)
+    for i=1,5 do
+        if data[i] then
+            self.saved[i],self.pollinated[i],self.open[i],self.gathered[i]=true,true,1.,1.
+            self.count=self.count+1
+            local sm=self.flower[i]:GetComponent("StaticModel")
+            for slot in pairs(self.stamens[i]) do sm:SetMaterial(slot,self.bronze) end
+            self.pigment[i]:SetShaderParameter("gathered",Variant(1.))
+            self.lamps[i].brightness=0.
+        end
     end
 end
 
@@ -238,7 +241,7 @@ function H:attend(g,c,dt)
     local radius=3.42*(p.bonuses.gather or 1.)
     if pick==self.index and self.close then radius=radius+.4 end
     self.index,self.dist=pick,best
-    self.name=pick~=0 and journal[pick][1] or ""
+    self.name=pick~=0 and "flower."..pick..".name" or ""
     self.aquatic=pick==3 or pick==4
     self.close=best<radius and not j.edge
     self.ready=self.close and self.pollinated[pick] or false
@@ -268,14 +271,14 @@ function H:attend(g,c,dt)
         g:feedback("resolve",pos,nil,true)
         g.gather:take(g,"flower",pick,pos+V.UP*(.39*self.radius[pick]))
         j:notify(self.name,3.73,pick)
-        j.subtitle=journal[pick][2]
+        j.subtitle="flower."..pick..".line"
         j.line=5.53
         g.report(string.format("VH/POLLEN id=%d count=%d t=%.2f distance=%.3f",pick,self.count,j.elapsed,best))
         self.index,self.close,self.ready=0,false,false
     elseif self.track and pick==0 then
         self.track=false
         if c.botany then
-            j:notify(p.riding and "先下鞍，再追踪野花" or self.count==5 and "五种花粉都已带回" or "附近没有未采集的花粉")
+            j:notify(p.riding and "toast.dismount" or self.count==5 and "toast.flowers_done" or "toast.flowers_none")
         end
     end
     self:drift(g,p.submerged and (j.step==10 and 4 or (j.step>=7 and j.step<=9) and 3) or 0)

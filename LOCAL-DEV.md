@@ -29,6 +29,15 @@
 
 海面着色器 [Tide.shader](assets/Shaders/BLGL/Tide.shader) 在 Direct3D 11 上刚好用满 16 个贴图位置。给它加贴图前先读文件开头的说明，并用 `--renderer dx11` 从水上和水下各看一遍海面。
 
+## 文案和语言
+
+玩家能看到的文字都在 [scripts/Game/Text](scripts/Game/Text)，每种语言一个文件，代码里只写 ID。文案中的 `{use}`、`{fire}` 会换成当前设备的键名，动作名见 [Keys.lua](scripts/Game/Keys.lua)。
+
+- 改完文案运行 `python -B tools/check_text.py`。它核对各语言的条目、占位符和代码引用，也会列出标题字体缺的字。
+- 标题字体只收录了用到的字。提示缺字时，按 [tools/serif.py](tools/serif.py) 开头的说明重新生成。
+- 加一种语言：复制 `en.lua` 翻译，在 `settings.lang_<代号>` 写上语言名，再把代号加进 [Text.lua](scripts/Game/Text.lua) 的 `languages`。
+- 加 `-vh-lang=en` 可以让自动回放和截图使用英文。
+
 ## 工具根目录
 
 | 用途 | 位置 |

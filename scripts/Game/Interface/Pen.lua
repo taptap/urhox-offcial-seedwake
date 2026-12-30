@@ -135,15 +135,27 @@ local function font(v,sz,align,tracking,bold)
     nvgTextLetterSpacing(v,tracking or 0)
     nvgTextAlign(v,(align or NVG_ALIGN_LEFT)|NVG_ALIGN_MIDDLE)
 end
-function P.text(v,x,y,s,sz,c,align,a,tracking,bold)
-    if s=="" then return end
+local bounds={0.,0.,0.,0.}
+-- Translations differ in length. Limit is the room this line has. A longer line
+-- is set smaller, never cut off.
+local function fit(v,s,sz,align,tracking,bold,limit)
     font(v,sz,align,tracking,bold)
+    if not limit then return end
+    local width=nvgTextBounds(v,0,0,s,bounds)
+    if width>limit then
+        local k=limit/width
+        font(v,sz*k,align,(tracking or 0)*k,bold)
+    end
+end
+function P.text(v,x,y,s,sz,c,align,a,tracking,bold,limit)
+    if s=="" then return end
+    fit(v,s,sz,align,tracking,bold,limit)
     nvgFillColorRGBA(v,c[1],c[2],c[3],a or 255)
     nvgText(v,x,y,s)
 end
-function P.label(v,x,y,s,sz,c,align,a,tracking,bold)
+function P.label(v,x,y,s,sz,c,align,a,tracking,bold,limit)
     if s=="" then return end
-    font(v,sz,align,tracking,bold)
+    fit(v,s,sz,align,tracking,bold,limit)
     local opacity=max(0,min(a or 255,255))
     nvgFillColorRGBA(v,0,6,12,opacity*.91)
     nvgFontBlur(v,2.67)
@@ -152,17 +164,54 @@ function P.label(v,x,y,s,sz,c,align,a,tracking,bold)
     nvgFillColorRGBA(v,c[1],c[2],c[3],opacity)
     nvgText(v,x,y,s)
 end
-local bounds={0.,0.,0.,0.}
 function P.width(v,s,sz,tracking,bold)
     font(v,sz,nil,tracking,bold)
     local width=nvgTextBounds(v,0,0,s,bounds)
     return width
 end
-function P.title(v,x,y,s,sz,c,align,tracking,a,face)
+
+-- Lines of a paragraph. A break in the text always holds. Latin wraps at spaces,
+-- Chinese between any two characters except before closing punctuation.
+local wrapped={}
+local closing={["，"]=true,["。"]=true,["、"]=true,["！"]=true,["？"]=true,["」"]=true,["…"]=true,["；"]=true,["："]=true}
+function P.wrap(v,s,sz,limit,tracking,bold)
+    local id=s.."|"..sz.."|"..limit
+    if wrapped[id] then return wrapped[id] end
+    local lines={}
+    for part in (s.."\n"):gmatch("(.-)\n") do
+        local line,word="",""
+        local function push()
+            if word=="" then return end
+            if line~="" and P.width(v,line..word,sz,tracking,bold)>limit then
+                lines[#lines+1]=line:gsub("%s+$","")
+                line=word:gsub("^%s+","")
+            else line=line..word end
+            word=""
+        end
+        for _,code in utf8.codes(part) do
+            local ch=utf8.char(code)
+            if code>=0x2e80 and not closing[ch] then push() word=ch
+            elseif ch==" " then word=word..ch push()
+            else word=word..ch end
+        end
+        push()
+        lines[#lines+1]=line:gsub("%s+$","")
+    end
+    wrapped[id]=lines
+    return lines
+end
+function P.title(v,x,y,s,sz,c,align,tracking,a,face,limit)
     nvgFontFace(v,face or "folio")
     nvgFontSize(v,sz)
     nvgTextLetterSpacing(v,tracking or 2)
     nvgTextAlign(v,(align or P.left)|NVG_ALIGN_MIDDLE)
+    if limit then
+        local width=nvgTextBounds(v,0,0,s,bounds)
+        if width>limit then
+            nvgFontSize(v,sz*limit/width)
+            nvgTextLetterSpacing(v,(tracking or 2)*limit/width)
+        end
+    end
     nvgFillColorRGBA(v,c[1],c[2],c[3],a or 255)
     nvgText(v,x,y,s)
 end

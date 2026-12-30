@@ -86,7 +86,7 @@ function M.new(scene,terrain)
     local self=setmetatable({
         pads={actor:GetChild("TreadL"):GetComponent("StaticModel"),actor:GetChild("TreadR"):GetComponent("StaticModel")},
         actor=actor,model=node,ink=ink,lens=ink.bow,showing=false,charging=1.,mesh=mesh,terrain=terrain,solids=scene:GetComponent("PhysicsWorld"),sims=sims,fsm=fsm,bones=bones,state="Ground",
-        striding=false,push=0.,turn=0.,impact=0.,anchors={},raise=0.,rest=0.,survey=0.,adjust=0.,
+        striding=false,push=0.,turn=0.,impact=0.,anchors={},raise=0.,bowCarry=0.,freeHand=0.,rest=0.,survey=0.,adjust=0.,
         elapsed=0.,speed=0.,lift=0.,leadArm=0,pitch=0.,yaw=0.,draw=0.,touching=true,replant=1.,range=0.,wind=0.,wake=0.,ripple=0.
     },M)
     self.layered=true

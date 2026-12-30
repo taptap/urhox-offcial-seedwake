@@ -3,7 +3,6 @@ local V,Q=Vector3,Quaternion
 local cos,min,max=math.cos,math.min,math.max
 local Meadow=require "Game.Meadow"
 local sites={V(-26,2.09,185),V(-36,2.09,196),V(-16,2.09,202)}
-local names={"主进水阀","西舷阀","东舷阀"}
 -- Put both echoes on the dry side of the steam perimeter, within sight of the wheel.
 local west=V(-32,2.031,190.2)
 local east={V(-22.3,2.031,195.8),V(-18.1,2.031,194.2),V(-13.9,2.031,195.8)}
@@ -48,7 +47,6 @@ end
 ---@field wetPass Material
 local B={}
 B.__index=B
-B.names=names
 B.radius=4.6
 
 ---@param scene Scene
@@ -126,6 +124,24 @@ function B:signal(keeper,i)
     indicator.scale=V.ONE*(scale*.92)
     indicator.enabled=true
     return indicator
+end
+
+function B:save() return {count=self.count} end
+-- Valves open in a fixed order, so their number is enough. Call after prime.
+function B:load(g,data)
+    for _=1,data.count or 0 do
+        local i=self:nextValve()
+        local v=self.valves[i]
+        v.opened,v.indicator.enabled,v.lift=true,true,1.
+        v.badge=self:signal(g.herd[3],i)
+        v.lamp.color=cyan
+        for _,plate in ipairs(self.plates[i] or {}) do plate.charge,plate.flight=1.,1. end
+        if i==3 then
+            self.steps=3
+            g.duel.severed={true,true,true}
+        end
+        self.count=self.count+1
+    end
 end
 
 function B:clear()
@@ -251,7 +267,7 @@ function B:discharge(g)
     v.lamp.color=cyan
     g:feedback("resolve",at)
     if g.sound then g.sound:emit("sounding",at,.48,.78+self.count*.17,.31) end
-    g.journey:notify(names[i].."已泄压    ·    "..self.count.." / 3",2.35)
+    g.journey:notify({"toast.vent","valve."..i,self.count},2.35)
     g.report("VH/VENT valve="..i.." count="..self.count)
 end
 

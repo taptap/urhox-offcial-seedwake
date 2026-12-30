@@ -1,4 +1,4 @@
--- The cape beacon folds into the winch when the Strider is freed.
+-- The cape beacon folds into the winch when the Sailhart is freed.
 -- All pivots and cloth are local to the foot. The receiver stays at its
 -- gameplay position; the assembly has no collision or target of its own.
 local Prop=require "urhox-libs/Geometry/PropBuilder"
@@ -110,7 +110,7 @@ local function cradle()
 end
 
 -- Bias-cut, forked fly. Two unequal tips stream along the meadow wind.
--- Use the Strider's real red canvas and keep the binding edge stationary.
+-- Use the Sailhart's real red canvas and keep the binding edge stationary.
 local function colours()
     local b=Prop.new()
     local g=PlaneGeometry(1,1,32,12)

@@ -1,6 +1,7 @@
 -- Part of the existing expedition HUD. The four split arcs describe the bow;
 -- the Keeper's single bar tracks its three segments of blockade armor.
 local P=require "Game.Interface.Pen"
+local T=require "Game.Text"
 local V=Vector3
 local min,max,pi=math.min,math.max,math.pi
 local A={}
@@ -82,11 +83,10 @@ local function sight(v,bow,w,h,flowers)
         end end
     end
     if hit and bow.flight.cooldown<=0 then
-        local title=hit.title
-        if hit.flower and flowers.saved[hit.flower] then title="野花引路灯" end
-        banner(v,x,y+62,title.."    ·    "..(full and "满弓，松开发射" or bow.down and "蓄力中" or "按住左键蓄力"),ink,16)
+        local title=T.say(hit.flower and flowers.saved[hit.flower] and "lamp.flower_guide" or hit.title)
+        banner(v,x,y+62,T(full and "bow.full" or bow.down and "bow.charging" or "bow.hold",title),ink,16)
     elseif full then
-        banner(v,x,y+62,"满弓  ·  松开发射",P.sun,16)
+        banner(v,x,y+62,T"bow.release",P.sun,16)
     elseif bow.flight.cooldown>0 then
         P.fade(v,x-19,y+29,38*(1.-bow.flight.cooldown/.526),2,P.mint,195,255)
     end
@@ -110,9 +110,8 @@ local function family(v,g,w)
     if (g.journey.step~=9 and not finale) or b.drawing then return end
     local open=b.chartTime or finale
     P.band(v,x,199,298,144,P.ocean,206,6)
-    local name=finale and ("新航道    ·    "..g.network.count.." / 100") or
-        open and "新航道   /   绕开桥墩" or "旧航道   /   断桥"
-    P.label(v,x+17,223,name,17,P.paper,P.left,255,.9,true)
+    local name=finale and T("chart.lit",g.network.count) or T(open and "chart.new" or "chart.old")
+    P.label(v,x+17,223,name,17,P.paper,P.left,255,.9,true,264)
     local y=270
     for j=0,4 do
         local col=j==2 and P.coral or P.note
@@ -144,11 +143,13 @@ local function receipt(v,w,r)
     if r.kind=="light" then P.crest(v,-242,-1,35,P.gold,u)
     elseif r.kind=="memory" then P.envelope(v,-242,0,23,P.gold,true)
     else P.capsule(v,-242,0,24,P.gold) end
-    P.label(v,-200,-12,r.category,15,P.gold,P.left,247,1.2,true)
+    P.label(v,-200,-12,T("kind."..r.kind),15,P.gold,P.left,247,1.2,true)
     P.label(v,-15,-12,r.count.." / "..r.total,15,P.gold,P.right,246,1.1,true)
-    P.label(v,-200,13,r.title,20,P.foam,P.left,255,.6,true)
-    P.checked(v,-80,12,8,P.mint)
-    P.label(v,-15,13,r.label,16,P.mint,P.right,255,.7,true)
+    local took=T("took."..r.kind)
+    local mark=-15-P.width(v,took,16,.7,true)-15
+    P.label(v,-200,13,T(r.title),20,P.foam,P.left,255,.6,true,mark-14+200)
+    P.checked(v,mark,12,8,P.mint)
+    P.label(v,-15,13,took,16,P.mint,P.right,255,.7,true)
     nvgRestore(v)
 end
 
@@ -160,7 +161,7 @@ function A.draw(v,g,w,h)
         local broken=d.cleared and 3 or max(0,min(3,(d.phase or 1)-1))
         local maxA=d.maxArmor or 170.
         local cur=max(0.,min(1.,(d.armor or 0.)/maxA))
-        banner(v,x,28,"封锁护甲    /    守灯铁蟹",P.sand,17)
+        banner(v,x,28,T"duel.bar",P.sand,17)
         local segW,segH,gap=172,20,8
         local left=x-(segW*3+gap*2)*.5
         local hitFlash=(d.armorHit or 0.)>.14
@@ -179,21 +180,21 @@ function A.draw(v,g,w,h)
                 P.line(v,bx+segW*.62,54,bx+segW*.56,66,P.mint,132,1.7)
             end
             P.box(v,bx,50,segW,segH,frameC,isCur and 245 or 165,isCur and 2.2 or 1.3,4)
-            P.label(v,bx+segW*.5,81,i<=broken and "已破" or isCur and ("第 "..i.." 段") or "完好",13,
+            P.label(v,bx+segW*.5,81,i<=broken and T"duel.broken" or isCur and T("duel.segment",i) or T"duel.intact",13,
                 i<=broken and P.mint or isCur and P.sun or P.mist,P.mid,240,.4,isCur)
         end
         -- One feedback banner at most; otherwise just the bar, slots and bow sight.
         if d.noticeTime>0 and d.notice and (g.journey.elapsed-(g.journey.confirmed or -10.))>=1.62 then
-            banner(v,x,112,d.notice,P.mint,16)
+            banner(v,x,112,T.say(d.notice),P.mint,16)
         elseif (d.flash or 0.)>0 then
-            banner(v,x,112,d.parry and "精准格挡" or "格挡成功",P.mint,16)
+            banner(v,x,112,T(d.parry and "duel.parry" or "duel.block"),P.mint,16)
         end
         if d.slot==1 and (not b.holstered or b.drawing or b.sighted) then sight(v,b,w,h,g.flowers) end
         if (d.mode=="slam" or d.mode=="sweep") and (d.warn or 0.)>0 then
             -- Keep the floor readable. Teach the universal dodge once.
-            local action=d.mode=="sweep" and "横扫" or d.chained and "追砸" or "重砸"
+            local action=T("duel."..(d.mode=="sweep" and "sweep" or d.chained and "chain" or "slam"))
             if d.phase==1 and d.attacks==1 and d.clock<5. then
-                action=action.."   ·   Shift 翻滚"
+                action=T("duel.dodge",action)
             end
             banner(v,x,h-112,action,P.coral,17)
         end
@@ -205,21 +206,21 @@ function A.draw(v,g,w,h)
     local target=not touring and b.next
     if target and j.step==8 and not b.drawing then target=nil end
     if j.step==15 and target and not b.focus then
-        banner(v,x,h-128,d.slot~=1 and "按 1 切回松翎弓，射亮首灯" or "右键瞄准首灯   ·   左键射亮航道",P.sand,20)
+        banner(v,x,h-128,T(d.slot~=1 and "tower.take_bow" or "tower.aim"),P.sand,20)
     end
     if target and not j.detour and not b.focus and (j.up or b.drawing or j.step~=12 or
         (g.player:point()-g.pressure.valves[1].center).length<4.25) then
-        marker(v,g,w,h,target.at,target.title,P.sun)
+        marker(v,g,w,h,target.at,T.say(target.title),P.sun)
     end
     if (b.drawing or b.focus or b.hitTime>0.) and d.slot==1 and not d.melee then sight(v,b,w,h,g.flowers) end
     if not touring and g.keeps.near and not b.drawing and not j.up then
         local a=g.keeps.near
-        marker(v,g,w,h,a.at,a.label,P.aqua)
+        marker(v,g,w,h,a.at,T(a.label),P.aqua)
     end
     local notice=g.keeps:receipt(g)
     if notice then receipt(v,w,notice) end
     if d.guard and d.stem and g.player.submerged then
-        banner(v,x,h-115,d.choice and "按 1 切回松翎弓，可射击泵灯" or "松开右键收伞，可射击泵灯",P.aqua,17)
-    elseif b.turbo>0 then banner(v,x,h-115,"顺流加速",P.aqua,17) end
+        banner(v,x,h-115,T(d.choice and "river.take_bow" or "river.lower"),P.aqua,17)
+    elseif b.turbo>0 then banner(v,x,h-115,T"river.boost",P.aqua,17) end
 end
 return A

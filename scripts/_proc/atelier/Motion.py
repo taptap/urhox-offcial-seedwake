@@ -491,7 +491,7 @@ def pose(bones,mode,t,*,unbraced=False):
             hand=v(.268*s,1.232+.009*breath,.538)
             wrist=e(-24,s*11.,0)
         elif ride:
-            # Strider's saddle socket is (0, .444, -.144). The player and
+            # Sailhart's saddle socket is (0, .444, -.144). The player and
             # the director both place the root .873 m below this socket.
             ank=v(.546*s,.444,.126)
             pole=v(s,.33,.688)
