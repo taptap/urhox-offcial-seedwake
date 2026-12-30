@@ -106,9 +106,9 @@ function D.focus(eye)
     end
     return below
 end
--- The reef sways a few millimetres in a frame. Without its motion vectors every blade
--- is drawn once less. The pass belongs to the shader, and only opening the shader
--- again brings it back.
+-- Without motion vectors every blade of the reef is drawn once less, but the temporal
+-- antialiasing gives up on its swaying edges. The pass belongs to the shader, and only
+-- opening the shader again brings it back.
 local moving=true
 ---@param on boolean
 local function motion(on)
@@ -120,19 +120,19 @@ local function motion(on)
     end
 end
 
--- One of the quality levels. The authored distances belong to the highest one.
----@param shape number scale for the distances where a plant changes to a simpler shape
----@param spread number scale for the distances where plants thin out and end
+-- One of the quality levels. Scales the distances where a plant changes to a simpler
+-- shape. Where plants thin out and end is the same at every level: a thinner meadow is
+-- easy to see and saves next to nothing.
+---@param shape number on land
+---@param deep number in the sea
 ---@param shadowMask integer lights that see the reef's shadows
 ---@param lively boolean whether the reef writes motion vectors
-function D.detail(shape,spread,shadowMask,lively)
+function D.detail(shape,deep,shadowMask,lively)
     motion(lively)
     for i,layer in ipairs(layers) do
-        local s,mesh=populations[i],layer.mesh
-        mesh.lodBias=shape
-        mesh.thinningDistance=s.thin*spread
-        mesh.instanceDrawDistance=s.range*(.4+.6*spread)
-        if reef[s.name] then mesh.shadowMask=shadowMask end
+        local name,mesh=populations[i].name,layer.mesh
+        mesh.lodBias=(reef[name] or name=="Drift") and deep or shape
+        if reef[name] then mesh.shadowMask=shadowMask end
     end
 end
 -- Keep the remote canopy, outcrops and palms in view during the aerial reveal.

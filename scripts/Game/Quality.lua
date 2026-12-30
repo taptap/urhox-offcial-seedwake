@@ -1,6 +1,7 @@
--- The three quality levels. Every effect runs at every level and the picture keeps
--- its full resolution. A level decides how finely effects are sampled, where plants
--- and fish change to simpler shapes and how many lamps cast shadows.
+-- The three quality levels. Every effect runs at every level, the picture keeps its
+-- full resolution and every plant stays in its place. A level decides how finely
+-- effects are sampled, where plants and fish change to simpler shapes, how far the
+-- grass reaches and how many lamps cast shadows.
 local Orchard=require "Game.Orchard"
 local Meadow=require "Game.Meadow"
 local Q={
@@ -18,19 +19,20 @@ local Q={
 ---@field lamps integer lamps with shadows in one picture
 ---@field reefLamps boolean kelp and corals throw shadows from lamps as well as the sun
 ---@field filter integer samples of a shadow edge
----@field shape number how long plants, fish and grass keep their finer shapes
----@field spread number distance up to which every plant is drawn
+---@field shape number how long plants and grass on land keep their finer shapes
+---@field reef number the same for everything that grows and swims in the sea
+---@field grass number distance the grass reaches
 ---@field sky number seconds between two captures of the sky's light
----@field motion boolean motion vectors for the swaying reef
+---@field motion boolean motion vectors for the swaying reef, without them its edges are jagged
 ---@field thrift boolean far below the surface, skip what no longer shows there
 ---@type table<string,QualityLevel>
 local levels={
     high={fog=VOLUMETRIC_FOG_QUALITY_HIGH,shafts=56,cloudShadow=384,cloud=1.,reflection=2,bounce=2,
-        lamps=8,reefLamps=true,filter=16,shape=1.,spread=1.,sky=.6,motion=true,thrift=false},
+        lamps=8,reefLamps=true,filter=16,shape=1.,reef=1.,grass=1.,sky=.6,motion=true,thrift=false},
     medium={fog=VOLUMETRIC_FOG_QUALITY_LOW,shafts=32,cloudShadow=224,cloud=.75,reflection=1,bounce=1,
-        lamps=5,reefLamps=false,filter=16,shape=.6,spread=.75,sky=1.2,motion=false,thrift=true},
+        lamps=8,reefLamps=false,filter=16,shape=.8,reef=.6,grass=1.,sky=1.2,motion=true,thrift=true},
     low={fog=VOLUMETRIC_FOG_QUALITY_LOW,shafts=20,cloudShadow=160,cloud=.5,reflection=1,bounce=1,
-        lamps=2,reefLamps=false,filter=8,shape=.4,spread=.6,sky=2.4,motion=false,thrift=true},
+        lamps=2,reefLamps=false,filter=8,shape=.4,reef=.4,grass=.6,sky=2.4,motion=false,thrift=true},
 }
 -- Lights leave this bit out of their mask, the sun keeps it. A plant that listens to
 -- nothing else casts its shadow from the sun alone.
@@ -61,11 +63,13 @@ function Q.use(name)
     if not Q.fixed then weather.zone.ssrQuality=l.reflection end
     weather.capture.minCaptureInterval=l.sky
     weather.wetPass:SetShaderParameter("shaft_steps",Variant(l.shafts*1.))
-    stage.lens.shadows(l.cloudShadow)
-    Orchard.detail(l.shape,l.spread,l.reefLamps and 0xffffffff or sunOnly,l.motion)
-    Meadow.detail(l.shape,l.spread)
+    -- A texel shows the same piece of the sky at every level, or the light on the whole
+    -- island would change with it. A smaller map covers less of the sky instead.
+    weather.cloud.cloudShadowExtent=28000.*stage.lens.shadows(l.cloudShadow)
+    Orchard.detail(l.shape,l.reef,l.reefLamps and 0xffffffff or sunOnly,l.motion)
+    Meadow.detail(l.shape,l.grass)
     for _,n in ipairs(stage.scene:GetChild("Chestnuts"):GetChildren()) do
-        n:GetComponent("StaticModel").lodBias=l.shape
+        n:GetComponent("StaticModel").lodBias=l.reef
     end
     Q.deep=nil
     Q.dive(false)

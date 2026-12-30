@@ -61,7 +61,7 @@ def check():
                   ('Terrain', 'M', 'Textures/Strata/Mix.xml', '-', False, True, True)])
     output.unlink(missing_ok=True)
     with entry.open('x', encoding='utf8') as f:
-        f.write('''require "main"
+        f.write('''require "_proc.Bench"
 local update, frame = HandleUpdate, 0
 local function mat(name) return cache:GetResource("Material", "Materials/"..name..".xml") end
 function HandleUpdate(event, data)
@@ -69,7 +69,7 @@ function HandleUpdate(event, data)
     if frame <= 150 then update(event, data) end
     if frame == 154 then engine:Exit() end
     if frame ~= 150 then return end
-    local log = File(require("Game.Options").log..".samplers", FILE_WRITE)
+    local log = File(require("_proc.Flags").log..".samplers", FILE_WRITE)
     local function read(slot, t, shader)
         assert(t, slot)
         local level = t.anisotropy

@@ -29,6 +29,7 @@ end
 ---@param path RenderPath the engine's own
 ---@param texels integer|nil across the cloud shadow map, nil keeps the engine's
 ---@return RenderPath|nil
+---@return boolean|nil whether the shadow map has that size
 local function install(viewport,path,texels)
     if GetPlatform()~="Windows" or not renderer:GetHDRRendering() then return end
     local api=graphics:GetApiName()
@@ -47,6 +48,7 @@ local function install(viewport,path,texels)
             bloom:Load(first)
             scene:Load(first:GetNext("command"))
             local copy=texels and cloudPath(path,texels)
+            local sized=copy and true
             if not copy then
                 if texels then print("VH/LENS using default cloud shadow targets") end
                 copy=path:Clone()
@@ -54,7 +56,7 @@ local function install(viewport,path,texels)
             copy:InsertCommand(i,bloom)
             copy:InsertCommand(i+1,scene)
             viewport:SetRenderPath(copy)
-            return copy
+            return copy,sized
         end
     end
 end
@@ -89,7 +91,7 @@ end
 
 ---@class ArkLens
 ---@field step fun(underwater:boolean) once per frame
----@field shadows fun(texels:integer) width of the cloud shadow map, see Quality.lua
+---@field shadows fun(texels:integer):number width of the cloud shadow map, see Quality.lua. Returns its share of the authored map.
 
 ---@param viewport Viewport
 ---@param zone Zone
@@ -101,14 +103,16 @@ return function(viewport,zone,authored)
     local fit=lensFit(assert(cache:GetResource("Texture2D","Textures/OpticalVignette.png")))
     local original=viewport:GetRenderPath():Clone()
     local width=balanced and 384 or nil
-    local path=install(viewport,original,width)
+    local path,sized=install(viewport,original,width)
     local active,diving
     local lens={}
     function lens.shadows(texels)
-        if not balanced or texels==width then return end
-        width=texels
-        path=install(viewport,original,width)
-        active=nil
+        if balanced and texels~=width then
+            width=texels
+            path,sized=install(viewport,original,width)
+            active=nil
+        end
+        return sized and width/384 or 1.
     end
     function lens.step(underwater)
         if not underwater then fit(graphics.width,graphics.height) end

@@ -95,16 +95,20 @@ Press **Tab** at any time to open the inspector, or choose it on the title scree
 
 ## Quality and frame rate
 
-The settings offer high, medium and low. Medium is the default. Every effect runs at every level and the picture keeps its full resolution. The levels only change how finely things are sampled, see [Quality.lua](scripts/Game/Quality.lua).
+The settings offer high, medium and low. Medium is the default. Every effect runs at every level and the picture keeps its full resolution. The levels change how finely things are sampled, how detailed the plants are and how many lamps cast shadows, see [Quality.lua](scripts/Game/Quality.lua).
 
 | | High | Medium | Low |
 |---|---|---|---|
 | Fog grid | 8 px, 128 slices | 16 px, 64 slices | 16 px, 64 slices |
 | Light shaft samples under water | 56 | 32 | 20 |
-| Cloud shadow map | 384 | 224 | 160 |
+| Cloud shadow map, same area of sky per texel | 384 | 224 | 160 |
 | Global illumination, reflections | Level 2 | Level 1 | Level 1 |
-| Lamps with shadows on screen | 8 | 5 | 2 |
-| Distance to simpler plants and fish | 100% | 60% | 40% |
+| Lamps with shadows on screen | 8 | 8 | 2 |
+| Shadows of kelp and corals from lamps | Yes | No | No |
+| Smooth edges on swaying kelp and corals | Yes | Yes | No |
+| Distance to simpler plants on land | 100% | 80% | 40% |
+| Distance to simpler plants and fish in the sea | 100% | 60% | 40% |
+| Reach of the grass | 100% | 100% | 76% |
 | The film in the hall | 720p, 633 MB of video memory | Same | 360p, 83 MB |
 
 Measured on an RTX 3070 with an i7-10700K at 1920×1080, Vulkan, interface on, no frame limit. An automatic playthrough takes the same route at every level, in turns, three to six times. These are averages, with the 95th percentile frame time in brackets.

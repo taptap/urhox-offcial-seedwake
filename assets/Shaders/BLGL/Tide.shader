@@ -307,11 +307,24 @@ float impact_foam(vec2 world, vec3 basin, float t, float lace) {
     return clamp(foam*(.733+.71*lace)+trails*(.036+.66*lace),.0,1.);
 }
 
-// Schlick's phase function, the one the engine lights the water body with.
+// Schlick's phase function, the one the engine lights the water body with, times 4 pi.
 float body_phase(float g,float along) {
     float k=1.55*g-.55*g*g*g;
     float d=1.+k*along;
-    return (1.-k*k)/(4.*3.14159265*d*d);
+    return (1.-k*k)/(d*d);
+}
+// The g for which that function has the given value in this one direction. Of the two solutions this takes the one
+// without a peak towards the sun.
+float body_phase_g(float value,float along) {
+    float root=sqrt(max(0.,1.-value*(1.-along*along)));
+    float k=((along<0. ? -root : root)-value*along)/(1.+value*along*along);
+    float g=k*(.645+k*k*(.11+.07*k*k));
+    return g-(1.55*g-.55*g*g*g-k)/(1.55-1.65*g*g);
+}
+// The share of an even sky that rough water reflects. Fitted to GGX with a reflectance of 0.02, to within 0.06.
+float mirror_share(float rough,float facing) {
+    float grazing=.84-rough*(2.39-1.88*rough);
+    return .02+grazing*exp2(-facing*(2.71-2.77*rough+10.95*facing));
 }
 
 void fragment() {
@@ -499,6 +512,7 @@ void fragment() {
     float transmission = (1.0 - foam) * (1.0 - (0.02 + 0.98 * pow(1.0 - clamp(dot(view, normal), 0.0, 1.0), 5.0)));
     float daylight = smoothstep(-0.02, 0.05, sun_direction.y);
     vec3 emission = vec3(0.0);
+    vec3 spread_light = vec3(0.0);
     // The spectral ocean brings its own light through the crests further down.
     if(sea_active<=.5) {
 #ifdef OCEAN_CREST_SSS
@@ -523,17 +537,22 @@ void fragment() {
         scatter+=vec3(.55,.28,.06)*pow(back,3.)*face*smoothstep(.2,2.2,height)*.55;
         emission=(scatter+vec3(.02,.11,.10)*air*.14)*daylight*sun_color*.12;
         // The engine cuts the light inside the water off at the shadow map, so every gap in the dome would lie on the
-        // sea as a hard bright bar. Real water passes light sideways. Leave the engine the share that goes straight on
-        // and spread the rest evenly.
-        float along=dot(-sun_direction,refract(-view,normal,1./1.33));
-        float straight=body_phase(.78,along);
-        float astray=max(0.,body_phase(WATER_PHASE_G,along)-straight);
-        WATER_PHASE_G=mix(WATER_PHASE_G,.78,still);
+        // sea as a hard bright bar. Real water passes light sideways. Leave the engine a part of its light and spread
+        // the rest evenly, as much as gets through the dome on average. Moonlight, blue where the sun is not, is too
+        // weak for bars and keeps all of its play on the waves.
+        float along=dot(-sun_direction,refract(-view,dot(view,normal)<0. ? -normal : normal,1./1.33));
+        float phase=body_phase(WATER_PHASE_G,along);
+        float moon=smoothstep(1.,1.8,sun_color.b/max(sun_color.r,.001));
+        float share=mix(1.,.25,still*(1.-moon));
+        WATER_PHASE_G=body_phase_g(phase*share,along);
         vec3 extinction=WATER_ABSORPTION+WATER_SCATTERING;
-        vec3 body=WATER_SCATTERING/extinction*(1.-exp(-max(thickness,0.)*extinction));
+        // Whatever stands in the water would cut its outline out of this light. Fill in all but the shallows.
+        float column=max(thickness,5.*smoothstep(0.,2.5,thickness));
+        vec3 body=WATER_SCATTERING/extinction*(1.-exp(-max(column,0.)*extinction));
         // sun_color is the light above the air. The engine's own sun has come through it.
         body*=exp(-vec3(.06,.12,.26)/max(sun_direction.y,.12));
-        if(FRONT_FACING) emission+=body*sun_color*(3.14159265*astray*mix(.35,.24,storm)*still*daylight);
+        body*=(1.-foam)*(1.-mirror_share(ROUGHNESS,clamp(dot(view,normal),0.,1.)));
+        if(FRONT_FACING) spread_light=body*sun_color*(phase*(1.-share)*.25*mix(.15,.2,storm)*daylight);
     }
     // The foam scatters this light itself, so the transmission through the foam does not apply.
     vec3 foam_glow = vec3(0.0);
@@ -551,7 +570,7 @@ void fragment() {
     float rim_light=pow(clamp(.5-.5*dot(view,sun_direction),0.,1.),3.);
     emission+=vec3(.042,.48,.371)*sun_color*daylight*
         (.008*pack.g+(.059+.41*rim_light)*max(0.,pack.a));
-    EMISSION = emission * sss_strength * transmission + foam_glow;
+    EMISSION = emission * sss_strength * transmission + spread_light + foam_glow;
     if(CAMERA_POSITION_WORLD.y<0. && survey_lamp.w>0.) {
         float path_m=length(VERTEX-CAMERA_POSITION_WORLD);
         EMISSION+=survey_beam(CAMERA_POSITION_WORLD,-view,path_m,survey_lamp.xyz,survey_axis,survey_right,TIME);
